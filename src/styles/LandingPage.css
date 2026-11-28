@@ -1,0 +1,19 @@
+.welcome-page { min-height: 100vh; display: grid; place-items: center; padding: 30px; background: url('/images/welcome-bg.png') center / cover no-repeat; }
+.welcome-card { width: min(1110px, calc(100% - 80px)); min-height: 65vh; padding: 52px 24px; border-radius: 18px; background: rgba(249, 254, 252, .72); display: flex; align-items: center; justify-content: center; flex-direction: column; text-align: center; box-shadow: 0 8px 35px rgba(24, 66, 47, .05); }
+.welcome-logo { width: clamp(135px, 14vw, 235px); height: auto; object-fit: contain; margin-bottom: 20px; }
+.welcome-card h1 { margin: 13px 0 14px; font-size: clamp(25px, 2.2vw, 34px); font-weight: 700; }
+.welcome-card p { margin: 0 0 40px; font-size: 17px; }
+.welcome-actions { display: flex; justify-content: center; gap: 28px; flex-wrap: wrap; }
+.primary-btn, .secondary-btn { min-width: 192px; min-height: 44px; padding: 13px 28px; border: 1px solid #176b4d; border-radius: 6px; font-size: 14px; font-weight: 600; transition: filter .15s ease; }
+.primary-btn { color: white; background: #176b4d; }
+.secondary-btn { color: #176b4d; background: white; }
+.primary-btn:hover, .secondary-btn:hover { filter: brightness(.95); }
+
+@media (max-width: 850px) {
+  .welcome-card { width: min(94%, 760px); min-height: 65vh; }
+  .welcome-actions { gap: 12px; }
+}
+@media (max-width: 480px) {
+  .welcome-card { padding: 35px 20px; }
+  .welcome-card p { font-size: 14px; }
+}

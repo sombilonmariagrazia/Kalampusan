@@ -1,0 +1,120 @@
+.auth-layout {
+  display: grid;
+  grid-template-columns: minmax(300px, 34.45%) minmax(0, 1fr);
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: #f8faf9;
+}
+.brand-panel { position: relative; min-height: 0; color: white; background: #075c3f url('/images/auth-sidebar.png') center / cover no-repeat; }
+.brand-content { position: absolute; top: 17%; left: 13%; width: 78%; }
+.brand-logo { display: block; width: clamp(140px, 15vw, 235px); max-width: 95%; margin: 0 auto 42px; }
+.brand-copy h2 { margin: 0 0 6px; color: white; font-size: clamp(26px, 2.2vw, 36px); line-height: 1.16; }
+.brand-copy p { max-width: 335px; margin: 0; color: #e5f4ec; font-size: 15px; line-height: 1.45; }
+.brand-campus { position: absolute; bottom: 30px; left: 13%; margin: 0; color: #e8f1ea; font-size: 12px; line-height: 1.5; }
+.auth-main { display: flex; min-width: 0; min-height: 0; align-items: center; justify-content: center; overflow: auto; padding: 24px clamp(24px, 4vw, 68px); }
+.form-card { position: relative; width: min(100%, 760px); max-height: 100%; overflow-y: auto; padding: 42px clamp(34px, 4vw, 72px) 36px; border: 1px solid #dfe8e2; border-radius: 18px; background: white; }
+.form-card h1 { margin: 0; color: #202a25; text-align: center; font-size: clamp(25px, 2vw, 32px); font-weight: 700; }
+.form-header { display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: center; width: 100%; margin-bottom: 12px; }
+.form-header h1 { grid-column: 2; }
+.form-subtitle { margin: 0 0 30px; color: #68726d; text-align: center; font-size: 15px; line-height: 1.5; }
+.back-btn { grid-column: 1; grid-row: 1; display: grid; width: 46px; height: 46px; padding: 0; place-items: center; border: 0; border-radius: 10px; color: #3d4a43; background: #f2f4f3; }
+.back-btn:hover { background: #e8efeb; }
+.back-btn i { font-size: 18px; }
+.auth-form { display: flex; flex-direction: column; gap: 20px; }
+.field { display: flex; min-width: 0; flex-direction: column; gap: 8px; margin: 0; padding: 0; border: 0; }
+.field-label { color: #26322b; font-size: 14px; font-weight: 600; }
+.account-type-field legend { float: none; width: auto; margin-bottom: 8px; }
+.input-wrap { position: relative; display: block; width: 100%; }
+.input-wrap input { display: block; width: 100%; height: 48px; padding: 0 46px 0 14px; border: 1px solid #d9e2dc; border-radius: 8px; color: #242d27; background: white; font-size: 15px; }
+.input-wrap input::placeholder { color: #829087; }
+.input-wrap input:focus { border-color: #176b4d; outline: 2px solid rgb(23 107 77 / 12%); }
+.show-pass { position: absolute; top: 50%; right: 8px; display: grid; width: 36px; height: 36px; padding: 0; transform: translateY(-50%); place-items: center; border: 0; border-radius: 6px; color: #526159; background: transparent; }
+.show-pass:hover { color: #176b4d; background: #f2f7f4; }
+.show-pass i { font-size: 17px; }
+.form-options { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 1px 0 2px; }
+.checkbox-text { display: inline-flex; align-items: center; gap: 8px; color: #535e58; font-size: 13px; line-height: 1.4; }
+.checkbox-text input { width: 16px; height: 16px; accent-color: #176b4d; }
+.text-link { padding: 0; border: 0; color: #176b4d; background: transparent; font-size: 14px; font-weight: 600; }
+.text-link:hover { color: #0a5038; text-decoration: underline; }
+.primary-btn, .secondary-btn { min-height: 48px; padding: 12px 22px; border: 1px solid #176b4d; border-radius: 7px; font-size: 15px; font-weight: 600; transition: filter .15s ease, transform .15s ease; }
+.primary-btn { color: white; background: #176b4d; }
+.secondary-btn { color: #176b4d; background: white; }
+.primary-btn:hover, .secondary-btn:hover { filter: brightness(.96); }
+.primary-btn:disabled { cursor: wait; opacity: .7; }
+.full-btn { width: 100%; min-width: 0; }
+.switch-page { margin: 26px 0 0; color: #737e76; text-align: center; font-size: 14px; }
+.switch-page .text-link { margin-left: 6px; }
+.form-feedback { margin: 0; padding: 11px 13px; border-radius: 7px; color: #205942; background: #eef7ef; font-size: 13px; line-height: 1.45; }
+.form-feedback-error { color: #9b2c2c; background: #fff0ef; }
+.login-card { min-height: 620px; display: flex; flex-direction: column; justify-content: center; }
+.login-form { gap: 22px; }
+.login-card .form-subtitle { margin-bottom: 36px; }
+.login-card .switch-page { margin-top: 28px; }
+.register-card { padding-top: 30px; padding-bottom: 28px; }
+.register-card .form-header { margin-bottom: 8px; }
+.register-card .form-subtitle { margin-bottom: 20px; }
+.register-form { gap: 13px; }
+.register-card .field { gap: 6px; }
+.register-card .field-label { font-size: 13px; }
+.register-card .input-wrap input { height: 42px; }
+.type-tabs { display: flex; gap: 10px; width: 100%; }
+.type-tab { flex: 1; min-width: 0; min-height: 42px; padding: 8px 10px; border: 1px solid #d5e0d8; border-radius: 7px; color: #324539; background: #f3f7f4; font-size: 13px; font-weight: 600; }
+.type-tab.active { border-color: #176b4d; color: white; background: #176b4d; }
+.program-field { display: flex; flex-direction: column; gap: 5px; }
+.field-hint { color: #76847b; font-size: 11px; }
+.password-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.consent { margin: 2px 0; }
+.register-card .switch-page { margin-top: 16px; }
+.flow-form { gap: 20px; }
+.password-hint { margin: -14px 0 0; color: #76847b; font-size: 12px; }
+.dev-inbox { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 14px; border: 1px dashed #b6ccbf; border-radius: 8px; background: #f6faf7; }
+.dev-inbox-note, .dev-email { margin: 0; color: #526159; font-size: 13px; line-height: 1.5; }
+.dev-email b { color: #176b4d; font-size: 18px; letter-spacing: .14em; }
+.dev-inbox small { color: #76847b; font-size: 10px; }
+.auth-success { display: flex; flex-direction: column; align-items: center; gap: 20px; text-align: center; }
+.auth-success p { margin: 0 0 4px; color: #68726d; }
+.success-icon { display: grid; width: 68px; height: 68px; place-items: center; border-radius: 50%; color: white; background: #176b4d; font-size: 27px; }
+.signed-in-page { display: grid; min-height: 100vh; place-items: center; padding: 24px; background: url('/images/welcome-bg.png') center / cover no-repeat; }
+.signed-in-card { width: min(100%, 680px); padding: 48px; border: 1px solid #dfe8e2; border-radius: 18px; background: rgb(255 255 255 / 94%); text-align: center; box-shadow: 0 18px 60px rgb(15 69 47 / 10%); }
+.signed-in-card img { width: 140px; height: 120px; object-fit: contain; }
+.signed-in-card h1 { margin: 8px 0; font-size: clamp(26px, 4vw, 38px); }
+.signed-in-card p { color: #68726d; line-height: 1.6; }
+.signed-in-card .primary-btn { margin-top: 16px; }
+.signed-in-eyebrow { color: #176b4d !important; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+@media (max-height: 850px) and (min-width: 851px) {
+  .form-card { padding-top: 26px; padding-bottom: 24px; }
+  .login-card { min-height: min(620px, calc(100dvh - 48px)); }
+  .login-card .form-subtitle { margin-bottom: 24px; }
+  .login-form { gap: 17px; }
+  .register-card .form-subtitle { margin-bottom: 12px; }
+  .register-form { gap: 9px; }
+  .register-card .input-wrap input, .register-card .type-tab { min-height: 38px; height: 38px; }
+  .register-card .switch-page { margin-top: 10px; }
+}
+@media (max-width: 850px) {
+  .auth-layout { grid-template-columns: 1fr; grid-template-rows: 82px minmax(0, 1fr); }
+  .brand-panel { min-height: 0; background-position: center 44%; }
+  .brand-content { position: static; display: flex; align-items: center; gap: 14px; width: auto; height: 82px; padding: 8px 18px; }
+  .brand-logo { width: 66px; max-height: 66px; margin: 0; }
+  .brand-copy h2 { margin: 0; font-size: 18px; }
+  .brand-copy p, .brand-campus { display: none; }
+  .auth-main { padding: 14px 12px; }
+  .form-card { width: min(100%, 700px); padding: 26px 24px 22px; }
+  .login-card { min-height: 0; }
+  .register-form { gap: 10px; }
+}
+@media (max-width: 520px) {
+  .form-card { padding: 22px 17px 20px; border-radius: 14px; }
+  .form-header { grid-template-columns: 40px minmax(0, 1fr) 40px; }
+  .back-btn { width: 38px; height: 38px; }
+  .form-card h1 { font-size: 22px; }
+  .form-subtitle { margin-bottom: 22px; font-size: 13px; }
+  .password-row { grid-template-columns: 1fr; gap: 12px; }
+  .type-tabs { gap: 5px; }
+  .type-tab { padding-inline: 5px; font-size: 11px; }
+  .switch-page { margin-top: 18px; }
+  .form-options { align-items: flex-start; }
+  .signed-in-card { padding: 34px 22px; }
+}

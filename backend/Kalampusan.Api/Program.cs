@@ -1,0 +1,386 @@
+using System.ComponentModel.DataAnnotations;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading.RateLimiting;
+using Kalampusan.Api.Data;
+using Kalampusan.Api.Models;
+using Kalampusan.Api.Services;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+
+var builder = WebApplication.CreateBuilder(args);
+var signingKey = builder.Configuration["Jwt:SigningKey"];
+if (string.IsNullOrWhiteSpace(signingKey))
+{
+    if (!builder.Environment.IsDevelopment()) throw new InvalidOperationException("Jwt:SigningKey must be configured using an environment variable or secret store.");
+    signingKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
+    builder.Logging.AddConsole();
+    Console.WriteLine("Development JWT signing key generated for this process. Configure Jwt__SigningKey for stable local sessions.");
+}
+builder.Configuration["Jwt:SigningKey"] = signingKey;
+if (Encoding.UTF8.GetByteCount(signingKey) < 32)
+    throw new InvalidOperationException("Jwt:SigningKey must contain at least 32 bytes.");
+
+var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey));
+builder.Services.AddDbContext<AuthDbContext>(options => options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+builder.Services.AddSingleton<DevelopmentMailbox>();
+builder.Services.AddScoped<IEmailSender, EmailSender>();
+builder.Services.AddCors(options => options.AddPolicy("frontend", policy => policy
+    .WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:5173"])
+    .AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 10,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        }));
+});
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
+{
+    options.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true,
+        ValidIssuer = builder.Configuration["Jwt:Issuer"] ?? "Kalampusan.Api",
+        ValidateAudience = true,
+        ValidAudience = builder.Configuration["Jwt:Audience"] ?? "Kalampusan.Web",
+        ValidateIssuerSigningKey = true,
+        IssuerSigningKey = key,
+        ValidateLifetime = true,
+        ClockSkew = TimeSpan.FromSeconds(30),
+        NameClaimType = ClaimTypes.Name,
+        RoleClaimType = ClaimTypes.Role
+    };
+});
+builder.Services.AddAuthorization();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
+
+var app = builder.Build();
+app.UseCors("frontend");
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
+
+if (app.Environment.IsDevelopment())
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+    await db.Database.MigrateAsync();
+}
+
+app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
+
+app.MapGet("/api/admin/users", async (AuthDbContext db, CancellationToken ct) =>
+    Results.Ok(await db.Users.Include(u => u.Role)
+        .OrderBy(u => u.FullName)
+        .Select(u => new { u.UserId, u.FullName, u.Email, u.AccountType, u.ProgramDepartment, u.AccountStatus, role = u.Role.Name, u.CreatedAtUtc })
+        .ToListAsync(ct)))
+    .RequireAuthorization(policy => policy.RequireRole("Admin"));
+
+app.MapGet("/api/operator/active-member-count", async (AuthDbContext db, CancellationToken ct) =>
+    Results.Ok(new { activeMembers = await db.Users.CountAsync(u => u.Role.Name == "Member" && u.AccountStatus == AccountStates.Active, ct) }))
+    .RequireAuthorization(policy => policy.RequireRole("Operator", "Admin"));
+
+var auth = app.MapGroup("/api/auth").WithTags("Authentication").RequireRateLimiting("auth");
+
+auth.MapPost("/register", async (RegisterRequest request, AuthDbContext db, IEmailSender mailer, CancellationToken ct) =>
+{
+    var errors = Validate(request);
+    if (errors is not null) return Results.ValidationProblem(errors);
+    var fullName = request.FullName.Trim();
+    var email = request.Email.Trim();
+    var type = NormalizeAccountType(request.AccountType);
+    if (type is null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["accountType"] = ["Choose a valid account type."] });
+    if (!System.Text.RegularExpressions.Regex.IsMatch(fullName, @"^[\p{L}\p{M}][\p{L}\p{M} .'-]{1,99}$"))
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["fullName"] = ["Enter a valid name using letters and common name punctuation."] });
+    if (type != "Outsider" && string.IsNullOrWhiteSpace(request.ProgramDepartment))
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["programDepartment"] = ["Program or department is required for this account type."] });
+    if (!string.IsNullOrWhiteSpace(request.ContactNumber) && !System.Text.RegularExpressions.Regex.IsMatch(request.ContactNumber.Trim(), @"^[+0-9() -]{7,20}$"))
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["contactNumber"] = ["Enter a valid contact number."] });
+
+    var normalized = email.ToUpperInvariant();
+    if (await db.Users.AnyAsync(u => u.NormalizedEmail == normalized, ct))
+        return Results.Ok(new { message = "If this email can be registered, a verification code will be sent shortly." });
+
+    var user = new User
+    {
+        FullName = fullName,
+        Email = email,
+        NormalizedEmail = normalized,
+        PasswordHash = HashPassword(request.Password),
+        AccountType = type,
+        ProgramDepartment = string.IsNullOrWhiteSpace(request.ProgramDepartment) ? null : request.ProgramDepartment.Trim(),
+        Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim(),
+        ContactNumber = string.IsNullOrWhiteSpace(request.ContactNumber) ? null : request.ContactNumber.Trim(),
+        AccountStatus = AccountStates.PendingVerification,
+        RoleId = 1,
+        TermsAcceptedAtUtc = DateTime.UtcNow
+    };
+    db.Users.Add(user);
+    await db.SaveChangesAsync(ct);
+    var code = await CreateCodeAsync(db, user, TokenKinds.EmailVerification, ct);
+    try { await mailer.SendCodeAsync(user.Email, user.FullName, "verify", code, ct); }
+    catch (Exception) { return Results.Problem("We could not send the verification email right now. Please request another code shortly.", statusCode: 503); }
+    return Results.Ok(new { message = "If this email can be registered, a verification code will be sent shortly." });
+});
+
+auth.MapPost("/resend-verification", async (EmailRequest request, AuthDbContext db, IEmailSender mailer, CancellationToken ct) =>
+{
+    var errors = Validate(request);
+    if (errors is not null) return Results.ValidationProblem(errors);
+    var normalized = request.Email.Trim().ToUpperInvariant();
+    var user = await db.Users.SingleOrDefaultAsync(u => u.NormalizedEmail == normalized && u.AccountStatus == AccountStates.PendingVerification, ct);
+    if (user is not null)
+    {
+        var code = await CreateCodeAsync(db, user, TokenKinds.EmailVerification, ct);
+        try { await mailer.SendCodeAsync(user.Email, user.FullName, "verify", code, ct); }
+        catch { return Results.Problem("We could not send a verification email right now.", statusCode: 503); }
+    }
+    return Results.Ok(new { message = "If an account needs verification, a new code will be sent shortly." });
+});
+
+auth.MapPost("/verify-email", async (VerifyEmailRequest request, AuthDbContext db, CancellationToken ct) =>
+{
+    var errors = Validate(request);
+    if (errors is not null) return Results.ValidationProblem(errors);
+    var user = await db.Users.SingleOrDefaultAsync(u => u.NormalizedEmail == request.Email.Trim().ToUpperInvariant(), ct);
+    if (user is null || user.AccountStatus != AccountStates.PendingVerification) return Results.BadRequest(new { message = "That code is invalid or expired. Request a new code and try again." });
+    var token = await db.UserTokens.Where(t => t.UserId == user.UserId && t.TokenType == TokenKinds.EmailVerification && t.UsedAtUtc == null)
+        .OrderByDescending(t => t.CreatedAtUtc).FirstOrDefaultAsync(ct);
+    if (token is null || token.ExpiresAtUtc <= DateTime.UtcNow || !await CheckCodeAsync(db, token, request.Code, ct))
+        return Results.BadRequest(new { message = "That code is invalid or expired. Request a new code and try again." });
+    token.UsedAtUtc = DateTime.UtcNow;
+    user.AccountStatus = AccountStates.Active;
+    user.UpdatedAtUtc = DateTime.UtcNow;
+    await db.SaveChangesAsync(ct);
+    return Results.Ok(new { message = "Your email is verified. You can now sign in." });
+});
+
+auth.MapPost("/login", async (LoginRequest request, HttpContext http, AuthDbContext db, CancellationToken ct) =>
+{
+    var errors = Validate(request);
+    if (errors is not null) return Results.ValidationProblem(errors);
+    var user = await db.Users.Include(u => u.Role).SingleOrDefaultAsync(u => u.NormalizedEmail == request.Email.Trim().ToUpperInvariant(), ct);
+    var passwordValid = user is not null && VerifyPassword(request.Password, user.PasswordHash);
+    if (!passwordValid || user!.AccountStatus != AccountStates.Active)
+        return Results.Json(new { message = "Unable to sign in. Check your email, password, and email verification." }, statusCode: 401);
+    var lifetime = request.RememberMe ? TimeSpan.FromDays(30) : TimeSpan.FromDays(1);
+    var issued = await IssueSessionAsync(db, user, http, lifetime, ct);
+    SetRefreshCookie(http, issued.RefreshToken, lifetime);
+    return Results.Ok(new AuthResponse(issued.AccessToken, issued.ExpiresAtUtc, ToUserResponse(user)));
+});
+
+auth.MapPost("/refresh", async (HttpContext http, AuthDbContext db, CancellationToken ct) =>
+{
+    if (!http.Request.Cookies.TryGetValue("kalampusan_refresh", out var refresh)) return Results.Unauthorized();
+    var hash = HashToken(refresh);
+    var session = await db.UserSessions.Include(s => s.User).ThenInclude(u => u.Role)
+        .SingleOrDefaultAsync(s => s.RefreshTokenHash == hash && s.RevokedAtUtc == null && s.ExpiresAtUtc > DateTime.UtcNow, ct);
+    if (session is null || session.User.AccountStatus != AccountStates.Active)
+    {
+        ClearRefreshCookie(http);
+        return Results.Unauthorized();
+    }
+    session.RevokedAtUtc = DateTime.UtcNow;
+    session.LastUsedAtUtc = DateTime.UtcNow;
+    var issued = await IssueSessionAsync(db, session.User, http, session.ExpiresAtUtc - DateTime.UtcNow, ct);
+    SetRefreshCookie(http, issued.RefreshToken, session.ExpiresAtUtc - DateTime.UtcNow);
+    return Results.Ok(new AuthResponse(issued.AccessToken, issued.ExpiresAtUtc, ToUserResponse(session.User)));
+});
+
+auth.MapPost("/logout", async (HttpContext http, AuthDbContext db, CancellationToken ct) =>
+{
+    if (http.Request.Cookies.TryGetValue("kalampusan_refresh", out var refresh))
+    {
+        var hash = HashToken(refresh);
+        var session = await db.UserSessions.SingleOrDefaultAsync(s => s.RefreshTokenHash == hash && s.RevokedAtUtc == null, ct);
+        if (session is not null) { session.RevokedAtUtc = DateTime.UtcNow; await db.SaveChangesAsync(ct); }
+    }
+    ClearRefreshCookie(http);
+    return Results.Ok(new { message = "You have signed out." });
+});
+
+auth.MapGet("/me", (ClaimsPrincipal principal) =>
+{
+    var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    return Results.Ok(new { userId, fullName = principal.FindFirstValue(ClaimTypes.Name), email = principal.FindFirstValue(ClaimTypes.Email), role = principal.FindFirstValue(ClaimTypes.Role) });
+}).RequireAuthorization();
+
+auth.MapPost("/forgot-password", async (EmailRequest request, AuthDbContext db, IEmailSender mailer, CancellationToken ct) =>
+{
+    var errors = Validate(request);
+    if (errors is not null) return Results.ValidationProblem(errors);
+    var normalized = request.Email.Trim().ToUpperInvariant();
+    var user = await db.Users.SingleOrDefaultAsync(u => u.NormalizedEmail == normalized && u.AccountStatus == AccountStates.Active, ct);
+    if (user is not null)
+    {
+        var code = await CreateCodeAsync(db, user, TokenKinds.PasswordReset, ct);
+        try { await mailer.SendCodeAsync(user.Email, user.FullName, "reset", code, ct); }
+        catch { return Results.Problem("We could not send a reset email right now. Please try again later.", statusCode: 503); }
+    }
+    return Results.Ok(new { message = "If an active account uses that email, a password reset code will be sent shortly." });
+});
+
+auth.MapPost("/validate-reset-code", async (VerifyEmailRequest request, AuthDbContext db, CancellationToken ct) =>
+{
+    var errors = Validate(request);
+    if (errors is not null) return Results.ValidationProblem(errors);
+    var normalized = request.Email.Trim().ToUpperInvariant();
+    var token = await db.UserTokens.Include(t => t.User).Where(t => t.User.NormalizedEmail == normalized && t.TokenType == TokenKinds.PasswordReset && t.UsedAtUtc == null)
+        .OrderByDescending(t => t.CreatedAtUtc).FirstOrDefaultAsync(ct);
+    if (token is null || token.ExpiresAtUtc <= DateTime.UtcNow || !await CheckCodeAsync(db, token, request.Code, ct))
+        return Results.BadRequest(new { message = "That code is invalid or expired. Request a new code and try again." });
+    return Results.Ok(new { message = "Code verified. Choose a new password." });
+});
+
+auth.MapPost("/reset-password", async (ResetPasswordRequest request, AuthDbContext db, CancellationToken ct) =>
+{
+    var errors = Validate(request);
+    if (errors is not null) return Results.ValidationProblem(errors);
+    var normalized = request.Email.Trim().ToUpperInvariant();
+    var token = await db.UserTokens.Include(t => t.User).Where(t => t.User.NormalizedEmail == normalized && t.TokenType == TokenKinds.PasswordReset && t.UsedAtUtc == null)
+        .OrderByDescending(t => t.CreatedAtUtc).FirstOrDefaultAsync(ct);
+    if (token is null || token.ExpiresAtUtc <= DateTime.UtcNow || !await CheckCodeAsync(db, token, request.Code, ct))
+        return Results.BadRequest(new { message = "That code is invalid or expired. Request a new code and try again." });
+    token.UsedAtUtc = DateTime.UtcNow;
+    token.User.PasswordHash = HashPassword(request.Password);
+    token.User.UpdatedAtUtc = DateTime.UtcNow;
+    foreach (var session in await db.UserSessions.Where(s => s.UserId == token.UserId && s.RevokedAtUtc == null).ToListAsync(ct)) session.RevokedAtUtc = DateTime.UtcNow;
+    await db.SaveChangesAsync(ct);
+    return Results.Ok(new { message = "Your password has been changed. You can now sign in." });
+});
+
+if (app.Environment.IsDevelopment())
+{
+    auth.MapGet("/development-mailbox/status", (IConfiguration configuration) =>
+        Results.Ok(new { enabled = configuration.GetValue("Email:UseDevelopmentMailbox", true) }));
+    auth.MapGet("/development-mailbox", (string email, DevelopmentMailbox mailbox) => Results.Ok(mailbox.For(email)))
+        .WithDescription("Development only. Shows recent verification/reset codes for local testing.");
+}
+
+app.Run();
+
+static Dictionary<string, string[]>? Validate<T>(T value)
+{
+    var context = new ValidationContext(value!);
+    var results = new List<ValidationResult>();
+    if (Validator.TryValidateObject(value!, context, results, validateAllProperties: true)) return null;
+    return results.SelectMany(result => (result.MemberNames.Any() ? result.MemberNames : ["request"])
+        .Select(member => (member, message: result.ErrorMessage ?? "The value is invalid.")))
+        .GroupBy(item => item.member)
+        .ToDictionary(group => group.Key, group => group.Select(item => item.message).Distinct().ToArray());
+}
+
+static string? NormalizeAccountType(string value) => value.Trim().ToLowerInvariant() switch
+{
+    "student" => "Student",
+    "faculty / staff" or "faculty/staff" or "facultystaff" => "FacultyStaff",
+    "outsider" => "Outsider",
+    _ => null
+};
+
+static string HashPassword(string password)
+{
+    var prehash = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(password)));
+    return BCrypt.Net.BCrypt.HashPassword(prehash, workFactor: 12);
+}
+
+static bool VerifyPassword(string password, string hash)
+{
+    try { return BCrypt.Net.BCrypt.Verify(Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(password))), hash); }
+    catch (BCrypt.Net.SaltParseException) { return false; }
+}
+
+static string HashToken(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+
+static async Task<string> CreateCodeAsync(AuthDbContext db, User user, string kind, CancellationToken ct)
+{
+    foreach (var previous in await db.UserTokens.Where(t => t.UserId == user.UserId && t.TokenType == kind && t.UsedAtUtc == null).ToListAsync(ct)) previous.UsedAtUtc = DateTime.UtcNow;
+    var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
+    db.UserTokens.Add(new UserToken { UserId = user.UserId, TokenType = kind, TokenHash = HashToken(code), ExpiresAtUtc = DateTime.UtcNow.AddMinutes(10) });
+    await db.SaveChangesAsync(ct);
+    return code;
+}
+
+static async Task<bool> CheckCodeAsync(AuthDbContext db, UserToken token, string code, CancellationToken ct)
+{
+    if (token.FailedAttempts >= 5) return false;
+    if (CryptographicOperations.FixedTimeEquals(Convert.FromHexString(token.TokenHash), Convert.FromHexString(HashToken(code)))) return true;
+    token.FailedAttempts++;
+    await db.SaveChangesAsync(ct);
+    return false;
+}
+
+static async Task<(string AccessToken, string RefreshToken, DateTime ExpiresAtUtc)> IssueSessionAsync(AuthDbContext db, User user, HttpContext http, TimeSpan lifetime, CancellationToken ct)
+{
+    if (lifetime > TimeSpan.FromDays(30)) lifetime = TimeSpan.FromDays(30);
+    if (lifetime < TimeSpan.FromMinutes(1)) lifetime = TimeSpan.FromDays(1);
+    var now = DateTime.UtcNow;
+    var accessExpiry = now.AddMinutes(15);
+    var refresh = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    db.UserSessions.Add(new UserSession
+    {
+        UserId = user.UserId,
+        RefreshTokenHash = HashToken(refresh),
+        CreatedAtUtc = now,
+        ExpiresAtUtc = now.Add(lifetime),
+        UserAgent = http.Request.Headers["User-Agent"].ToString() is { Length: > 256 } agent ? agent[..256] : http.Request.Headers["User-Agent"].ToString()
+    });
+    await db.SaveChangesAsync(ct);
+    var issuer = http.RequestServices.GetRequiredService<IConfiguration>();
+    var keyBytes = Encoding.UTF8.GetBytes(issuer["Jwt:SigningKey"] ?? throw new InvalidOperationException("JWT signing key is missing."));
+    var securityKey = new SymmetricSecurityKey(keyBytes);
+    var signingCredentials = new SigningCredentials(securityKey, SecurityAlgorithms.HmacSha256);
+    var claims = new[]
+    {
+        new Claim(ClaimTypes.NameIdentifier, user.UserId.ToString()),
+        new Claim(ClaimTypes.Name, user.FullName),
+        new Claim(ClaimTypes.Email, user.Email),
+        new Claim(ClaimTypes.Role, user.Role.Name)
+    };
+    var token = new JwtSecurityToken(
+        issuer: issuer["Jwt:Issuer"] ?? "Kalampusan.Api",
+        audience: issuer["Jwt:Audience"] ?? "Kalampusan.Web",
+        claims: claims,
+        notBefore: now,
+        expires: accessExpiry,
+        signingCredentials: signingCredentials);
+    return (new JwtSecurityTokenHandler().WriteToken(token), refresh, accessExpiry);
+}
+
+static void SetRefreshCookie(HttpContext http, string token, TimeSpan lifetime)
+{
+    http.Response.Cookies.Append("kalampusan_refresh", token, new CookieOptions
+    {
+        HttpOnly = true,
+        Secure = http.Request.IsHttps,
+        SameSite = SameSiteMode.Lax,
+        Path = "/api/auth",
+        MaxAge = lifetime,
+        IsEssential = true
+    });
+}
+
+static void ClearRefreshCookie(HttpContext http) => http.Response.Cookies.Delete("kalampusan_refresh", new CookieOptions
+{
+    HttpOnly = true, Secure = http.Request.IsHttps, SameSite = SameSiteMode.Lax, Path = "/api/auth"
+});
+
+static UserResponse ToUserResponse(User user) => new(user.UserId, user.FullName, user.Email, user.AccountType, user.ProgramDepartment, user.Role.Name);
+
+

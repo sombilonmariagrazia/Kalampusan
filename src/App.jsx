@@ -1,0 +1,86 @@
+import { useEffect, useRef, useState } from 'react'
+import LoadingPage from './pages/LoadingPage'
+import LandingPage from './pages/LandingPage'
+import LoginPage from './pages/LoginPage'
+import RegisterPage from './pages/RegisterPage'
+import AuthFlowPage from './pages/AuthFlowPage'
+import SignedInPage from './pages/SignedInPage'
+import { authRequest, clearAccessToken, readAuthResponse } from './services/authApi'
+import './styles/App.css'
+
+export default function App() {
+  const [page, setPage] = useState('loading')
+  const [leaving, setLeaving] = useState(false)
+  const [email, setEmail] = useState('')
+  const [resetCode, setResetCode] = useState('')
+  const [user, setUser] = useState(null)
+  const userRef = useRef(null)
+  const transitionTimer = useRef(null)
+
+  const navigate = next => {
+    if (leaving || page === next) return
+    setLeaving(true)
+    window.clearTimeout(transitionTimer.current)
+    transitionTimer.current = window.setTimeout(() => {
+      setPage(next)
+      setLeaving(false)
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+    }, 250)
+  }
+
+  useEffect(() => {
+    let cancelled = false
+    readAuthResponse().then(response => {
+      if (cancelled) return
+      userRef.current = response.user
+      setUser(response.user)
+      setPage(current => current === 'loading' ? current : 'account')
+    }).catch(() => clearAccessToken())
+
+    const beginFade = window.setTimeout(() => setLeaving(true), 2000)
+    const startupTimer = window.setTimeout(() => {
+      setPage(current => current === 'loading' ? (userRef.current ? 'account' : 'welcome') : current)
+      setLeaving(false)
+    }, 2300)
+    return () => {
+      cancelled = true
+      window.clearTimeout(beginFade)
+      window.clearTimeout(startupTimer)
+      window.clearTimeout(transitionTimer.current)
+    }
+  }, [])
+
+  const finishRegister = accountEmail => {
+    setEmail(accountEmail)
+    setResetCode('')
+    navigate('verify-email')
+  }
+
+  const finishLogin = response => {
+    userRef.current = response.user
+    setUser(response.user)
+    navigate('account')
+  }
+
+  const logout = async () => {
+    try { await authRequest('/logout') }
+    catch { /* Clear local auth state even if the API is unreachable. */ }
+    finally {
+      clearAccessToken()
+      userRef.current = null
+      setUser(null)
+      navigate('welcome')
+    }
+  }
+
+  let content
+  if (page === 'loading') content = <LoadingPage />
+  else if (page === 'login') content = <LoginPage navigate={navigate} onSuccess={finishLogin} />
+  else if (page === 'register') content = <RegisterPage navigate={navigate} onRegistered={finishRegister} />
+  else if (page === 'account' && user) content = <SignedInPage user={user} onLogout={logout} />
+  else if (page === 'account') content = <LoginPage navigate={navigate} onSuccess={finishLogin} />
+  else if (page === 'welcome') content = <LandingPage navigate={navigate} />
+  else content = <AuthFlowPage page={page} email={email} resetCode={resetCode} setEmail={setEmail} setResetCode={setResetCode} navigate={navigate} />
+
+  return <div key={page} className={`page-stage ${leaving ? 'page-leaving' : ''}`}>{content}</div>
+}
