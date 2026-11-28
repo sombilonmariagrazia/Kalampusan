@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import AuthLayout from '../components/AuthLayout'
-import { FormNotice, PasswordField, TextField } from '../components/AuthFields'
+import { FormNotice, PasswordField, PasswordGuidance, TextField, meetsPasswordRequirements } from '../components/AuthFields'
 import { apiBaseUrl, authRequest, developmentMailboxEnabled, fetchDevelopmentEmail } from '../services/authApi'
 import '../styles/AuthPages.css'
 
@@ -104,14 +104,15 @@ export default function AuthFlowPage({ page, email, resetCode, setEmail, setRese
 
   if (page === 'new-password') return <AuthLayout title="Create a New Password" description="Choose a new password for your account." onBack={() => navigate('forgot-code')}>
     <form className="auth-form flow-form" onSubmit={event => run(event, async () => {
+      if (!meetsPasswordRequirements(password)) throw new Error('Please meet all password requirements before resetting your password.')
       if (password !== confirm) throw new Error('Your passwords do not match.')
       await authRequest('/reset-password', { body: { email, code: resetCode, password } })
       setResetCode('')
       navigate('reset-success')
     })}>
-      <PasswordField label="New Password" name="password" autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} />
-      <PasswordField label="Confirm New Password" name="confirmPassword" autoComplete="new-password" placeholder="Confirm your new password" value={confirm} onChange={event => setConfirm(event.target.value)} />
-      <p className="password-hint">Use at least 8 characters.</p>
+      <PasswordField label="New Password" name="password" autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} minLength={8} maxLength={64} />
+      <PasswordField label="Confirm New Password" name="confirmPassword" autoComplete="new-password" placeholder="Confirm your new password" value={confirm} onChange={event => setConfirm(event.target.value)} minLength={8} maxLength={64} />
+      <PasswordGuidance value={password} />
       <FormNotice>{notice}</FormNotice>
       <button className="primary-btn full-btn" disabled={busy}>{busy ? 'Updating…' : 'Reset Password'}</button>
     </form>

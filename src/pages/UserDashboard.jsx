@@ -518,7 +518,7 @@ function UserProfile({ user, preview, onUserUpdate, view, setView }) {
         {passwordFields.map(field => <label className="user-profile-field" key={field.id}>
           <span>{field.label} <b>*</b></span>
           <span className="user-profile-input-wrap"><input name={field.id === 'current' ? 'currentPassword' : field.id === 'next' ? 'newPassword' : 'confirmPassword'} required minLength={field.id === 'current' ? undefined : 8} maxLength={64} type={passwordVisible[field.id] ? 'text' : 'password'} autoComplete={field.id === 'current' ? 'current-password' : 'new-password'} placeholder={`Enter ${field.label.toLowerCase()}`} /><button type="button" aria-label={`${passwordVisible[field.id] ? 'Hide' : 'Show'} ${field.label.toLowerCase()}`} onClick={() => setPasswordVisible(current => ({ ...current, [field.id]: !current[field.id] }))}><Icon name={passwordVisible[field.id] ? 'fa-eye-slash' : 'fa-eye'} /></button></span>
-          {field.id === 'next' && <span className="user-profile-password-rules"><strong>Must meet these requirements:</strong><span>8 characters minimum</span><span>Have at least one uppercase letter</span><span>Have at least one number</span><span>Contain one special character</span></span>}
+          {field.id === 'next' && <span className="user-profile-password-rules"><strong>For a stronger password:</strong><span>At least 8 characters</span><span>At least one uppercase letter</span><span>At least one number</span><span>At least one special character</span><span>Use a password you don’t use for another account.</span></span>}
         </label>)}
         <button className="user-profile-save" type="submit" disabled={saving}>{saving ? 'Updating…' : 'Update Password'}</button>
       </form>
@@ -532,6 +532,7 @@ function UserHelpChat({ onNavigate, onUseDraft, preview }) {
   const [busy, setBusy] = useState(false)
   const [messages, setMessages] = useState([{ role: 'assistant', content: 'Hi! I can explain the booking steps and rules, or help you prepare. I can’t check live availability or submit a booking yet.' }])
   const scrollRef = useRef(null)
+  const suggestions = ['How do I book?', 'Where is the gym?', 'Can I book for my organization?', 'How do I request Leader or Assistant access?', 'What fees apply to personal use?']
 
   const answerLocation = text => /\b(location|address|map|directions|how do i get|how to get)\b/i.test(text) || /\bwhere\b.*\b(kalampusan|gym|campus|facility|venue|there|it)\b/i.test(text)
 
@@ -575,9 +576,14 @@ function UserHelpChat({ onNavigate, onUseDraft, preview }) {
       <div className="user-help-chat-messages" ref={scrollRef} aria-live="polite">
         {messages.map((message, index) => <div key={`${message.role}-${index}`} className={`user-help-chat-turn ${message.role === 'user' ? 'from-user' : 'from-assistant'}`}><p className={`user-help-chat-message ${message.role === 'user' ? 'from-user' : 'from-assistant'}`}>{message.content}</p>{message.mapUrl && <a className="user-help-chat-draft-button" href={message.mapUrl} target="_blank" rel="noreferrer"><Icon name="fa-location-dot" /> Open campus in Google Maps</a>}{message.bookingDraft && <button type="button" className="user-help-chat-draft-button" onClick={() => { onUseDraft(message.bookingDraft); setOpen(false) }}><Icon name="fa-arrow-right" /> Review this booking draft</button>}</div>)}
         {busy && <p className="user-help-chat-message from-assistant"><Icon name="fa-ellipsis" /> Thinking…</p>}
-        {messages.length === 1 && !busy && <div className="user-help-chat-suggestions">{['How do I book?', 'Can I book for an organization?', 'I’m an outsider—what should I know?'].map(prompt => <button key={prompt} type="button" onClick={() => send(prompt)}>{prompt}</button>)}</div>}
       </div>
       <button type="button" className="user-help-chat-book-button" onClick={() => { setOpen(false); onNavigate('book') }}><Icon name="fa-pen-to-square" /> Open booking form</button>
+      <section className="user-help-chat-suggestions" aria-label="Suggested questions">
+        <h3><Icon name="fa-circle-question" /> You may want to ask:</h3>
+        <div className="user-help-chat-suggestion-list" aria-live="polite" aria-label="Swipe to see more suggested questions">
+          {suggestions.map(prompt => <button key={prompt} type="button" onClick={() => send(prompt)} disabled={busy}>{prompt}</button>)}
+        </div>
+      </section>
       <form className="user-help-chat-form" onSubmit={event => { event.preventDefault(); send(input) }}><input value={input} onChange={event => setInput(event.target.value)} placeholder="Ask about booking…" aria-label="Message the booking assistant" maxLength={1200} disabled={busy} /><button type="submit" aria-label="Send message" disabled={busy || !input.trim()}><Icon name="fa-paper-plane" /></button></form>
       <small className="user-help-chat-note">Messages go to Gemini for a reply. Don’t include personal details, passwords, payment information, or verification codes.</small>
     </section>}

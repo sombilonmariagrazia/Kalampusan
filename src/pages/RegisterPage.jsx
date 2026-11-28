@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import AuthLayout from '../components/AuthLayout'
-import { FormNotice, PasswordField, TextField } from '../components/AuthFields'
+import { FormNotice, PasswordField, PasswordGuidance, TextField, meetsPasswordRequirements } from '../components/AuthFields'
 import { authRequest } from '../services/authApi'
 import '../styles/AuthPages.css'
 
@@ -28,6 +28,7 @@ export default function RegisterPage({ navigate, onRegistered }) {
   const submit = async event => {
     event.preventDefault()
     setNotice('')
+    if (!meetsPasswordRequirements(data.password)) { setNotice('Please meet all password requirements before creating your account.'); return }
     if (data.password !== data.confirmPassword) { setNotice('Your passwords do not match.'); return }
     if (!data.acceptedTerms) { setNotice('Please agree to the Terms and Privacy Policy.'); return }
     setBusy(true)
@@ -69,9 +70,10 @@ export default function RegisterPage({ navigate, onRegistered }) {
       <TextField label="Address (optional)" name="address" placeholder="Enter your address" autoComplete="street-address" value={data.address} onChange={update} required={false} maxLength={200} />
       <TextField label="Contact Number (optional)" name="contactNumber" type="tel" placeholder="Enter contact number" autoComplete="tel" value={data.contactNumber} onChange={update} required={false} maxLength={20} />
       <div className="password-row">
-        <PasswordField label="Password" name="password" autoComplete="new-password" value={data.password} onChange={update} />
-        <PasswordField label="Confirm Password" name="confirmPassword" placeholder="Confirm password" autoComplete="new-password" value={data.confirmPassword} onChange={update} />
+        <PasswordField label="Password" name="password" autoComplete="new-password" value={data.password} onChange={update} minLength={8} maxLength={64} />
+        <PasswordField label="Confirm Password" name="confirmPassword" placeholder="Confirm password" autoComplete="new-password" value={data.confirmPassword} onChange={update} minLength={8} maxLength={64} />
       </div>
+      <PasswordGuidance value={data.password} />
       <label className="checkbox-text consent"><input type="checkbox" checked={data.acceptedTerms} onChange={event => setData(previous => ({ ...previous, acceptedTerms: event.target.checked }))} required /> I agree to the Terms and Privacy Policy.</label>
       <FormNotice>{notice}</FormNotice>
       <button className="primary-btn full-btn" type="submit" disabled={busy}>{busy ? 'Creating account…' : 'Register'}</button>

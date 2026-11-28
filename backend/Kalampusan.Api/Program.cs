@@ -123,7 +123,7 @@ app.MapPost("/api/assistant/chat", async (AssistantChatRequest request, GeminiAs
 app.MapGet("/api/admin/users", async (AuthDbContext db, CancellationToken ct) =>
     Results.Ok(await db.Users.Include(u => u.Role)
         .OrderBy(u => u.LastName).ThenBy(u => u.FirstName)
-        .Select(u => new { u.UserId, FullName = u.FirstName + " " + u.LastName, u.Email, u.AccountType, u.ProgramDepartment, u.AccountStatus, role = u.Role.Name, u.CreatedAtUtc })
+        .Select(u => new { u.UserId, FullName = u.StoredFullName ?? (u.FirstName + " " + u.LastName).Trim(), u.Email, u.AccountType, u.ProgramDepartment, u.AccountStatus, role = u.Role.Name, u.CreatedAtUtc })
         .ToListAsync(ct)))
     .RequireAuthorization(policy => policy.RequireRole("Admin"));
 
@@ -190,7 +190,7 @@ organizations.MapGet("/adviser/requests", async (ClaimsPrincipal principal, Auth
     return Results.Ok(await db.OrganizationMembershipApprovals.AsNoTracking()
         .Where(item => item.Organization.AdviserUserId == adviserId && item.Status == OrganizationMembershipStates.Pending)
         .OrderBy(item => item.RequestedAtUtc)
-        .Select(item => new { item.MembershipRequestId, item.OrganizationId, organizationName = item.Organization.OrganizationName, studentUserId = item.StudentUserId, studentName = item.Student.FirstName + " " + item.Student.LastName, item.Student.Email, item.Student.ProgramDepartment, requestedRole = item.RequestedRole, item.RequestedAtUtc })
+        .Select(item => new { item.MembershipRequestId, item.OrganizationId, organizationName = item.Organization.OrganizationName, studentUserId = item.StudentUserId, studentName = item.Student.StoredFullName ?? (item.Student.FirstName + " " + item.Student.LastName).Trim(), item.Student.Email, item.Student.ProgramDepartment, requestedRole = item.RequestedRole, item.RequestedAtUtc })
         .ToListAsync(ct));
 });
 
@@ -226,7 +226,7 @@ organizations.MapPost("/adviser/requests/{requestId:int}/decision", async (int r
 
 app.MapGet("/api/admin/organizations", async (AuthDbContext db, CancellationToken ct) =>
     Results.Ok(await db.Organizations.AsNoTracking().OrderBy(item => item.OrganizationName)
-        .Select(item => new { organizationId = item.OrganizationId, organizationName = item.OrganizationName, adviserUserId = item.AdviserUserId, adviserName = item.Adviser == null ? null : item.Adviser.FirstName + " " + item.Adviser.LastName })
+        .Select(item => new { organizationId = item.OrganizationId, organizationName = item.OrganizationName, adviserUserId = item.AdviserUserId, adviserName = item.Adviser == null ? null : (item.Adviser.StoredFullName ?? (item.Adviser.FirstName + " " + item.Adviser.LastName).Trim()) })
         .ToListAsync(ct)))
     .RequireAuthorization(policy => policy.RequireRole("Admin"));
 
@@ -251,7 +251,7 @@ auth.MapPost("/register", async (RegisterRequest request, AuthDbContext db, IEma
     var email = request.Email.Trim();
     var type = NormalizeAccountType(request.AccountType);
     if (type is null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["accountType"] = ["Choose a valid account type."] });
-    if (!System.Text.RegularExpressions.Regex.IsMatch(fullName, @"^[\p{L}\p{M}][\p{L}\p{M} .'-]{1,99}$"))
+    if (!System.Text.RegularExpressions.Regex.IsMatch(fullName, @"^[\p{L}\p{M}][\p{L}\p{M} .'-]{0,99}$"))
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["fullName"] = ["Enter a valid name using letters and common name punctuation."] });
     if (type != "Outsider" && string.IsNullOrWhiteSpace(request.ProgramDepartment))
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["programDepartment"] = ["Program or department is required for this account type."] });
@@ -259,9 +259,6 @@ auth.MapPost("/register", async (RegisterRequest request, AuthDbContext db, IEma
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["contactNumber"] = ["Enter a valid contact number."] });
 
     var normalized = email.ToUpperInvariant();
-    var nameParts = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-    if (nameParts.Length < 2)
-        return Results.ValidationProblem(new Dictionary<string, string[]> { ["fullName"] = ["Enter both your first and last name."] });
     if (await db.Users.AnyAsync(u => u.Email.ToUpper() == normalized, ct))
         return Results.Ok(new { message = "If this email can be registered, a verification code will be sent shortly." });
 
@@ -271,8 +268,9 @@ auth.MapPost("/register", async (RegisterRequest request, AuthDbContext db, IEma
 
     var user = new User
     {
-        FirstName = nameParts[0],
-        LastName = string.Join(' ', nameParts.Skip(1)),
+        FirstName = fullName,
+        LastName = "",
+        StoredFullName = fullName,
         Email = email,
         PasswordHash = HashPassword(request.Password),
         AccountType = type,
@@ -394,7 +392,7 @@ auth.MapPost("/profile", async (UpdateProfileRequest request, ClaimsPrincipal pr
 {
     var errors = Validate(request);
     if (errors is not null) return Results.ValidationProblem(errors);
-    if (!System.Text.RegularExpressions.Regex.IsMatch(request.FullName.Trim(), @"^[\p{L}\p{M}][\p{L}\p{M} .'-]{1,99}$"))
+    if (!System.Text.RegularExpressions.Regex.IsMatch(request.FullName.Trim(), @"^[\p{L}\p{M}][\p{L}\p{M} .'-]{0,99}$"))
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["fullName"] = ["Enter a valid name using letters and common name punctuation."] });
     if (!string.IsNullOrWhiteSpace(request.ContactNumber) && !System.Text.RegularExpressions.Regex.IsMatch(request.ContactNumber.Trim(), @"^[+0-9() -]{7,20}$"))
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["contactNumber"] = ["Enter a valid contact number."] });

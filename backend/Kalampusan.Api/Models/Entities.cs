@@ -27,15 +27,21 @@ public sealed class User
     public int UserId { get; set; }
     [MaxLength(100)] public string FirstName { get; set; } = "";
     [MaxLength(100)] public string LastName { get; set; } = "";
+    [MaxLength(100)] public string? StoredFullName { get; set; }
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     public string FullName
     {
-        get => string.Join(' ', new[] { FirstName, LastName }.Where(part => !string.IsNullOrWhiteSpace(part)));
+        get => string.IsNullOrWhiteSpace(StoredFullName)
+            ? string.Join(' ', new[] { FirstName, LastName }.Where(part => !string.IsNullOrWhiteSpace(part)))
+            : StoredFullName.Trim();
         set
         {
-            var nameParts = (value ?? "").Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            FirstName = nameParts.FirstOrDefault() ?? "";
-            LastName = string.Join(' ', nameParts.Skip(1));
+            var name = (value ?? "").Trim();
+            StoredFullName = name;
+            // Keep the legacy columns populated for older parts of the project,
+            // but do not guess which part is a given name or surname.
+            FirstName = name;
+            LastName = "";
         }
     }
     [MaxLength(255)] public string Email { get; set; } = "";

@@ -100,31 +100,36 @@
 .user-booking-local-note { align-self: center; color: #69756d; font-size: 10px; }
 .user-help-chat-launcher { position: fixed; z-index: 1200; right: 24px; bottom: 22px; display: grid; width: 54px; height: 54px; place-items: center; border: 0; border-radius: 50%; color: #fff; background: #176b4d; box-shadow: 0 5px 18px rgb(14 63 43 / 25%); font-size: 20px; cursor: pointer; }
 .user-help-chat-launcher:hover { background: #125a40; }
-.user-help-chat { position: fixed; z-index: 1200; right: 24px; bottom: 88px; display: flex; width: min(370px, calc(100vw - 32px)); max-height: min(570px, calc(100dvh - 120px)); flex-direction: column; overflow: hidden; border: 1px solid #dce8df; border-radius: 13px; background: #fff; box-shadow: 0 16px 48px rgb(24 48 34 / 20%); }
+.user-help-chat { position: fixed; z-index: 1200; right: 24px; bottom: 88px; display: flex; width: min(440px, calc(100vw - 32px)); height: min(640px, calc(100dvh - 120px)); flex-direction: column; overflow: hidden; border: 1px solid #dce8df; border-radius: 13px; background: #fff; box-shadow: 0 16px 48px rgb(24 48 34 / 20%); }
 .user-help-chat-header { display: flex; min-height: 64px; align-items: center; gap: 10px; padding: 11px 14px; color: #fff; background: #10563e; }
 .user-help-chat-avatar { display: grid; width: 37px; height: 37px; place-items: center; border-radius: 50%; color: #10563e; background: #e8f5eb; }
 .user-help-chat-header > span:nth-child(2) { display: grid; flex: 1; gap: 3px; }
-.user-help-chat-header strong { font-size: 13px; }
-.user-help-chat-header small { color: #d5e7db; font-size: 10px; }
+.user-help-chat-header strong { font-size: 15px; }
+.user-help-chat-header small { color: #d5e7db; font-size: 12px; }
 .user-help-chat-header > button { display: grid; width: 32px; height: 32px; place-items: center; border: 0; border-radius: 5px; color: #fff; background: transparent; cursor: pointer; }
 .user-help-chat-header > button:hover { background: rgb(255 255 255 / 12%); }
 .user-help-chat-messages { display: flex; min-height: 120px; flex: 1; flex-direction: column; gap: 9px; overflow-y: auto; padding: 14px; background: #f8faf8; }
 .user-help-chat-turn { display: flex; max-width: 100%; flex-direction: column; align-items: flex-start; gap: 5px; }
 .user-help-chat-turn.from-user { align-self: flex-end; align-items: flex-end; }
-.user-help-chat-message { max-width: 88%; margin: 0; padding: 10px 12px; border-radius: 11px; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.user-help-chat-message { max-width: 88%; margin: 0; padding: 11px 13px; border-radius: 11px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .user-help-chat-message.from-assistant { align-self: flex-start; border: 1px solid #e5ebe6; border-bottom-left-radius: 4px; color: #344039; background: #fff; }
 .user-help-chat-message.from-user { align-self: flex-end; border-bottom-right-radius: 4px; color: #fff; background: #176b4d; }
-.user-help-chat-suggestions { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-.user-help-chat-suggestions button { padding: 7px 10px; border: 1px solid #b8d4c3; border-radius: 15px; color: #176b4d; background: #fff; font-size: 10px; text-align: left; cursor: pointer; }
+.user-help-chat-suggestions { margin: 9px 12px 0; overflow: hidden; border: 1px solid #e5ebe6; border-radius: 9px; background: #fff; }
+.user-help-chat-suggestions h3 { display: flex; min-height: 42px; align-items: center; gap: 8px; margin: 0; padding: 0 12px; border-bottom: 1px solid #e8eee9; color: #344039; font-size: 14px; font-weight: 700; }
+.user-help-chat-suggestions h3 .fa-solid { color: #176b4d; }
+.user-help-chat-suggestion-list { display: flex; gap: 9px; overflow-x: auto; overscroll-behavior-x: contain; padding: 10px; scroll-snap-type: x mandatory; scrollbar-width: thin; }
+.user-help-chat-suggestion-list button { display: flex; width: 164px; min-height: 62px; flex: 0 0 164px; align-items: center; padding: 10px 12px; border: 1px solid #e1e9e3; border-radius: 8px; color: #343d37; background: #fff; font-size: 13px; line-height: 1.4; text-align: left; cursor: pointer; scroll-snap-align: start; }
+.user-help-chat-suggestion-list button:hover { border-color: #a9cdb7; color: #176b4d; background: #f6faf7; }
+.user-help-chat-suggestion-list button:disabled { opacity: .6; cursor: wait; }
 .user-help-chat-draft-button { display: inline-flex; min-height: 34px; align-items: center; gap: 7px; padding: 0 11px; border: 1px solid #9ec8ae; border-radius: 6px; color: #176b4d; background: #f0f8f2; font-size: 10px; font-weight: 700; text-decoration: none; cursor: pointer; }
-.user-help-chat-book-button { display: flex; min-height: 38px; align-items: center; justify-content: center; gap: 7px; margin: 9px 12px 0; border: 1px solid #b7d4c4; border-radius: 7px; color: #176b4d; background: #f5faf6; font-size: 11px; font-weight: 700; cursor: pointer; }
+.user-help-chat-book-button { display: flex; min-height: 42px; align-items: center; justify-content: center; gap: 8px; margin: 9px 12px 0; border: 1px solid #b7d4c4; border-radius: 7px; color: #176b4d; background: #f5faf6; font-size: 13px; font-weight: 700; cursor: pointer; }
 .user-help-chat-book-button:hover { background: #ebf5ee; }
 .user-help-chat-form { display: flex; gap: 7px; margin: 9px 12px 0; }
-.user-help-chat-form input { min-width: 0; height: 40px; flex: 1; padding: 0 11px; border: 1px solid #dce5de; border-radius: 8px; outline: 0; color: #26332b; font: inherit; font-size: 12px; }
+.user-help-chat-form input { min-width: 0; height: 42px; flex: 1; padding: 0 12px; border: 1px solid #dce5de; border-radius: 8px; outline: 0; color: #26332b; font: inherit; font-size: 14px; }
 .user-help-chat-form input:focus { border-color: #176b4d; box-shadow: 0 0 0 3px rgb(23 107 77 / 9%); }
 .user-help-chat-form > button { display: grid; width: 40px; height: 40px; flex: 0 0 auto; place-items: center; border: 0; border-radius: 8px; color: #fff; background: #176b4d; cursor: pointer; }
 .user-help-chat-form > button:disabled { cursor: not-allowed; opacity: .5; }
-.user-help-chat-note { padding: 8px 13px 11px; color: #748078; font-size: 9px; }
+.user-help-chat-note { padding: 8px 13px 11px; color: #66736b; font-size: 10px; line-height: 1.45; }
 @media (max-width: 760px) {
   .user-booking-information-grid { grid-template-columns: 1fr; }
   .user-booking-request-card { min-height: 0; }
@@ -199,7 +204,7 @@
 .user-profile-input-wrap input { width: 100%; min-width: 0; height: 38px; padding: 0 42px 0 11px; border: 1px solid #d8e0da; border-radius: 6px; outline: none; color: #28322c; background: white; font: inherit; font-size: 11px; font-weight: 400; }
 .user-profile-input-wrap input:focus { border-color: #176b4d; box-shadow: 0 0 0 3px rgb(23 107 77 / 10%); }
 .user-profile-input-wrap button { position: absolute; right: 4px; display: grid; width: 30px; height: 30px; place-items: center; border: 0; border-radius: 5px; color: #596b60; background: transparent; cursor: pointer; }
-.user-profile-password-rules { display: flex; grid-column: 2; flex-direction: column; gap: 4px; padding-top: 0; color: #737d76; font-size: 9px; font-weight: 400; line-height: 1.3; }
+.user-profile-password-rules { display: flex; grid-column: 2; flex-direction: column; gap: 5px; padding-top: 0; color: #59675e; font-size: 12px; font-weight: 400; line-height: 1.4; }
 .user-profile-password-rules strong { color: #46534b; font-weight: 650; }
 .user-profile-password .user-profile-save { grid-column: 1 / -1; min-height: 38px; font-size: 11px; }
 
@@ -216,7 +221,7 @@
   .user-profile-password-rules { grid-column: 1; }
   .user-profile-password .user-profile-save { grid-column: 1; }
   .user-help-chat-launcher { right: 15px; bottom: 15px; width: 50px; height: 50px; }
-  .user-help-chat { right: 12px; bottom: 76px; max-height: calc(100dvh - 100px); }
+  .user-help-chat { right: 12px; bottom: 76px; width: calc(100vw - 24px); height: min(620px, calc(100dvh - 100px)); }
 }
 .user-membership-panel { margin-bottom: 16px; padding: 20px; }
 .user-membership-panel > header { margin-bottom: 16px; }
