@@ -21,16 +21,16 @@ const previewUsers = [
 ]
 
 const sampleRequests = [
-  { id: 'request-1', title: 'General Recreation Tryouts', organization: 'Campus Recreation', detail: 'Schedule pending confirmation' },
-  { id: 'request-2', title: 'Mental Health Month Culminating', organization: 'SASO', detail: 'Oct 29, 2026 · 8:00 AM - 5:00 PM' },
-  { id: 'request-3', title: 'Cyber Days 2026', organization: 'BSIT Department', detail: 'Nov 15-17, 2026 · 8:00 AM - 6:00 PM' },
+  { id: 'request-1', code: 'RQ-2052', title: 'General Recreation Tryouts', organization: 'Campus Recreation', detail: 'Schedule pending confirmation' },
+  { id: 'request-2', code: 'RQ-2051', title: 'Mental Health Month Culminating', organization: 'SASO', detail: 'Oct 29, 2026 · 8:00 AM - 5:00 PM' },
+  { id: 'request-3', code: 'RQ-2050', title: 'Cyber Days 2026', organization: 'BSIT Department', detail: 'Nov 15-17, 2026 · 8:00 AM - 6:00 PM' },
 ]
 
 const confirmedEvents = [
   { time: '1 PM', title: 'P.E. Class Arnis Practice', detail: 'Instructed by Prof. A. Gadayan' },
 ]
 
-const archiveTabs = ['Approved Slots (42)', 'Rejected Log', 'Cancelled', 'Completed']
+const archiveTabs = ['Pending Requests', 'Approved Slots (42)', 'Rejected Log', 'Cancelled', 'Completed']
 
 const archiveRows = [
   { code: 'RQ-2049', event: 'LHO Badminton Cup Finals', requester: 'Maria Santos', facility: 'Kalampusan Gym', schedule: 'Nov 7, 2026\n2:00 PM-6:00 PM', booking: 'Approved', payment: 'Unpaid\n₱15,000 due' },
@@ -39,11 +39,11 @@ const archiveRows = [
 ]
 
 const maintenanceReports = [
-  { reporter: 'Jordan Reyes', report: '—', category: 'Electrical', priority: 'Medium', status: 'Pending' },
-  { reporter: 'Mika Santos', report: 'Suggestion: More water dispensers', category: 'Suggestion', priority: '—', status: 'Reviewed' },
-  { reporter: 'Sam Rivera', report: '—', category: 'Equipment', priority: 'High', status: 'In Progress' },
-  { reporter: 'Casey Dela Cruz', report: '—', category: 'Electrical', priority: 'High', status: 'Pending' },
-  { reporter: 'Alex Morgan', report: '—', category: 'Plumbing', priority: 'Medium', status: 'Pending' },
+  { id: 'MR-2026-118', title: 'Broken Basketball Hoop - Court B', reporter: 'Maria Santos', dateSubmitted: 'Nov 22, 2026', category: 'Equipment Damage', location: 'Kalampusan Gymnasium', description: 'The basketball hoop on Court B is damaged and cannot be used for classes or practice. The rim is bent downward, the net is torn, and the backboard shows visible impact marks. This issue was first noticed during morning P.E. and has been flagged for immediate repair to prevent further damage and safety risks.', priority: 'High', status: 'Under Review', report: 'Basketball hoop damaged on Court B', timeline: [{ label: 'Submitted', detail: 'Nov 22, 2026 · 08:42 AM · Maria Santos' }, { label: 'Under Review', detail: 'Nov 22, 2026 · 09:10 AM · Supervisor Admin' }] },
+  { id: 'MR-2026-117', title: 'Suggestion: More water dispensers', reporter: 'Mika Santos', dateSubmitted: 'Nov 21, 2026', category: 'Suggestion', location: 'Main Gymnasium', description: 'Please consider adding a water dispenser near the gym entrance for students and staff.', priority: '—', status: 'Reviewed', report: 'Suggestion: More water dispensers', timeline: [{ label: 'Submitted', detail: 'Nov 21, 2026 · 10:15 AM · Mika Santos' }, { label: 'Reviewed', detail: 'Nov 21, 2026 · 11:30 AM · Supervisor Admin' }] },
+  { id: 'MR-2026-116', title: 'Scoreboard cable repair', reporter: 'Sam Rivera', dateSubmitted: 'Nov 20, 2026', category: 'Equipment', location: 'Court A', description: 'The scoreboard cable disconnects during use and needs inspection.', priority: 'High', status: 'In Progress', report: 'Scoreboard cable repair needed', timeline: [{ label: 'Submitted', detail: 'Nov 20, 2026 · 01:20 PM · Sam Rivera' }] },
+  { id: 'MR-2026-115', title: 'Court lighting inspection', reporter: 'Casey Dela Cruz', dateSubmitted: 'Nov 19, 2026', category: 'Electrical', location: 'Kalampusan Gymnasium', description: 'Several lights above Court B flicker intermittently during evening activities.', priority: 'High', status: 'Pending', report: 'Court lighting inspection requested', timeline: [{ label: 'Submitted', detail: 'Nov 19, 2026 · 04:45 PM · Casey Dela Cruz' }] },
+  { id: 'MR-2026-114', title: 'Leaking sink in changing room', reporter: 'Alex Morgan', dateSubmitted: 'Nov 18, 2026', category: 'Plumbing', location: 'West changing room', description: 'The sink faucet continues to leak after being turned off.', priority: 'Medium', status: 'Pending', report: 'Changing room sink is leaking', timeline: [{ label: 'Submitted', detail: 'Nov 18, 2026 · 09:05 AM · Alex Morgan' }] },
 ]
 
 const scheduledTasks = [
@@ -64,7 +64,7 @@ const initialNotifications = [
 
 const pageTitles = {
   calendar: 'Gymnasium Calendar & Slot Blocking',
-  bookings: 'Scheduling & Booking Archives',
+  bookings: 'Booking Requests & Archives',
   users: 'User Account Management',
   maintenance: 'Maintenance & Facility Issues',
   analytics: 'Reports & Analytics',
@@ -103,30 +103,29 @@ function MetricCard({ label, value, note, tone }) {
   </article>
 }
 
-function BookingRequests({ requests, requestStatuses, preview, onAction, compact = false }) {
+function BookingRequests({ requests, onOpenBookingRequests, compact = false }) {
   return <section className={`admin-card admin-bookings-card ${compact ? 'is-compact' : ''}`}>
     <header className="admin-card-heading">
       <div>
         <h2>Recent Booking Requests</h2>
         <p>Example requests · Booking API not connected</p>
       </div>
-      <button className="admin-link-button" onClick={() => onAction('bookings')}>Manage All</button>
+      <button className="admin-link-button" onClick={onOpenBookingRequests}>Manage All</button>
     </header>
     <div className="admin-request-list">
-      {requests.length ? requests.map(request => {
-        const status = requestStatuses[request.id] || 'Pending'
-        return <article className="admin-request-row" key={request.id}>
+      {requests.length ? requests.map(request => (
+        <article className="admin-request-row" key={request.id}>
           <div className="admin-request-details">
             <strong>{request.title}</strong>
             <span>{request.organization} <i /> {request.detail}</span>
           </div>
-          <span className={`admin-status ${statusClass(status)}`}>{status}</span>
+          <span className={`admin-status ${statusClass('Pending')}`}>Pending</span>
           <div className="admin-request-actions">
-            <button type="button" className="admin-reject-button" disabled={!preview} onClick={() => onAction(request.id, 'Rejected')}>Reject</button>
-            <button type="button" className="admin-approve-button" disabled={!preview} onClick={() => onAction(request.id, 'Approved')}>Approve</button>
+            <button type="button" className="admin-reject-button" onClick={onOpenBookingRequests}>Reject</button>
+            <button type="button" className="admin-approve-button" onClick={onOpenBookingRequests}>Approve</button>
           </div>
         </article>
-      }) : <p className="admin-empty-message">No requests match your search.</p>}
+      )) : <p className="admin-empty-message">No requests match your search.</p>}
     </div>
   </section>
 }
@@ -257,13 +256,59 @@ function CalendarSection({ preview }) {
   </div>
 }
 
+function BookingReviewDetails({ booking, onBack, onDecision }) {
+  const isPending = booking.booking === 'Pending'
+
+  return <section className="admin-report-details-page">
+    <button className="admin-back-link" onClick={onBack}><Icon name="fa-arrow-left" /> Back to Booking Requests</button>
+    <div className="admin-report-title-row">
+      <div><h2>{booking.event}</h2><p>Booking request #{booking.code} · {booking.facility}</p></div>
+      <span className={`admin-status ${statusClass(booking.booking)}`}>{booking.booking}</span>
+    </div>
+    <section className="admin-card admin-report-info-card">
+      <div className="admin-report-info-heading"><h3>Booking Application Details</h3></div>
+      <dl className="admin-report-fields">
+        <dt>Request ID</dt><dd>{booking.code}</dd>
+        <dt>Applicant / Organization</dt><dd>{booking.requester}</dd>
+        <dt>Event / Purpose</dt><dd>{booking.event}</dd>
+        <dt>Facility</dt><dd>{booking.facility}</dd>
+        <dt>Requested Schedule</dt><dd>{booking.schedule}</dd>
+        <dt>Payment</dt><dd>{booking.payment}</dd>
+      </dl>
+    </section>
+    {isPending ? <section className="admin-card admin-booking-review-actions">
+      <p>Review the application details and choose whether to approve or reject this request.</p>
+      <p className="admin-form-notice">Decisions are kept for this session only; the booking API is not connected.</p>
+      <div>
+        <button type="button" className="admin-reject-button" onClick={() => onDecision('Rejected')}>Reject Request</button>
+        <button type="button" className="admin-approve-button" onClick={() => onDecision('Approved')}>Approve Request</button>
+      </div>
+    </section> : <p className="admin-section-note">This request has already been {booking.booking.toLowerCase()}.</p>}
+  </section>
+}
+
 function BookingArchive({ query, onNotice }) {
-  const [activeTab, setActiveTab] = useState(archiveTabs[0])
+  const [activeTab, setActiveTab] = useState('Pending Requests')
   const [paymentFilter, setPaymentFilter] = useState('All payment statuses')
-  const tabStatus = activeTab.startsWith('Rejected') ? 'Rejected' : activeTab === 'Cancelled' ? 'Cancelled' : activeTab === 'Completed' ? 'Completed' : 'Approved'
-  const records = activeTab.startsWith('Approved')
-    ? archiveRows
-    : archiveRows.slice(0, 2).map(row => ({ ...row, booking: tabStatus }))
+  const [requestDecisions, setRequestDecisions] = useState({})
+  const [selectedBooking, setSelectedBooking] = useState(null)
+  const pendingRequests = sampleRequests.map(request => ({
+    code: request.code,
+    event: request.title,
+    requester: request.organization,
+    facility: 'Kalampusan Gym',
+    schedule: request.detail,
+    booking: requestDecisions[request.code] || 'Pending',
+    payment: 'Not Applicable',
+    requestId: request.id,
+  }))
+  const records = activeTab === 'Pending Requests'
+    ? pendingRequests.filter(row => row.booking === 'Pending')
+    : activeTab.startsWith('Approved')
+      ? [...archiveRows, ...pendingRequests.filter(row => row.booking === 'Approved')]
+      : activeTab.startsWith('Rejected')
+        ? [...archiveRows.slice(0, 2).map(row => ({ ...row, booking: 'Rejected' })), ...pendingRequests.filter(row => row.booking === 'Rejected')]
+        : archiveRows.slice(0, 2).map(row => ({ ...row, booking: activeTab }))
   const filteredRecords = records.filter(row => {
     const matchesSearch = `${row.code} ${row.event} ${row.requester} ${row.facility} ${row.schedule}`.toLowerCase().includes(query.toLowerCase())
     const payment = row.payment.toLowerCase()
@@ -273,6 +318,22 @@ function BookingArchive({ query, onNotice }) {
       || (paymentFilter === 'Not Applicable' && payment.includes('not applicable'))
     return matchesSearch && matchesPayment
   })
+
+  const decideBooking = decision => {
+    if (!selectedBooking?.requestId) return
+    setRequestDecisions(current => ({ ...current, [selectedBooking.code]: decision }))
+    setSelectedBooking(null)
+    setActiveTab(decision === 'Approved' ? archiveTabs[1] : archiveTabs[2])
+    onNotice(`${selectedBooking.code} was ${decision.toLowerCase()} for this session only; it was not saved to the server.`)
+  }
+
+  if (selectedBooking) {
+    return <BookingReviewDetails
+      booking={selectedBooking}
+      onBack={() => setSelectedBooking(null)}
+      onDecision={decideBooking}
+    />
+  }
 
   return <section className="admin-booking-archive">
     <div className="admin-booking-toolbar">
@@ -287,18 +348,26 @@ function BookingArchive({ query, onNotice }) {
             <td>{row.code}</td><td><strong>{row.event}</strong></td><td>{row.requester}</td><td>{row.facility}</td>
             <td className="archive-schedule">{row.schedule}</td><td>{row.booking}</td>
             <td className={row.payment.toLowerCase().includes('unpaid') ? 'payment-unpaid' : ''}>{row.payment}</td>
-            <td><button className="admin-review-button" onClick={() => onNotice(`Review for ${row.code} is not connected to a booking service yet.`)}>Review</button></td>
+            <td><button className="admin-review-button" onClick={() => setSelectedBooking(row)}>Review</button></td>
           </tr>)}</tbody>
         </table>
-      </div> : <p className="admin-empty-message">No archived bookings match these filters.</p>}
+      </div> : <p className="admin-empty-message">No booking requests match these filters.</p>}
     </div>
-    <div className="admin-table-pagination"><span>Showing 1-{filteredRecords.length} of {activeTab.startsWith('Approved') ? '42' : filteredRecords.length} archived bookings</span><div><button aria-label="Previous page" disabled>‹</button><button aria-label="Next page" disabled>›</button></div></div>
+    <div className="admin-table-pagination"><span>{filteredRecords.length ? `Showing 1-${filteredRecords.length}` : 'Showing 0'} of {activeTab.startsWith('Approved') ? '42' : filteredRecords.length} booking requests</span><div><button aria-label="Previous page" disabled>‹</button><button aria-label="Next page" disabled>›</button></div></div>
     <p className="admin-section-note">Example booking records · Booking API not connected. Payment filters: Unpaid · Not Applicable.</p>
   </section>
 }
 
-function MaintenanceSection({ query, onNotice }) {
-  const visibleReports = maintenanceReports.filter(report => `${report.reporter} ${report.report} ${report.category} ${report.priority} ${report.status}`.toLowerCase().includes(query.toLowerCase()))
+const maintenanceStaff = [
+  'Facilities Crew Alpha',
+  'Facilities Crew Bravo',
+  'Marco Dela Cruz — Maintenance Technician',
+  'Ramon Garcia — Equipment Technician',
+  'Safety Officer A',
+]
+
+function MaintenanceSection({ reports, query, onView, onAssign, onNotice }) {
+  const visibleReports = reports.filter(report => `${report.reporter} ${report.report} ${report.title} ${report.category} ${report.priority} ${report.status}`.toLowerCase().includes(query.toLowerCase()))
 
   return <div className="admin-maintenance-layout">
     <section className="admin-card admin-maintenance-table-card">
@@ -306,10 +375,13 @@ function MaintenanceSection({ query, onNotice }) {
       <div className="admin-table-scroll">
         <table className="admin-maintenance-table">
           <thead><tr><th>Reporter</th><th>Report / Feedback</th><th>Category</th><th>Priority</th><th>Status</th><th>Action</th></tr></thead>
-          <tbody>{visibleReports.map(report => <tr key={`${report.reporter}-${report.category}`}>
-            <td>{report.reporter}</td><td>{report.report}</td><td>{report.category}</td>
+          <tbody>{visibleReports.map(report => <tr key={report.id}>
+            <td>{report.reporter}</td><td title={report.title}>{report.title}</td><td>{report.category}</td>
             <td><span className={`priority-badge ${priorityClass(report.priority)}`}>{report.priority}</span></td>
-            <td>{report.status}</td><td><button className="admin-review-button" onClick={() => onNotice(`Maintenance report from ${report.reporter} is sample data; task assignment is not connected.`)}>{report.status === 'Reviewed' ? 'View' : 'Assign'}</button></td>
+            <td>{report.status}</td><td><div className="admin-maintenance-actions">
+              <button className="admin-review-button" onClick={() => onView(report)}>View</button>
+              <button className="admin-assign-button" onClick={() => onAssign(report)}>Assign</button>
+            </div></td>
           </tr>)}</tbody>
         </table>
         {!visibleReports.length && <p className="admin-empty-message">No reports match your search.</p>}
@@ -322,6 +394,69 @@ function MaintenanceSection({ query, onNotice }) {
       </article>)}
       <button className="admin-primary-button" onClick={() => onNotice('Maintenance task creation is not connected yet.')}>Create Maintenance Task</button>
     </aside>
+  </div>
+}
+
+function MaintenanceReportDetails({ report, assignment, onBack, onAssign }) {
+  const timeline = assignment
+    ? [...report.timeline, { label: 'Assigned to Tech', detail: `${assignment.assignedAt} · ${assignment.staff}${assignment.note ? ` — ${assignment.note}` : ''}` }]
+    : report.timeline
+
+  return <section className="admin-report-details-page">
+    <button className="admin-back-link" onClick={onBack}><Icon name="fa-arrow-left" /> Back to Reports</button>
+    <div className="admin-report-title-row">
+      <div><h2>{report.title}</h2><p>Maintenance report #{report.id} · {report.location} · Argao Campus</p></div>
+      <div className="admin-report-badges"><span className={`priority-badge ${priorityClass(report.priority)}`}>{report.priority} Priority</span><span className={`admin-status ${statusClass(report.status)}`}>{report.status}</span></div>
+    </div>
+    <section className="admin-card admin-report-info-card">
+      <div className="admin-report-info-heading"><h3>Report Details</h3><button className="admin-primary-button" onClick={() => onAssign(report)}><Icon name="fa-user-plus" /> Assign Staff</button></div>
+      <dl className="admin-report-fields">
+        <dt>Reported By</dt><dd>{report.reporter}</dd>
+        <dt>Date Submitted</dt><dd>{report.dateSubmitted}</dd>
+        <dt>Category</dt><dd>{report.category}</dd>
+        <dt>Location</dt><dd>{report.location}</dd>
+        <dt>Description</dt><dd>{report.description}</dd>
+        {assignment && <><dt>Assigned To</dt><dd>{assignment.staff}</dd></>}
+      </dl>
+    </section>
+    <div className="admin-report-lower-grid">
+      <section className="admin-card admin-report-photos-card">
+        <h3>Attached Photos</h3>
+        <div className="admin-report-photos">
+          <div className="admin-report-photo photo-hoop-one"><Icon name="fa-image" /><span>Attachment preview 1</span></div>
+          <div className="admin-report-photo photo-hoop-two"><Icon name="fa-image" /><span>Attachment preview 2</span></div>
+        </div>
+        <p>Photo previews are illustrative until report attachments are connected.</p>
+      </section>
+      <section className="admin-card admin-report-timeline-card">
+        <h3>Activity Timeline</h3>
+        <ol className="admin-report-timeline">{timeline.map((item, index) => <li key={`${item.label}-${index}`}><span className={`timeline-marker ${index === 1 ? 'marker-warning' : ''}`} /><div><strong>{item.label}</strong><small>{item.detail}</small></div></li>)}</ol>
+      </section>
+    </div>
+  </section>
+}
+
+function AssignmentModal({ report, currentStaff, onClose, onSubmit }) {
+  const [staff, setStaff] = useState(currentStaff || '')
+  const [note, setNote] = useState('')
+
+  const submit = event => {
+    event.preventDefault()
+    onSubmit(staff, note)
+  }
+
+  return <div className="admin-modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
+    <form className="admin-assignment-modal" role="dialog" aria-modal="true" aria-labelledby="admin-assign-title" onSubmit={submit}>
+      <button type="button" className="admin-modal-close" aria-label="Close assignment dialog" onClick={onClose}><Icon name="fa-xmark" /></button>
+      <span className="admin-modal-icon"><Icon name="fa-user-gear" /></span>
+      <h2 id="admin-assign-title">Assign Maintenance Staff</h2>
+      <p>Choose a staff member to inspect and maintain the reported issue.</p>
+      <div className="admin-assignment-report"><small>REPORT</small><strong>{report.title}</strong><span>{report.id} · {report.location}</span></div>
+      <label className="admin-field">Maintenance Staff<select value={staff} onChange={event => setStaff(event.target.value)} required><option value="" disabled>Select staff member</option>{maintenanceStaff.map(member => <option key={member}>{member}</option>)}</select></label>
+      <label className="admin-field">Assignment Note <textarea value={note} onChange={event => setNote(event.target.value)} placeholder="Add instructions for the assigned staff member" rows="3" /></label>
+      <div className="admin-modal-actions"><button type="button" className="admin-cancel-button" onClick={onClose}>Cancel</button><button type="submit" className="admin-primary-button">Assign Staff</button></div>
+      <small className="admin-modal-footnote">Assignment is stored only for this session; the maintenance API is not connected.</small>
+    </form>
   </div>
 }
 
@@ -420,9 +555,12 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
   const [users, setUsers] = useState(() => preview ? previewUsers : [])
   const [usersLoading, setUsersLoading] = useState(() => !preview)
   const [usersError, setUsersError] = useState('')
+  const [reports, setReports] = useState(maintenanceReports)
+  const [reportAssignments, setReportAssignments] = useState({})
+  const [selectedMaintenanceReportId, setSelectedMaintenanceReportId] = useState(null)
+  const [assignmentReportId, setAssignmentReportId] = useState(null)
   const [activeSection, setActiveSection] = useState('overview')
   const [searchQuery, setSearchQuery] = useState('')
-  const [requestStatuses, setRequestStatuses] = useState({})
   const [notifications, setNotifications] = useState(initialNotifications)
   const [notice, setNotice] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
@@ -440,23 +578,24 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
   const activeUsers = users.filter(account => account.accountStatus?.toLowerCase() === 'active').length
   const visibleRequests = sampleRequests.filter(request => `${request.title} ${request.organization} ${request.detail}`.toLowerCase().includes(searchQuery.toLowerCase()))
   const unreadNotifications = notifications.filter(item => item.unread).length
+  const selectedMaintenanceReport = reports.find(report => report.id === selectedMaintenanceReportId)
+  const assignmentReport = reports.find(report => report.id === assignmentReportId)
   const navigate = section => {
     setActiveSection(section)
     setMenuOpen(false)
     setNotice('')
-  }
-  const handleRequestAction = (requestId, action) => {
-    if (requestId === 'bookings') {
-      navigate('bookings')
-      return
-    }
-    if (!preview) {
-      setNotice('Booking actions will be available when the booking API is connected.')
-      return
-    }
-    setRequestStatuses(current => ({ ...current, [requestId]: action }))
+    setSelectedMaintenanceReportId(null)
+    setAssignmentReportId(null)
   }
   const handleNotificationRead = id => setNotifications(current => current.map(item => item.id === id ? { ...item, unread: false } : item))
+  const saveMaintenanceAssignment = (staff, note) => {
+    if (!assignmentReport || !staff) return
+    const assignedAt = 'Just now'
+    setReportAssignments(current => ({ ...current, [assignmentReport.id]: { staff, note, assignedAt } }))
+    setReports(current => current.map(report => report.id === assignmentReport.id ? { ...report, status: 'Assigned' } : report))
+    setAssignmentReportId(null)
+    setNotice(`Assigned ${assignmentReport.title} to ${staff}. This session's assignment isn't saved to the server.`)
+  }
 
   let sectionContent
   if (activeSection === 'overview') sectionContent = <>
@@ -471,7 +610,7 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
       <MetricCard label="Active Maintenance Issues" value={preview ? '3 Open Issues' : '—'} note={preview ? '1 Critical' : 'Maintenance API not connected'} tone="red" />
     </section>
     <div className="admin-overview-grid">
-      <BookingRequests requests={visibleRequests} requestStatuses={requestStatuses} preview={preview} onAction={handleRequestAction} />
+      <BookingRequests requests={visibleRequests} onOpenBookingRequests={() => navigate('bookings')} />
       <div className="admin-overview-aside">
         <section className="admin-card admin-confirmed-card">
           <header className="admin-card-heading"><div><h2>Confirmed Today</h2>{!preview && <p>Example schedule · Calendar API not connected</p>}</div></header>
@@ -489,7 +628,8 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
   else if (activeSection === 'bookings') sectionContent = <BookingArchive query={searchQuery} onNotice={setNotice} />
   else if (activeSection === 'users') sectionContent = <UsersSection users={users} loading={usersLoading} error={usersError} query={searchQuery} onNotice={setNotice} />
   else if (activeSection === 'calendar') sectionContent = <CalendarSection preview={preview} />
-  else if (activeSection === 'maintenance') sectionContent = <MaintenanceSection query={searchQuery} onNotice={setNotice} />
+  else if (activeSection === 'maintenance' && selectedMaintenanceReport) sectionContent = <MaintenanceReportDetails report={selectedMaintenanceReport} assignment={reportAssignments[selectedMaintenanceReport.id]} onBack={() => setSelectedMaintenanceReportId(null)} onAssign={() => setAssignmentReportId(selectedMaintenanceReport.id)} />
+  else if (activeSection === 'maintenance') sectionContent = <MaintenanceSection reports={reports} query={searchQuery} onView={report => setSelectedMaintenanceReportId(report.id)} onAssign={report => setAssignmentReportId(report.id)} onNotice={setNotice} />
   else if (activeSection === 'analytics') sectionContent = <AnalyticsSection onNotice={setNotice} />
   else if (activeSection === 'notifications') sectionContent = <NotificationsSection notifications={notifications} onClear={() => setNotifications([])} onMarkAllRead={() => setNotifications(current => current.map(item => ({ ...item, unread: false })))} onToggleRead={handleNotificationRead} query={searchQuery} preview={preview} />
   else sectionContent = <SettingsSection user={user} onNotice={setNotice} />
@@ -514,7 +654,7 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
     <section className="admin-main">
       <header className="admin-topbar">
         <button className="admin-menu-toggle" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(open => !open)}><Icon name="fa-bars" /></button>
-        <h1>{activeSection === 'overview' ? 'Administrative Overview' : pageTitles[activeSection]}</h1>
+        <h1>{activeSection === 'overview' ? 'Administrative Overview' : activeSection === 'maintenance' ? 'Maintenance & Facility Health' : pageTitles[activeSection]}</h1>
         <div className="admin-topbar-actions">
           <label className="admin-search"><Icon name="fa-magnifying-glass" /><input value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Search reports, codes, users..." aria-label="Search dashboard" /></label>
           <button className="admin-notification-button" aria-label="Open notifications" onClick={() => navigate('notifications')}><Icon name="fa-bell" />{unreadNotifications > 0 && <span>{unreadNotifications}</span>}</button>
@@ -528,5 +668,6 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
         <footer className="admin-footer">© {currentYear} KALAMPUSAN · Argao Campus</footer>
       </div>
     </section>
+    {assignmentReport && <AssignmentModal report={assignmentReport} currentStaff={reportAssignments[assignmentReport.id]?.staff} onClose={() => setAssignmentReportId(null)} onSubmit={saveMaintenanceAssignment} />}
   </main>
 }
