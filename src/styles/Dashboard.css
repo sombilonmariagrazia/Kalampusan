@@ -305,6 +305,47 @@
 .user-back-button { color: #176b4d; background: white; }
 .user-next-button { color: white; background: #176b4d; }
 .user-booking-actions button:hover { filter: brightness(.96); }
+.user-booking-step.step-done { color: #176b4d; }
+.user-booking-step.step-done > span { border-color: #176b4d; color: #176b4d; background: #e9f5f0; font-size: 12px; }
+.user-booking-step-panel { min-height: 430px; padding: 26px; border: 1px solid #e0e3df; border-radius: 11px; background: #fff; }
+.user-booking-step-panel > header { margin-bottom: 24px; }
+.user-booking-step-panel h2 { margin: 0; color: #202522; font-size: 19px; font-weight: 750; }
+.user-booking-step-panel header > p:last-child { margin: 7px 0 0; color: #6b726f; font-size: 12px; line-height: 1.55; }
+.user-booking-eyebrow { margin: 0 0 8px; color: #176b4d; font-size: 10px; font-weight: 750; letter-spacing: .08em; }
+.user-booking-summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 22px; }
+.user-booking-summary-grid > div, .user-booking-review-summary > div { display: flex; min-width: 0; flex-direction: column; gap: 7px; padding: 14px; border: 1px solid #e0e3df; border-radius: 8px; background: #fbfcfb; }
+.user-booking-summary-grid span, .user-booking-review-summary span { color: #737d76; font-size: 10px; font-weight: 650; }
+.user-booking-summary-grid strong, .user-booking-review-summary strong { color: #28322c; font-size: 12px; font-weight: 650; line-height: 1.5; overflow-wrap: anywhere; }
+.user-booking-facility { max-width: 520px; }
+.user-booking-facility select { min-height: 42px; padding: 9px 12px; border: 1px solid #d8e0da; border-radius: 7px; color: #28322c; background: #fff; font: inherit; font-size: 12px; }
+.user-booking-info-note { display: flex; max-width: 780px; align-items: flex-start; gap: 10px; margin-top: 22px; padding: 13px 15px; border: 1px solid #d8e9df; border-radius: 7px; color: #496457; background: #f1f8f4; font-size: 11px; line-height: 1.55; }
+.user-booking-info-note > i { margin-top: 1px; color: #176b4d; }
+.user-booking-equipment-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.user-equipment-option { display: flex; min-width: 0; min-height: 70px; align-items: center; gap: 12px; padding: 12px; border: 1px solid #e0e3df; border-radius: 8px; cursor: pointer; }
+.user-equipment-icon { display: grid; width: 38px; height: 38px; flex: 0 0 auto; place-items: center; border-radius: 8px; color: #176b4d; background: #e9f5f0; }
+.user-equipment-name { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 4px; }
+.user-equipment-name strong { color: #28322c; font-size: 11px; }
+.user-equipment-name small { color: #737d76; font-size: 9px; line-height: 1.4; }
+.user-equipment-option > input[type="checkbox"], .user-booking-accept input { width: 16px; height: 16px; accent-color: #176b4d; }
+.user-equipment-option .user-equipment-quantity { width: 58px; min-height: 34px; padding: 5px; border: 1px solid #d8e0da; border-radius: 6px; }
+.user-booking-optional-note { margin: 16px 0 0; color: #737d76; font-size: 10px; }
+.user-booking-review-panel { padding-bottom: 22px; }
+.user-booking-review-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.user-booking-review-summary > div:first-child, .user-booking-review-summary > div:nth-child(3) { grid-column: span 2; }
+.user-booking-rules { margin-top: 18px; padding: 16px; border: 1px solid #e0e3df; border-radius: 8px; background: #f7f8f6; }
+.user-booking-rules h3 { margin: 0 0 10px; color: #28322c; font-size: 12px; }
+.user-booking-rules p { margin: 7px 0 0; color: #606b64; font-size: 10px; line-height: 1.5; }
+.user-booking-accept { display: flex; align-items: flex-start; gap: 10px; margin-top: 16px; color: #46534b; font-size: 11px; line-height: 1.5; }
+.user-booking-accept input { flex: 0 0 auto; }
+.user-booking-complete { display: flex; max-width: 780px; min-height: 460px; flex-direction: column; align-items: center; justify-content: center; margin: 24px auto; padding: 34px; border: 1px solid #e0e3df; border-radius: 12px; background: #fff; text-align: center; }
+.user-booking-complete-icon { display: grid; width: 58px; height: 58px; place-items: center; border-radius: 50%; color: white; background: #176b4d; font-size: 21px; }
+.user-booking-complete .user-booking-eyebrow { margin: 18px 0 8px; }
+.user-booking-complete h2 { margin: 0; color: #202522; font-size: 22px; }
+.user-booking-complete-copy { max-width: 550px; margin: 11px 0 20px; color: #6b726f; font-size: 12px; line-height: 1.6; }
+.user-booking-complete-summary { display: flex; width: min(100%, 540px); flex-direction: column; gap: 7px; padding: 16px; border: 1px solid #e0e3df; border-radius: 8px; background: #f7f8f6; }
+.user-booking-complete-summary strong { color: #28322c; font-size: 13px; }
+.user-booking-complete-summary span { color: #6b726f; font-size: 11px; line-height: 1.45; }
+.user-booking-complete .user-booking-actions { width: min(100%, 540px); }
 
 @media (max-width: 1100px) {
   .workspace-role-user { grid-template-columns: 240px minmax(0, 1fr); }
@@ -315,6 +356,7 @@
   .user-home-lower-grid { grid-template-columns: minmax(0, 1fr); }
   .user-booking-form-grid { gap: 14px; }
   .user-booking-form-card { padding: 18px; }
+  .user-booking-step-panel { padding: 20px; }
 }
 @media (max-width: 760px) {
   .workspace-role-user .workspace-sidebar { width: 258px; padding: 22px 16px 16px; }
@@ -329,6 +371,7 @@
   .user-booking-stepper { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; padding: 14px; }
   .user-booking-step > i { display: none; }
   .user-booking-form-grid { grid-template-columns: 1fr; }
+  .user-booking-equipment-list { grid-template-columns: 1fr; }
   .user-home-content { gap: 14px; }
   .user-welcome-card { align-items: flex-start; flex-direction: column; padding: 18px; }
   .user-stat-grid { gap: 9px; }
@@ -349,4 +392,7 @@
   .user-booking-step { gap: 7px; }
   .user-booking-step strong { font-size: 9px; }
   .user-form-two-col { grid-template-columns: 1fr; }
+  .user-booking-summary-grid, .user-booking-review-summary { grid-template-columns: 1fr; }
+  .user-booking-review-summary > div:first-child, .user-booking-review-summary > div:nth-child(3) { grid-column: auto; }
+  .user-booking-step-panel { padding: 16px; }
 }

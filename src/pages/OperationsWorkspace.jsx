@@ -224,7 +224,7 @@ function UserOverview({ user, preview, onNavigate }) {
   </div>
 }
 
-function UserBookDetails({ user, preview, onBack }) {
+function UserBookDetails({ user, preview, onBack, onNavigate }) {
   const accountType = user.accountType === 'FacultyStaff' ? 'Faculty / Staff' : user.accountType
   const organizationEligible = ['Leader', 'Assistant'].includes(user.organizationRole)
   const availableBookingTypes = accountType === 'Outsider'
@@ -244,6 +244,11 @@ function UserBookDetails({ user, preview, onBack }) {
     endTime: preview ? '12:00' : '',
     attendees: preview ? '100' : '',
   }))
+  const [step, setStep] = useState(1)
+  const [equipment, setEquipment] = useState({})
+  const [facility, setFacility] = useState('Argao Campus Gymnasium')
+  const [acceptedRules, setAcceptedRules] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
   const [notice, setNotice] = useState('')
   const update = (name, value) => setForm(current => ({ ...current, [name]: value }))
   const duration = form.startTime && form.endTime
@@ -251,34 +256,57 @@ function UserBookDetails({ user, preview, onBack }) {
     : 0
   const continueToNextStep = event => {
     event.preventDefault()
-    if (!form.title.trim() || !form.purpose.trim() || !form.date || !form.startTime || !form.endTime || !form.attendees) {
-      setNotice('Fill in each required field before continuing.')
+    if (step === 1) {
+      if (!form.title.trim() || !form.purpose.trim() || !form.date || !form.startTime || !form.endTime || !form.attendees) {
+        setNotice('Fill in each required field before continuing.')
+        return
+      }
+      if (duration <= 0) {
+        setNotice('Expected end time must be later than start time.')
+        return
+      }
+      if (duration > 4) {
+        setNotice('A booking request can be up to 4 hours long. Adjust the requested times to continue.')
+        return
+      }
+      if (Number(form.attendees) < 1) {
+        setNotice('Enter at least one participant.')
+        return
+      }
+      if (form.bookingFor === 'Organization / Department' && !organizationEligible) {
+        setNotice('Organization bookings require an active Leader or Assistant membership.')
+        return
+      }
+    }
+    if (step === 4 && !acceptedRules) {
+      setNotice('Read and accept the facility rules before submitting this request.')
       return
     }
-    if (duration <= 0) {
-      setNotice('Expected end time must be later than start time.')
-      return
-    }
-    if (Number(form.attendees) < 1) {
-      setNotice('Enter at least one participant.')
-      return
-    }
-    if (form.bookingFor === 'Organization / Department' && !organizationEligible) {
-      setNotice('Organization bookings require an active Leader or Assistant membership.')
-      return
-    }
-    setNotice('Details are ready. Availability selection will be connected in the next booking step.')
+    setNotice('')
+    if (step < 4) setStep(current => current + 1)
+    else setSubmitted(true)
   }
+  const goBack = () => { setNotice(''); if (step === 1) onBack(); else setStep(current => current - 1) }
   const dateLabel = form.date ? new Date(`${form.date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) : ''
+  const formatTime = value => value ? new Date(`1970-01-01T${value}`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '—'
+
+  if (submitted) return <section className="user-booking-complete">
+    <span className="user-booking-complete-icon"><Icon name="fa-check" /></span>
+    <p className="user-booking-eyebrow">BOOKING REQUEST PREVIEW</p>
+    <h2>Booking request prepared</h2>
+    <p className="user-booking-complete-copy">Your details are ready for staff review. This is a local preview only; the request has not been sent because the booking API is not connected yet.</p>
+    <div className="user-booking-complete-summary"><strong>{form.title}</strong><span>{dateLabel} · {formatTime(form.startTime)}–{formatTime(form.endTime)}</span><span>{facility} · {form.attendees} expected participants</span></div>
+    <div className="user-booking-actions"><button type="button" className="user-back-button" onClick={onBack}>Back to Dashboard</button><button type="button" className="user-next-button" onClick={() => onNavigate('my-bookings')}>View My Bookings</button></div>
+  </section>
 
   return <div className="user-booking-flow">
     <div className="user-booking-stepper" aria-label="Booking progress">
-      {['Event Details', 'Schedule', 'Equipment', 'Review & Submit'].map((label, index) => <div className={`user-booking-step ${index === 0 ? 'step-current' : ''}`} key={label}>
-        <span>{index + 1}</span><div><small>STEP {index + 1}</small><strong>{label}</strong></div>{index < 3 && <i />}
+      {['Event Details', 'Schedule', 'Equipment', 'Review & Submit'].map((label, index) => <div className={`user-booking-step ${step === index + 1 ? 'step-current' : ''} ${step > index + 1 ? 'step-done' : ''}`} key={label}>
+        <span>{step > index + 1 ? <Icon name="fa-check" /> : index + 1}</span><div><small>STEP {index + 1}</small><strong>{label}</strong></div>{index < 3 && <i />}
       </div>)}
     </div>
     <form onSubmit={continueToNextStep}>
-      <div className="user-booking-form-grid">
+      {step === 1 && <div className="user-booking-form-grid">
         <section className="user-booking-form-card">
           <header><h2>Event & Organizer Information</h2><p>Provide the core details of your organization or personal sports activity booking.</p></header>
           <div className="user-booking-fields">
@@ -305,9 +333,31 @@ function UserBookDetails({ user, preview, onBack }) {
             </div>
           </div>
         </section>
-      </div>
+      </div>}
+      {step === 2 && <section className="user-booking-step-panel">
+        <header><p className="user-booking-eyebrow">STEP 2 · SCHEDULE</p><h2>Confirm your requested schedule</h2><p>Review the date and time requested. Campus staff will confirm actual facility availability.</p></header>
+        <div className="user-booking-summary-grid">
+          <div><span>Requested date</span><strong>{dateLabel || '—'}</strong></div>
+          <div><span>Requested time</span><strong>{formatTime(form.startTime)} – {formatTime(form.endTime)}</strong></div>
+          <div><span>Duration</span><strong>{duration || 0} {duration === 1 ? 'hour' : 'hours'}</strong></div>
+          <div><span>Participants</span><strong>{form.attendees || '—'} people</strong></div>
+        </div>
+        <label className="user-form-field user-booking-facility"><span>Facility</span><select value={facility} onChange={event => setFacility(event.target.value)}><option>Argao Campus Gymnasium</option></select></label>
+        <div className="user-booking-info-note"><Icon name="fa-circle-info" /><span>Requested times are not confirmed until campus staff review the request. A booking is limited to a maximum of 4 hours.</span></div>
+      </section>}
+      {step === 3 && <section className="user-booking-step-panel">
+        <header><p className="user-booking-eyebrow">STEP 3 · EQUIPMENT</p><h2>Request equipment</h2><p>Select any campus equipment needed for your activity. Equipment requests are optional.</p></header>
+        <div className="user-booking-equipment-list">{[['Volleyball','fa-volleyball'],['Basketball','fa-basketball'],['Portable scoreboard','fa-stopwatch'],['Tables and chairs','fa-chair']].map(([name,icon]) => <label className="user-equipment-option" key={name}><span className="user-equipment-icon"><Icon name={icon} /></span><span className="user-equipment-name"><strong>{name}</strong><small>Availability is confirmed by campus staff</small></span><input type="checkbox" checked={Boolean(equipment[name])} onChange={event => setEquipment(current => ({ ...current, [name]: event.target.checked ? 1 : 0 }))} aria-label={`Request ${name}`} />{equipment[name] ? <input className="user-equipment-quantity" type="number" min="1" value={equipment[name]} onChange={event => setEquipment(current => ({ ...current, [name]: Math.max(1, Number(event.target.value)) }))} aria-label={`${name} quantity`} /> : null}</label>)}</div>
+        <p className="user-booking-optional-note">You can continue without requesting equipment.</p>
+      </section>}
+      {step === 4 && <section className="user-booking-step-panel user-booking-review-panel">
+        <header><p className="user-booking-eyebrow">STEP 4 · REVIEW & SUBMIT</p><h2>Review your booking request</h2><p>Check the details below and accept the facility terms before submitting.</p></header>
+        <div className="user-booking-review-summary"><div><span>Event</span><strong>{form.title}</strong></div><div><span>Booking for</span><strong>{form.bookingFor}{form.bookingFor === 'Organization / Department' ? ` · ${user.organizationName || 'Your organization'}` : ''}</strong></div><div><span>Purpose</span><strong>{form.purpose}</strong></div><div><span>Schedule</span><strong>{dateLabel} · {formatTime(form.startTime)}–{formatTime(form.endTime)} ({duration} hours)</strong></div><div><span>Facility & participants</span><strong>{facility} · {form.attendees} participants</strong></div><div><span>Equipment</span><strong>{Object.entries(equipment).filter(([,quantity]) => quantity > 0).map(([name,quantity]) => `${name} × ${quantity}`).join(', ') || 'No equipment requested'}</strong></div></div>
+        <div className="user-booking-rules"><h3>Facility rules and responsibilities</h3><p>Use only the approved schedule and facilities. Follow campus safety instructions and leave the facility clean and orderly.</p><p>Supervise attendees, take care of facilities and equipment, and report damage or incidents to campus staff.</p><p>Contact the campus administrator to request cancellation. Cancellation and refunds follow campus policy.</p>{accountType === 'Outsider' && <p>For outsider bookings, any rental fee is assessed after approval. Pay only through the campus cashier and wait for staff instructions.</p>}</div>
+        <label className="user-booking-accept"><input type="checkbox" checked={acceptedRules} onChange={event => setAcceptedRules(event.target.checked)} /><span>I have read and accept the facility rules, responsibilities, and booking terms.</span></label>
+      </section>}
       {notice && <p className="user-booking-notice" role="status">{notice}</p>}
-      <div className="user-booking-actions"><button type="button" className="user-back-button" onClick={onBack}>Back</button><button type="submit" className="user-next-button">Next <Icon name="fa-arrow-right" /></button></div>
+      <div className="user-booking-actions"><button type="button" className="user-back-button" onClick={goBack}>Back</button><button type="submit" className="user-next-button">{step === 4 ? 'Submit Request' : 'Next'} <Icon name={step === 4 ? 'fa-paper-plane' : 'fa-arrow-right'} /></button></div>
     </form>
   </div>
 }
@@ -399,7 +449,7 @@ export default function OperationsWorkspace({ role, user, onLogout, preview = fa
   const selectedSection = useMemo(() => sections.some(item => item.id === activeSection) ? activeSection : 'overview', [sections, activeSection])
   let page
   if (selectedSection === 'overview' && role === 'User') page = <UserOverview user={user} preview={preview} onNavigate={navigate} />
-  else if (selectedSection === 'book' && role === 'User') page = <UserBookDetails user={user} preview={preview} onBack={() => navigate('overview')} />
+  else if (selectedSection === 'book' && role === 'User') page = <UserBookDetails user={user} preview={preview} onBack={() => navigate('overview')} onNavigate={navigate} />
   else if (selectedSection === 'overview') page = <Overview role={role} user={user} users={users} usersLoading={usersLoading} activeMembers={memberCount} onNavigate={navigate} />
   else if (selectedSection === 'calendar') page = <CalendarPage role={role} />
   else if (selectedSection === 'accounts' && role === 'Admin') page = <AccountsPage users={users} loading={usersLoading} error={usersError} query={userQuery} onQuery={setUserQuery} preview={preview} />

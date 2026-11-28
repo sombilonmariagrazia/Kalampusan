@@ -9,12 +9,12 @@ function initials(name = '') {
   return name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'U'
 }
 
-export default function DashboardLayout({ user, role, sections, activeSection, onNavigate, onLogout, menuOpen, onToggleMenu, preview = false, children }) {
+export default function DashboardLayout({ user, role, sections, activeSection, onNavigate, onLogout, menuOpen, onToggleMenu, preview = false, pageTitleOverride, children }) {
   const [currentYear] = useState(() => new Date().getFullYear())
   const current = sections.find(item => item.id === activeSection)
   const accountType = user.accountType === 'FacultyStaff' ? 'Faculty / Staff' : user.accountType
   const profileLine = user.programDepartment ? `${accountType || 'Campus user'}, ${user.programDepartment}` : accountType || 'Campus user'
-  const userPageTitle = activeSection === 'overview' ? 'Dashboard Overview' : current?.label === 'Book' ? 'Book Details' : current?.label || 'Dashboard Overview'
+  const userPageTitle = pageTitleOverride || (activeSection === 'overview' ? 'Dashboard Overview' : current?.label === 'Book' ? 'Book Details' : current?.label || 'Dashboard Overview')
   return <main className={`workspace-shell workspace-role-${role.toLowerCase()}`}>
     <DashboardSidebar role={role} sections={sections} activeSection={activeSection} onNavigate={onNavigate} onLogout={onLogout} open={menuOpen} />
     <section className="workspace-main">

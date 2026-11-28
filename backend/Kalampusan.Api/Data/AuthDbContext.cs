@@ -12,16 +12,58 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : DbC
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<User>().HasIndex(u => u.NormalizedEmail).IsUnique();
-        modelBuilder.Entity<Role>().HasIndex(r => r.Name).IsUnique();
-        modelBuilder.Entity<Role>().HasData(
-            new Role { RoleId = 1, Name = "Member" },
-            new Role { RoleId = 2, Name = "Operator" },
-            new Role { RoleId = 3, Name = "Admin" });
-        modelBuilder.Entity<User>().HasOne(u => u.Role).WithMany(r => r.Users).HasForeignKey(u => u.RoleId).OnDelete(DeleteBehavior.Restrict);
-        modelBuilder.Entity<UserToken>().HasIndex(t => new { t.UserId, t.TokenType, t.UsedAtUtc });
-        modelBuilder.Entity<UserToken>().HasOne(t => t.User).WithMany(u => u.Tokens).HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);
-        modelBuilder.Entity<UserSession>().HasIndex(s => s.RefreshTokenHash).IsUnique();
-        modelBuilder.Entity<UserSession>().HasOne(s => s.User).WithMany(u => u.Sessions).HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<Role>(entity =>
+        {
+            entity.ToTable("Role");
+            entity.Property(role => role.Name).HasColumnName("RoleName").HasMaxLength(50).IsRequired();
+            entity.HasIndex(role => role.Name).IsUnique();
+        });
+
+        modelBuilder.Entity<User>(entity =>
+        {
+            entity.ToTable("User");
+            entity.Property(user => user.FirstName).HasMaxLength(100).IsRequired();
+            entity.Property(user => user.LastName).HasMaxLength(100).IsRequired();
+            entity.Property(user => user.Email).HasMaxLength(255).IsRequired();
+            entity.Property(user => user.PasswordHash).HasMaxLength(255).IsRequired();
+            entity.Property(user => user.AccountType).HasMaxLength(30).IsRequired();
+            entity.Property(user => user.ProgramDepartment).HasMaxLength(150);
+            entity.Property(user => user.Address).HasMaxLength(255);
+            entity.Property(user => user.ContactNumber).HasMaxLength(30);
+            entity.Property(user => user.CreatedAtUtc).HasColumnName("CreatedAt");
+            entity.Property(user => user.UpdatedAtUtc).HasColumnName("UpdatedAt");
+            entity.Property(user => user.TermsAcceptedAtUtc).HasColumnName("TermsAcceptedAt");
+            entity.HasIndex(user => user.Email).IsUnique();
+            entity.HasOne(user => user.Role).WithMany(role => role.Users).HasForeignKey(user => user.RoleId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<UserToken>(entity =>
+        {
+            entity.ToTable("UserToken");
+            entity.HasKey(token => token.UserTokenId);
+            entity.Property(token => token.CreatedAtUtc).HasColumnName("CreatedAt");
+            entity.Property(token => token.ExpiresAtUtc).HasColumnName("ExpiresAt");
+            entity.Property(token => token.UsedAtUtc).HasColumnName("UsedAt");
+            entity.Property(token => token.TokenHash).HasMaxLength(255).IsRequired();
+            entity.Property(token => token.TokenType).HasMaxLength(30).IsRequired();
+            entity.HasIndex(token => token.TokenHash).IsUnique();
+            entity.HasIndex(token => new { token.UserId, token.TokenType, token.UsedAtUtc });
+            entity.HasOne(token => token.User).WithMany(user => user.Tokens).HasForeignKey(token => token.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<UserSession>(entity =>
+        {
+            entity.ToTable("UserSession");
+            entity.HasKey(session => session.UserSessionId);
+            entity.Property(session => session.UserSessionId).HasColumnName("SessionId");
+            entity.Property(session => session.CreatedAtUtc).HasColumnName("CreatedAt");
+            entity.Property(session => session.ExpiresAtUtc).HasColumnName("ExpiresAt");
+            entity.Property(session => session.LastUsedAtUtc).HasColumnName("LastUsedAt");
+            entity.Property(session => session.RevokedAtUtc).HasColumnName("RevokedAt");
+            entity.Property(session => session.UserAgent).HasMaxLength(500);
+            entity.Property(session => session.RefreshTokenHash).HasMaxLength(255).IsRequired();
+            entity.HasIndex(session => session.RefreshTokenHash).IsUnique();
+            entity.HasOne(session => session.User).WithMany(user => user.Sessions).HasForeignKey(session => session.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
     }
 }
