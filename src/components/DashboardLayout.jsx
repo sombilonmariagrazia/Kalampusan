@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import DashboardSidebar from './DashboardSidebar'
 
 function Icon({ name }) {
@@ -9,8 +9,19 @@ function initials(name = '') {
   return name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'U'
 }
 
+function profilePhoto(user) {
+  if (user.role !== 'Member' && user.role !== 'User') return ''
+  try { return localStorage.getItem(`kalampusan.profile-photo.${user.userId || user.email}`) || '' } catch { return '' }
+}
+
 export default function DashboardLayout({ user, role, sections, activeSection, onNavigate, onLogout, menuOpen, onToggleMenu, preview = false, pageTitleOverride, children }) {
   const [currentYear] = useState(() => new Date().getFullYear())
+  const [photo, setPhoto] = useState(() => profilePhoto(user))
+  useEffect(() => {
+    const updatePhoto = event => setPhoto(event.detail || '')
+    window.addEventListener('kalampusan:profile-photo', updatePhoto)
+    return () => window.removeEventListener('kalampusan:profile-photo', updatePhoto)
+  }, [])
   const current = sections.find(item => item.id === activeSection)
   const accountType = user.accountType === 'FacultyStaff' ? 'Faculty / Staff' : user.accountType
   const profileLine = user.programDepartment ? `${accountType || 'Campus user'}, ${user.programDepartment}` : accountType || 'Campus user'
@@ -25,7 +36,7 @@ export default function DashboardLayout({ user, role, sections, activeSection, o
           <div className="workspace-user-header-actions">
             <label className="workspace-global-search"><Icon name="fa-magnifying-glass" /><input aria-label="Search bookings and codes" placeholder="Search bookings, codes..." /></label>
             <button className="workspace-notification-button" aria-label="Open notifications" onClick={() => onNavigate('notifications')}><Icon name="fa-bell" /><span>3</span></button>
-            <div className="workspace-user"><span className="workspace-avatar">{initials(user.fullName)}</span><div><strong>{user.fullName}</strong><small>{preview ? 'Frontend preview' : profileLine}</small></div></div>
+            <div className="workspace-user"><span className="workspace-avatar">{photo ? <img src={photo} alt="" /> : initials(user.fullName)}</span><div><strong>{user.fullName}</strong><small>{preview ? 'Frontend preview' : profileLine}</small></div></div>
           </div>
         </> : <>
           <div className="workspace-breadcrumb"><span>Workspace</span><Icon name="fa-chevron-right" /><strong>{current?.label || 'Overview'}</strong></div>

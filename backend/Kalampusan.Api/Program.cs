@@ -221,6 +221,44 @@ auth.MapGet("/me", (ClaimsPrincipal principal) =>
     return Results.Ok(new { userId, fullName = principal.FindFirstValue(ClaimTypes.Name), email = principal.FindFirstValue(ClaimTypes.Email), role = principal.FindFirstValue(ClaimTypes.Role) });
 }).RequireAuthorization();
 
+auth.MapPost("/change-password", async (ChangePasswordRequest request, ClaimsPrincipal principal, AuthDbContext db, CancellationToken ct) =>
+{
+    var errors = Validate(request);
+    if (errors is not null) return Results.ValidationProblem(errors);
+    if (!System.Text.RegularExpressions.Regex.IsMatch(request.NewPassword, @"^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,64}$"))
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["newPassword"] = ["Use 8–64 characters with an uppercase letter, a number, and a special character."] });
+    var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (!int.TryParse(userId, out var id)) return Results.Unauthorized();
+    var user = await db.Users.SingleOrDefaultAsync(item => item.UserId == id && item.AccountStatus == AccountStates.Active, ct);
+    if (user is null || !VerifyPassword(request.CurrentPassword, user.PasswordHash)) return Results.BadRequest(new { message = "Your current password is incorrect." });
+    if (request.CurrentPassword == request.NewPassword) return Results.ValidationProblem(new Dictionary<string, string[]> { ["newPassword"] = ["Choose a password different from your current one."] });
+    user.PasswordHash = HashPassword(request.NewPassword);
+    user.UpdatedAtUtc = DateTime.UtcNow;
+    await db.SaveChangesAsync(ct);
+    return Results.Ok(new { message = "Your password has been changed." });
+}).RequireAuthorization();
+
+auth.MapPost("/profile", async (UpdateProfileRequest request, ClaimsPrincipal principal, AuthDbContext db, CancellationToken ct) =>
+{
+    var errors = Validate(request);
+    if (errors is not null) return Results.ValidationProblem(errors);
+    if (!System.Text.RegularExpressions.Regex.IsMatch(request.FullName.Trim(), @"^[\p{L}\p{M}][\p{L}\p{M} .'-]{1,99}$"))
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["fullName"] = ["Enter a valid name using letters and common name punctuation."] });
+    if (!string.IsNullOrWhiteSpace(request.ContactNumber) && !System.Text.RegularExpressions.Regex.IsMatch(request.ContactNumber.Trim(), @"^[+0-9() -]{7,20}$"))
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["contactNumber"] = ["Enter a valid contact number."] });
+    var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (!int.TryParse(userId, out var id)) return Results.Unauthorized();
+    var user = await db.Users.SingleOrDefaultAsync(item => item.UserId == id && item.AccountStatus == AccountStates.Active, ct);
+    if (user is null) return Results.Unauthorized();
+    user.FullName = request.FullName.Trim();
+    user.Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim();
+    user.ContactNumber = string.IsNullOrWhiteSpace(request.ContactNumber) ? null : request.ContactNumber.Trim();
+    if (user.AccountType != "Outsider") user.ProgramDepartment = string.IsNullOrWhiteSpace(request.ProgramDepartment) ? null : request.ProgramDepartment.Trim();
+    user.UpdatedAtUtc = DateTime.UtcNow;
+    await db.SaveChangesAsync(ct);
+    return Results.Ok(new { fullName = user.FullName, address = user.Address, contactNumber = user.ContactNumber, programDepartment = user.ProgramDepartment, updatedAtUtc = user.UpdatedAtUtc });
+}).RequireAuthorization();
+
 auth.MapPost("/forgot-password", async (EmailRequest request, AuthDbContext db, IEmailSender mailer, CancellationToken ct) =>
 {
     var errors = Validate(request);
@@ -381,6 +419,6 @@ static void ClearRefreshCookie(HttpContext http) => http.Response.Cookies.Delete
     HttpOnly = true, Secure = http.Request.IsHttps, SameSite = SameSiteMode.Lax, Path = "/api/auth"
 });
 
-static UserResponse ToUserResponse(User user) => new(user.UserId, user.FullName, user.Email, user.AccountType, user.ProgramDepartment, user.Role.Name);
+static UserResponse ToUserResponse(User user) => new(user.UserId, user.FullName, user.Email, user.AccountType, user.ProgramDepartment, user.Role.Name, user.Address, user.ContactNumber, user.CreatedAtUtc, user.UpdatedAtUtc);
 
 

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import DashboardLayout from '../components/DashboardLayout'
+import { authRequest } from '../services/authApi'
 import '../styles/Dashboard.css'
 import '../styles/UserDashboard.css'
 
@@ -74,15 +75,12 @@ function UserOverview({ user, preview, onNavigate }) {
 
 function UserBookDetails({ user, preview, onBack, onNavigate, onSubmitted }) {
   const accountType = user.accountType === 'FacultyStaff' ? 'Faculty / Staff' : user.accountType
-  const organizationEligible = ['Leader', 'Assistant'].includes(user.organizationRole)
   const bookingTypes = accountType === 'Outsider'
     ? ['Outsider']
-    : accountType === 'Faculty / Staff'
-      ? ['Personal Use', 'Faculty / Staff']
-      : ['Personal Use', 'Organization / Department']
+    : ['Personal Use', 'Organization / Department']
   const [form, setForm] = useState(() => ({
     title: preview ? 'COTE Academic Convocation 2026' : '',
-    bookingFor: preview && organizationEligible && accountType === 'Student' ? 'Organization / Department' : bookingTypes[0],
+    bookingFor: preview && accountType === 'Student' && ['Leader', 'Assistant'].includes(user.organizationRole) ? 'Organization / Department' : bookingTypes[0],
     purpose: preview ? 'To reserve the gymnasium for an academic activity that brings students, faculty, and university officials together.' : '',
     date: preview ? '2026-12-02' : '',
     startTime: preview ? '08:00' : '',
@@ -98,6 +96,7 @@ function UserBookDetails({ user, preview, onBack, onNavigate, onSubmitted }) {
     contactNumber: user.contactNumber || (preview ? '09123456789' : ''),
     address: user.address || (preview ? 'Argao, Cebu' : ''),
   }))
+  const [organizationOther, setOrganizationOther] = useState('')
   const [requestTypes, setRequestTypes] = useState(() => preview ? ['Kalampusan Gymnasium with air-conditioning and sound system'] : [])
   const [otherRequest, setOtherRequest] = useState('')
   const [acceptedRules, setAcceptedRules] = useState(false)
@@ -124,10 +123,10 @@ function UserBookDetails({ user, preview, onBack, onNavigate, onSubmitted }) {
       if (duration <= 0) return setNotice('Expected end time must be later than start time.')
       if (duration > 4) return setNotice('A booking request can be up to 4 hours long. Adjust the requested times to continue.')
       if (Number(form.attendees) < 1) return setNotice('Enter at least one participant.')
-      if (form.bookingFor === 'Organization / Department' && !organizationEligible) return setNotice('Organization bookings require an active Leader or Assistant membership.')
     }
     if (step === 2) {
-      if (!requester.classification || !requester.organization.trim() || !requester.name.trim() || !requester.contactNumber.trim() || !requester.address.trim()) return setNotice('Complete all requester information before continuing.')
+      if (!requester.classification || !requester.name.trim() || !requester.contactNumber.trim() || !requester.address.trim()) return setNotice('Complete all requester information before continuing.')
+      if (form.bookingFor === 'Organization / Department' && (!requester.organization || requester.organization === 'Regular' || (requester.organization === 'Other' && !organizationOther.trim()))) return setNotice('Choose or enter the organization or department for this booking.')
       if (/\d/.test(requester.name)) return setNotice('Enter the requester name using letters only.')
       if (requester.contactNumber.replace(/\D/g, '').length < 7) return setNotice('Enter a valid contact number.')
       if (!requestTypes.length) return setNotice('Select at least one type of facility request.')
@@ -200,9 +199,8 @@ function UserBookDetails({ user, preview, onBack, onNavigate, onSubmitted }) {
           <div className="user-booking-fields">
             <label className="user-form-field"><span>Event / Activity Name</span><input value={form.title} onChange={event => update('title', event.target.value)} placeholder="Enter your event name" required /></label>
             <fieldset className="user-form-field user-booking-type-field"><legend>Booking For</legend><div className="user-booking-type-selector">
-              {bookingTypes.map(type => <button type="button" key={type} disabled={type === 'Organization / Department' && !organizationEligible} className={form.bookingFor === type ? 'selected' : ''} onClick={() => { update('bookingFor', type); setNotice('') }}>{type}</button>)}
-              {accountType === 'Student' && <button type="button" disabled className="user-type-unavailable">Faculty / Staff</button>}
-            </div>{form.bookingFor === 'Organization / Department' && <small className="user-field-help">{user.organizationName || 'Your approved organization'} · {user.organizationRole || 'Leader'} access</small>}{!organizationEligible && accountType === 'Student' && <small className="user-field-help">Organization bookings require an active Leader or Assistant membership.</small>}</fieldset>
+              {bookingTypes.map(type => <button type="button" key={type} className={form.bookingFor === type ? 'selected' : ''} onClick={() => { update('bookingFor', type); if (type === 'Organization / Department' && (!requester.organization || requester.organization === 'Regular')) setRequester(current => ({ ...current, organization: user.organizationName || '' })); setNotice('') }}>{type}</button>)}
+            </div>{form.bookingFor === 'Organization / Department' && <small className="user-field-help">Enter the organization or department details in the next step.</small>}</fieldset>
             <label className="user-form-field"><span>Purpose of Booking</span><textarea value={form.purpose} onChange={event => update('purpose', event.target.value)} placeholder="Explain the purpose of your booking" required /></label>
           </div>
         </section>
@@ -226,7 +224,7 @@ function UserBookDetails({ user, preview, onBack, onNavigate, onSubmitted }) {
             <header><h2>Information</h2><p>Please fill up completely and submit at least 2 days before the date of activity.</p></header>
             <div className="user-booking-fields">
               <label className="user-form-field"><span>Applicant Classification</span><select value={requester.classification} onChange={event => setRequester(current => ({ ...current, classification: event.target.value }))}><option>Internal / campus requester</option><option>Campus outsider / external organization</option></select><small className="user-field-help">Options: Internal / campus user · Campus outsider / external organization</small></label>
-              <label className="user-form-field"><span>Dept. / Organization</span><select value={requester.organization} onChange={event => setRequester(current => ({ ...current, organization: event.target.value }))}><option value="Regular">Regular</option>{user.organizationName && user.organizationName !== 'Regular' && <option value={user.organizationName}>{user.organizationName}</option>}<option value="Other">Other</option></select></label>
+              <label className="user-form-field"><span>Dept. / Organization</span><select required={form.bookingFor === 'Organization / Department'} value={requester.organization} onChange={event => setRequester(current => ({ ...current, organization: event.target.value }))}>{form.bookingFor !== 'Organization / Department' && <option value="Regular">Regular / Personal booking</option>}<option value="">Select organization / department</option>{user.organizationName && user.organizationName !== 'Regular' && <option value={user.organizationName}>{user.organizationName}</option>}<option value="Other">Other / Enter manually</option></select>{requester.organization === 'Other' && <input aria-label="Enter organization or department name" required={form.bookingFor === 'Organization / Department'} value={organizationOther} onChange={event => setOrganizationOther(event.target.value)} placeholder="Enter organization or department" />}</label>
               <label className="user-form-field"><span>Name of Requester</span><input value={requester.name} onChange={event => setRequester(current => ({ ...current, name: event.target.value }))} placeholder="Enter requester name" required /></label>
               <label className="user-form-field"><span>Contact Number</span><input type="tel" value={requester.contactNumber} onChange={event => setRequester(current => ({ ...current, contactNumber: event.target.value }))} placeholder="09XXXXXXXXX" required /></label>
               <label className="user-form-field"><span>Address</span><input value={requester.address} onChange={event => setRequester(current => ({ ...current, address: event.target.value }))} placeholder="Enter address" required /></label>
@@ -268,9 +266,9 @@ function UserBookDetails({ user, preview, onBack, onNavigate, onSubmitted }) {
       {step === 4 && !showDisclosure && <section className="user-booking-step-panel user-booking-review-panel user-booking-final-review">
         <header><h2>Review your booking request</h2><p>Check the details before accepting the disclosure.</p></header>
         <div className="user-final-review-grid">
-          <article className="user-final-review-section"><h3>EVENT & ORGANIZATION <button type="button" onClick={() => editBookingStep(1)}>Edit</button></h3><p>{form.title}</p><p>{requester.organization}</p></article>
+          <article className="user-final-review-section"><h3>EVENT & ORGANIZATION <button type="button" onClick={() => editBookingStep(1)}>Edit</button></h3><p>{form.title}</p><p>Booking for: {form.bookingFor}</p><p>{requester.organization === 'Other' ? organizationOther : requester.organization || 'Organization to be provided'}</p></article>
           <article className="user-final-review-section"><h3>SCHEDULE & FACILITY <button type="button" onClick={() => editBookingStep(1)}>Edit</button></h3><p>{form.date ? `${new Date(`${form.date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · ${formatTime(form.startTime)}–${formatTime(form.endTime)} (${duration} hours)` : 'No date selected'}</p><p>Kalampusan Gymnasium</p><p>{requestTypes.some(type => type.toLowerCase().includes('air-conditioning')) ? 'Air-conditioning: Requested' : 'Air-conditioning: Not requested'} · {equipment.soundSystem ? 'Sound: Full Audio Setup' : requestTypes.some(type => type.toLowerCase().includes('sound system')) ? 'Sound: Requested' : 'Sound: Not requested'}</p></article>
-          <article className="user-final-review-section"><h3>REQUESTER <button type="button" onClick={() => editBookingStep(2)}>Edit</button></h3><p>{requester.name} · {requester.classification}</p><p>Dept./Organization: {requester.organization}</p><p>{requester.contactNumber} · {requester.address}</p></article>
+          <article className="user-final-review-section"><h3>REQUESTER <button type="button" onClick={() => editBookingStep(2)}>Edit</button></h3><p>{requester.name} · {requester.classification}</p><p>Dept./Organization: {requester.organization === 'Other' ? organizationOther : requester.organization}</p><p>{requester.contactNumber} · {requester.address}</p></article>
           <article className="user-final-review-section"><h3>EQUIPMENT <button type="button" onClick={() => editBookingStep(3)}>Edit</button></h3><p>{equipmentRequisitionItems.filter(item => Number(equipment[item.key] || 0) > 0).map(item => `${equipment[item.key]} ${item.key === 'chairs' ? 'plastic chairs' : item.label.toLowerCase()}`).join(' · ') || 'No equipment requested'}</p>{equipment.soundSystem && <p>1 sound system · full sound system</p>}</article>
         </div>
         <aside className="user-fee-review"><strong>Fee assessment pending admin review</strong><p>Outsider rate (if applicable): ₱15,000 per 4 hours. AC charges are subject to campus assessment.</p><small>No payment is due before admin approval.</small></aside>
@@ -294,7 +292,7 @@ function UserBookDetails({ user, preview, onBack, onNavigate, onSubmitted }) {
   </div>
 }
 
-function UserPlaceholder({ section, user, preview, onNavigate }) {
+function UserPlaceholder({ section, user, preview, onNavigate, onUserUpdate, profileView, setProfileView }) {
   if (section === 'my-bookings') return <>
     <div className="workspace-page-heading"><div><p className="workspace-eyebrow">MY ACCOUNT</p><h1>My bookings</h1><p>Track your booking requests, decisions, and upcoming reservations.</p></div></div>
     {preview ? <div className="user-booking-list">{sampleBookings.map(booking => <article className="user-booking-item" key={booking.title}><div className="user-booking-info"><strong>{booking.title}</strong><span><span>{booking.date}</span><i /><b>{booking.organization}</b></span></div><span className={`user-booking-status user-status-${statusClass(booking.status)}`}>{booking.status}</span></article>)}</div> : <div className="user-home-empty"><Icon name="fa-calendar-check" /><strong>No bookings to show</strong><span>Your requests will appear here once the booking service is connected.</span></div>}
@@ -307,44 +305,127 @@ function UserPlaceholder({ section, user, preview, onNavigate }) {
   }[section] || ['My organizations', 'View organization memberships and booking permissions.', 'fa-people-group']
   return <>
     {section !== 'profile' && <div className="workspace-page-heading"><div><p className="workspace-eyebrow">MY ACCOUNT</p><h1>{meta[0]}</h1><p>{meta[1]}</p></div>{section === 'calendar' && <button className="workspace-primary-button" onClick={() => onNavigate('book')}><Icon name="fa-plus" /> Book Now</button>}</div>}
-    {section === 'profile' ? <UserProfile user={user} preview={preview} /> : <div className="user-home-empty"><span className="empty-state-icon"><Icon name={meta[2]} /></span><strong>{preview ? 'Example screen' : 'This section is not connected yet'}</strong><span>{preview ? 'This workspace is showing design preview data.' : 'Live information will appear here when the related feature is connected.'}</span></div>}
+    {section === 'profile' ? <UserProfile user={user} preview={preview} onUserUpdate={onUserUpdate} view={profileView} setView={setProfileView} /> : <div className="user-home-empty"><span className="empty-state-icon"><Icon name={meta[2]} /></span><strong>{preview ? 'Example screen' : 'This section is not connected yet'}</strong><span>{preview ? 'This workspace is showing design preview data.' : 'Live information will appear here when the related feature is connected.'}</span></div>}
   </>
 }
 
-function UserProfile({ user, preview }) {
+function UserProfile({ user, preview, onUserUpdate, view, setView }) {
   const [passwordVisible, setPasswordVisible] = useState({ current: false, next: false, confirm: false })
+  const [editing, setEditing] = useState(false)
+  const [photo, setPhoto] = useState(() => { try { return localStorage.getItem(`kalampusan.profile-photo.${user.userId || user.email}`) || '' } catch { return '' } })
+  const [notice, setNotice] = useState('')
+  const [noticeType, setNoticeType] = useState('success')
+  const [saving, setSaving] = useState(false)
+  const [details, setDetails] = useState({ fullName: user.fullName || '', address: user.address || '', contactNumber: user.contactNumber || '', programDepartment: user.programDepartment || '' })
+  const [preferences, setPreferences] = useState(() => {
+    try { return { language: 'English (United States)', theme: 'System Adaptive (Light Theme)', emailUpdates: true, maintenanceAlerts: true, eventReminders: false, ...JSON.parse(localStorage.getItem(`kalampusan.profile-preferences.${user.userId || user.email}`) || '{}') } }
+    catch { return { language: 'English (United States)', theme: 'System Adaptive (Light Theme)', emailUpdates: true, maintenanceAlerts: true, eventReminders: false } }
+  })
   const passwordFields = [
     { id: 'current', label: 'Current Password' },
     { id: 'next', label: 'New Password' },
     { id: 'confirm', label: 'Confirm Password' },
   ]
 
-  return <section className="user-profile-page">
-    <h2>Change Password</h2>
-    <section className="user-profile-card user-profile-password">
-      <form onSubmit={event => event.preventDefault()}>
+  const savePreferences = next => {
+    setPreferences(next)
+    try { localStorage.setItem(`kalampusan.profile-preferences.${user.userId || user.email}`, JSON.stringify(next)) } catch { /* Preferences stay available for this session. */ }
+  }
+  const handlePhoto = event => {
+    const file = event.target.files?.[0]
+    if (!file) return
+    if (!file.type.startsWith('image/')) { setNoticeType('error'); setNotice('Choose an image file to use as your profile picture.'); return }
+    if (file.size > 2 * 1024 * 1024) { setNoticeType('error'); setNotice('Please choose an image smaller than 2 MB.'); return }
+    const reader = new FileReader()
+    reader.onload = () => {
+      const image = String(reader.result)
+      setPhoto(image)
+      try { localStorage.setItem(`kalampusan.profile-photo.${user.userId || user.email}`, image); window.dispatchEvent(new CustomEvent('kalampusan:profile-photo', { detail: image })); setNoticeType('success'); setNotice('Profile picture updated on this device.') }
+      catch { setNoticeType('error'); setNotice('This image could not be saved in this browser. Try a smaller image.') }
+    }
+    reader.readAsDataURL(file)
+    event.target.value = ''
+  }
+  const saveDetails = async event => {
+    event.preventDefault(); setNotice(''); setSaving(true)
+    try {
+      const updated = preview ? details : await authRequest('/profile', { body: details })
+      onUserUpdate?.(updated)
+      setDetails(current => ({ ...current, ...updated }))
+      setEditing(false); setView('overview'); setNoticeType('success'); setNotice('Your profile details have been saved.')
+    } catch (error) { setNoticeType('error'); setNotice(error.message || 'Could not save your profile. Please try again.') }
+    finally { setSaving(false) }
+  }
+  const changePassword = async event => {
+    event.preventDefault(); setNotice('')
+    const formElement = event.currentTarget
+    const form = new FormData(formElement)
+    const currentPassword = form.get('currentPassword'), newPassword = form.get('newPassword'), confirmPassword = form.get('confirmPassword')
+    if (newPassword !== confirmPassword) { setNoticeType('error'); setNotice('The new passwords do not match.'); return }
+    if (!/^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,64}$/.test(newPassword)) { setNoticeType('error'); setNotice('Use 8–64 characters with an uppercase letter, a number, and a special character.'); return }
+    setSaving(true)
+    try {
+      if (!preview) await authRequest('/change-password', { body: { currentPassword, newPassword } })
+      formElement.reset(); setView('overview'); setNoticeType('success'); setNotice(preview ? 'Password form is ready in preview.' : 'Your password has been changed.')
+    } catch (error) { setNoticeType('error'); setNotice(error.message || 'Could not change your password. Please try again.') }
+    finally { setSaving(false) }
+  }
+
+  return <section className={`user-profile-page user-profile-page-${view}`}>
+    {view !== 'overview' && <div className="user-profile-subpage-heading"><button type="button" className="user-profile-back-button" onClick={() => { setEditing(false); setView('overview') }} aria-label="Back to My Profile"><Icon name="fa-arrow-left" /></button><div><h2>{view === 'password' ? 'Change Password' : 'Change Profile Details'}</h2><p>{view === 'password' ? 'Choose a new password to keep your account secure.' : 'Update your account information below.'}</p></div></div>}
+    <section className="user-profile-banner">
+      <div className="user-profile-picture-wrap">{photo ? <img src={photo} alt="Profile" className="user-profile-picture" /> : <span className="user-profile-picture user-profile-initials">{(user.fullName || 'User').split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase()}</span>}
+        <label className="user-profile-photo-button" title="Change profile picture"><Icon name="fa-camera" /><span>Change photo</span><input type="file" accept="image/*" onChange={handlePhoto} aria-label="Choose a profile picture" /></label>
+      </div>
+      <div className="user-profile-identity"><div className="user-profile-name-row"><h2>{user.fullName || 'Campus User'}</h2><span className="user-profile-verified"><Icon name="fa-circle-check" /> VERIFIED USER</span></div><p>{user.studentId ? `Student ID: ${user.studentId} · ` : ''}{user.programDepartment || 'College of Technology · Bachelor of Science in Information Technology (BSIT)'}</p><p>{user.accountType === 'FacultyStaff' ? 'Faculty / Staff' : user.accountType || 'Student'}{user.organizationName ? ` · ${user.organizationName}` : ''}</p></div>
+    </section>
+    {notice && <p className={`user-profile-notice user-profile-notice-${noticeType}`} role="status">{notice}</p>}
+    <div className="user-profile-columns">
+      <section className="user-profile-card user-profile-account">
+        <div className="user-profile-card-heading"><h3>Account Information</h3>{!editing && view === 'overview' && <button type="button" className="user-profile-outline-button" onClick={() => { setDetails({ fullName: user.fullName || '', address: user.address || '', contactNumber: user.contactNumber || '', programDepartment: user.programDepartment || '' }); setEditing(true); setView('details') }}>Change Details</button>}</div>
+        <form onSubmit={saveDetails}>
+          <label className="user-profile-detail-field"><span>Full Name <b>*</b></span><input required minLength="2" maxLength="100" disabled={!editing} value={details.fullName} onChange={event => setDetails(current => ({ ...current, fullName: event.target.value }))} /></label>
+          <label className="user-profile-detail-field"><span>Email Address <b>*</b></span><input type="email" disabled value={user.email || ''} /></label>
+          <label className="user-profile-detail-field"><span>Address</span><input maxLength="200" disabled={!editing} value={details.address} onChange={event => setDetails(current => ({ ...current, address: event.target.value }))} placeholder="Add your address" /></label>
+          <label className="user-profile-detail-field"><span>Contact Number</span><input type="tel" maxLength="20" disabled={!editing} value={details.contactNumber} onChange={event => setDetails(current => ({ ...current, contactNumber: event.target.value }))} placeholder="Add your contact number" /></label>
+          {editing && <label className="user-profile-detail-field"><span>Program / Department</span><input maxLength="120" disabled={user.accountType === 'Outsider'} value={details.programDepartment} onChange={event => setDetails(current => ({ ...current, programDepartment: event.target.value }))} /></label>}
+          <p className="user-profile-updated">Last profile update: {user.updatedAtUtc ? new Date(user.updatedAtUtc).toLocaleDateString() : 'Today'}</p>
+          <div className="user-profile-account-actions">{view === 'overview' && <button type="button" className="user-profile-outline-button" onClick={() => setView('password')}>Change Password</button>}{editing && <><button type="button" className="user-profile-cancel-button" onClick={() => { setEditing(false); setView('overview') }}>Cancel</button><button type="submit" className="user-profile-save" disabled={saving}>{saving ? 'Saving…' : 'Save Details'}</button></>}</div>
+        </form>
+      </section>
+      <section className="user-profile-card user-profile-preferences">
+        <h3>System Preferences</h3>
+        <label className="user-profile-detail-field"><span>Default Display Language</span><select value={preferences.language} onChange={event => savePreferences({ ...preferences, language: event.target.value })}><option>English (United States)</option><option>Filipino</option></select></label>
+        <label className="user-profile-detail-field"><span>Portal Theme Mode</span><select value={preferences.theme} onChange={event => savePreferences({ ...preferences, theme: event.target.value })}><option>System Adaptive (Light Theme)</option><option>Light Theme</option><option>Dark Theme</option></select></label>
+        <h4>Notification Rules</h4>
+        {[['emailUpdates', 'School Email Updates', 'Receive booking approvals and status logs immediately.'], ['maintenanceAlerts', 'Real-time Maintenance Alerts', 'Get urgent notifications on physical facility closures.'], ['eventReminders', 'Event Reminders', 'Receive a reminder email 2 hours before your schedule.']].map(([key, title, description]) => <label className="user-profile-toggle-row" key={key}><span><strong>{title}</strong><small>{description}</small></span><input type="checkbox" checked={preferences[key]} onChange={event => savePreferences({ ...preferences, [key]: event.target.checked })} /></label>)}
+      </section>
+    </div>
+    {view === 'password' && <section className="user-profile-card user-profile-password" id="user-change-password">
+      <h3>Change Password</h3>
+      <form onSubmit={changePassword}>
         {passwordFields.map(field => <label className="user-profile-field" key={field.id}>
           <span>{field.label} <b>*</b></span>
-          <span className="user-profile-input-wrap"><input type={passwordVisible[field.id] ? 'text' : 'password'} autoComplete={field.id === 'current' ? 'current-password' : 'new-password'} placeholder={`Enter ${field.label.toLowerCase()}`} /><button type="button" aria-label={`${passwordVisible[field.id] ? 'Hide' : 'Show'} ${field.label.toLowerCase()}`} onClick={() => setPasswordVisible(current => ({ ...current, [field.id]: !current[field.id] }))}><Icon name={passwordVisible[field.id] ? 'fa-eye-slash' : 'fa-eye'} /></button></span>
+          <span className="user-profile-input-wrap"><input name={field.id === 'current' ? 'currentPassword' : field.id === 'next' ? 'newPassword' : 'confirmPassword'} required minLength={field.id === 'current' ? undefined : 8} maxLength={64} type={passwordVisible[field.id] ? 'text' : 'password'} autoComplete={field.id === 'current' ? 'current-password' : 'new-password'} placeholder={`Enter ${field.label.toLowerCase()}`} /><button type="button" aria-label={`${passwordVisible[field.id] ? 'Hide' : 'Show'} ${field.label.toLowerCase()}`} onClick={() => setPasswordVisible(current => ({ ...current, [field.id]: !current[field.id] }))}><Icon name={passwordVisible[field.id] ? 'fa-eye-slash' : 'fa-eye'} /></button></span>
           {field.id === 'next' && <span className="user-profile-password-rules"><strong>Must meet these requirements:</strong><span>8 characters minimum</span><span>Have at least one uppercase letter</span><span>Have at least one number</span><span>Contain one special character</span></span>}
         </label>)}
-        <button className="user-profile-save" type="submit">Update Password</button>
+        <button className="user-profile-save" type="submit" disabled={saving}>{saving ? 'Updating…' : 'Update Password'}</button>
       </form>
-      <p className="user-profile-last-login"><Icon name="fa-clock-rotate-left" /> Last login: {user.lastLogin ? new Date(user.lastLogin).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : preview ? 'Oct 23, 2026' : 'Not available'}{user.lastLoginLocation ? ` · ${user.lastLoginLocation}` : preview ? ' · CTU Argao' : ''}</p>
-    </section>
+    </section>}
   </section>
 }
 
-export default function UserDashboard({ user, onLogout, preview = false }) {
+export default function UserDashboard({ user, onLogout, onUserUpdate, preview = false }) {
   const [activeSection, setActiveSection] = useState('overview')
   const [menuOpen, setMenuOpen] = useState(false)
   const [bookingSubmitted, setBookingSubmitted] = useState(false)
+  const [profileView, setProfileView] = useState('overview')
   const navigate = section => { setActiveSection(section); setMenuOpen(false); if (section === 'book') setBookingSubmitted(false) }
   const selectedSection = userSections.some(section => section.id === activeSection) ? activeSection : 'overview'
   let page
   if (selectedSection === 'overview') page = <UserOverview user={user} preview={preview} onNavigate={navigate} />
   else if (selectedSection === 'book') page = <UserBookDetails user={user} preview={preview} onBack={() => navigate('overview')} onNavigate={navigate} onSubmitted={() => setBookingSubmitted(true)} />
-  else page = <UserPlaceholder section={selectedSection} user={user} preview={preview} onNavigate={navigate} />
+  else page = <UserPlaceholder section={selectedSection} user={user} preview={preview} onNavigate={navigate} onUserUpdate={onUserUpdate} profileView={profileView} setProfileView={setProfileView} />
 
-  return <DashboardLayout user={user} role="User" sections={userSections} activeSection={selectedSection} onNavigate={navigate} onLogout={onLogout} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(open => !open)} preview={preview} pageTitleOverride={selectedSection === 'profile' ? 'My Profile' : selectedSection === 'book' && bookingSubmitted ? 'Booking Specifications' : undefined}>{page}</DashboardLayout>
+  return <DashboardLayout user={user} role="User" sections={userSections} activeSection={selectedSection} onNavigate={navigate} onLogout={onLogout} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(open => !open)} preview={preview} pageTitleOverride={selectedSection === 'profile' ? profileView === 'overview' ? 'My Profile' : profileView === 'password' ? 'Change Password' : 'Change Details' : selectedSection === 'book' && bookingSubmitted ? 'Booking Specifications' : undefined}>{page}</DashboardLayout>
 }
