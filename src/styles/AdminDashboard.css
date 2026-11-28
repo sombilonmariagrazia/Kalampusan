@@ -1799,7 +1799,7 @@
 
 .admin-notifications-heading button {
   padding: 2px;
-  border: 1;
+  border: 0;
   color: #17704e;
   background: transparent;
   font-size: 7px;
