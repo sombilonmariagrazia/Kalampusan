@@ -1,37 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import DashboardLayout from '../components/DashboardLayout'
-import { apiRequest } from '../services/authApi'
 import '../styles/Dashboard.css'
-
-const adminSections = [
-  { id: 'overview', label: 'Overview', icon: 'fa-chart-pie' },
-  { id: 'calendar', label: 'Calendar', icon: 'fa-calendar-days' },
-  { id: 'bookings', label: 'Bookings', icon: 'fa-calendar-check' },
-  { id: 'organizations', label: 'Organizations', icon: 'fa-people-group' },
-  { id: 'facilities', label: 'Facilities', icon: 'fa-building' },
-  { id: 'accounts', label: 'User accounts', icon: 'fa-users' },
-  { id: 'equipment', label: 'Equipment', icon: 'fa-volleyball' },
-  { id: 'maintenance', label: 'Maintenance', icon: 'fa-screwdriver-wrench' },
-  { id: 'payments', label: 'Payments', icon: 'fa-money-check-dollar' },
-  { id: 'announcements', label: 'Announcements', icon: 'fa-bullhorn' },
-  { id: 'feedback', label: 'Feedback', icon: 'fa-comment-dots' },
-  { id: 'reports', label: 'Reports', icon: 'fa-chart-column' },
-  { id: 'audit', label: 'Audit log', icon: 'fa-clock-rotate-left' },
-  { id: 'settings', label: 'Settings', icon: 'fa-gear' },
-]
-
-const operatorSections = [
-  { id: 'overview', label: 'Overview', icon: 'fa-chart-pie' },
-  { id: 'calendar', label: 'Calendar', icon: 'fa-calendar-days' },
-  { id: 'bookings', label: 'Bookings', icon: 'fa-calendar-check', badge: '3' },
-  { id: 'facilities', label: 'Facilities & slots', icon: 'fa-building' },
-  { id: 'equipment', label: 'Equipment', icon: 'fa-volleyball' },
-  { id: 'maintenance', label: 'Maintenance', icon: 'fa-screwdriver-wrench' },
-  { id: 'payments', label: 'Payment review', icon: 'fa-money-check-dollar' },
-  { id: 'announcements', label: 'Announcements', icon: 'fa-bullhorn' },
-  { id: 'notifications', label: 'Notifications', icon: 'fa-bell' },
-  { id: 'reports', label: 'Reports', icon: 'fa-chart-column' },
-]
 
 const userSections = [
   { id: 'overview', label: 'Home', icon: 'fa-house' },
@@ -93,13 +62,6 @@ const previewRows = {
   notifications: [{ title: 'Booking needs review', person: 'Operations notice', detail: 'Sample notification · Connect notification API for live updates', status: 'Unread' }],
   audit: [{ title: 'Booking status changed', person: 'Sample audit event', detail: 'Sensitive details are omitted from this preview', status: 'Recorded' }],
 }
-
-const previewUsers = [
-  { userId: 'preview-1', fullName: 'Alex Student', email: 'alex.student@example.invalid', accountType: 'Student', programDepartment: 'BSIT', role: 'Member', accountStatus: 'Active' },
-  { userId: 'preview-2', fullName: 'Jamie Leader', email: 'jamie.leader@example.invalid', accountType: 'Student', programDepartment: 'BSIT', role: 'Member', accountStatus: 'Active' },
-  { userId: 'preview-3', fullName: 'Taylor Faculty', email: 'taylor.faculty@example.invalid', accountType: 'Faculty / Staff', programDepartment: 'CITE', role: 'Operator', accountStatus: 'Active' },
-  { userId: 'preview-4', fullName: 'Morgan Outsider', email: 'morgan.outsider@example.invalid', accountType: 'Outsider', programDepartment: '', role: 'Member', accountStatus: 'PendingVerification' },
-]
 
 const rowsForEmpty = {
   organizations: 'Official organizations and approved memberships will show here after they are added to the database.',
@@ -373,36 +335,20 @@ function sectionsIcon(section) {
   return ({ organizations: 'fa-people-group', facilities: 'fa-building', accounts: 'fa-users', payments: 'fa-money-check-dollar', maintenance: 'fa-screwdriver-wrench', equipment: 'fa-volleyball', announcements: 'fa-bullhorn', notifications: 'fa-bell', feedback: 'fa-comment-dots', audit: 'fa-clock-rotate-left', settings: 'fa-gear' })[section] || 'fa-layer-group'
 }
 
-export default function OperationsWorkspace({ role, user, onLogout, preview = false }) {
-  const sections = role === 'Admin' ? adminSections : role === 'Operator' ? operatorSections : userSections
+export default function OperationsWorkspace({ role, user, onLogout, preview = false, sectionsOverride, adminUsers = [], adminUsersLoading = false, adminUsersError = '', activeMembers = null }) {
+  const sections = sectionsOverride || userSections
   const [activeSection, setActiveSection] = useState('overview')
   const [menuOpen, setMenuOpen] = useState(false)
-  const [users, setUsers] = useState(() => preview ? previewUsers : [])
-  const [usersLoading, setUsersLoading] = useState(() => !preview && role === 'Admin')
-  const [usersError, setUsersError] = useState('')
-  const [memberCount, setMemberCount] = useState(() => preview ? 36 : null)
   const [userQuery, setUserQuery] = useState('')
-
-  useEffect(() => {
-    let cancelled = false
-    if (preview) return undefined
-    if (role === 'User') return undefined
-    if (role === 'Admin') {
-      apiRequest('/admin/users').then(data => { if (!cancelled) setUsers(Array.isArray(data) ? data : []) }).catch(err => { if (!cancelled) setUsersError(err.message) }).finally(() => { if (!cancelled) setUsersLoading(false) })
-    } else {
-      apiRequest('/operator/active-member-count').then(data => { if (!cancelled) setMemberCount(data?.activeMembers ?? 0) }).catch(() => { if (!cancelled) setMemberCount(null) })
-    }
-    return () => { cancelled = true }
-  }, [role, preview])
 
   const navigate = id => { setActiveSection(id); setMenuOpen(false) }
   const selectedSection = useMemo(() => sections.some(item => item.id === activeSection) ? activeSection : 'overview', [sections, activeSection])
   let page
   if (selectedSection === 'overview' && role === 'User') page = <UserOverview user={user} preview={preview} onNavigate={navigate} />
   else if (selectedSection === 'book' && role === 'User') page = <UserBookDetails user={user} preview={preview} onBack={() => navigate('overview')} />
-  else if (selectedSection === 'overview') page = <Overview role={role} user={user} users={users} usersLoading={usersLoading} activeMembers={memberCount} onNavigate={navigate} />
+  else if (selectedSection === 'overview') page = <Overview role={role} user={user} users={adminUsers} usersLoading={adminUsersLoading} activeMembers={activeMembers} onNavigate={navigate} />
   else if (selectedSection === 'calendar') page = <CalendarPage role={role} />
-  else if (selectedSection === 'accounts' && role === 'Admin') page = <AccountsPage users={users} loading={usersLoading} error={usersError} query={userQuery} onQuery={setUserQuery} preview={preview} />
+  else if (selectedSection === 'accounts' && role === 'Admin') page = <AccountsPage users={adminUsers} loading={adminUsersLoading} error={adminUsersError} query={userQuery} onQuery={setUserQuery} preview={preview} />
   else page = <DataPage section={selectedSection} role={role} />
 
   return <DashboardLayout user={user} role={role} sections={sections} activeSection={selectedSection} onNavigate={navigate} onLogout={onLogout} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(open => !open)} preview={preview}>{page}</DashboardLayout>
