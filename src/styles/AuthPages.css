@@ -76,13 +76,6 @@
 .auth-success { display: flex; flex-direction: column; align-items: center; gap: 20px; text-align: center; }
 .auth-success p { margin: 0 0 4px; color: #68726d; }
 .success-icon { display: grid; width: 68px; height: 68px; place-items: center; border-radius: 50%; color: white; background: #176b4d; font-size: 27px; }
-.signed-in-page { display: grid; min-height: 100vh; place-items: center; padding: 24px; background: url('/images/welcome-bg.png') center / cover no-repeat; }
-.signed-in-card { width: min(100%, 680px); padding: 48px; border: 1px solid #dfe8e2; border-radius: 18px; background: rgb(255 255 255 / 94%); text-align: center; box-shadow: 0 18px 60px rgb(15 69 47 / 10%); }
-.signed-in-card img { width: 140px; height: 120px; object-fit: contain; }
-.signed-in-card h1 { margin: 8px 0; font-size: clamp(26px, 4vw, 38px); }
-.signed-in-card p { color: #68726d; line-height: 1.6; }
-.signed-in-card .primary-btn { margin-top: 16px; }
-.signed-in-eyebrow { color: #176b4d !important; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
 @media (max-height: 850px) and (min-width: 851px) {
   .form-card { padding-top: 26px; padding-bottom: 24px; }
   .login-card { min-height: min(620px, calc(100dvh - 48px)); }
@@ -116,5 +109,4 @@
   .type-tab { padding-inline: 5px; font-size: 11px; }
   .switch-page { margin-top: 18px; }
   .form-options { align-items: flex-start; }
-  .signed-in-card { padding: 34px 22px; }
 }

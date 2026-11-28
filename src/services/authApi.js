@@ -25,6 +25,24 @@ export async function authRequest(path, { body, method = 'POST' } = {}) {
   return data
 }
 
+export async function apiRequest(path, { method = 'GET', body } = {}) {
+  const response = await fetch(`${API_URL}/api${path}`, {
+    method,
+    credentials: 'include',
+    headers: {
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  })
+  const data = response.status === 204 ? null : await response.json().catch(() => null)
+  if (!response.ok) {
+    const detail = data?.message || data?.detail || Object.values(data?.errors || {}).flat()[0]
+    throw new Error(detail || `Request failed (${response.status}). Please try again.`)
+  }
+  return data
+}
+
 export async function fetchDevelopmentEmail(email) {
   const response = await fetch(`${API_URL}/api/auth/development-mailbox?email=${encodeURIComponent(email)}`, { credentials: 'include' })
   const data = await response.json().catch(() => null)
