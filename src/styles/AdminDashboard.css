@@ -2097,3 +2097,497 @@
     grid-column: 2;
   }
 }
+
+.admin-maintenance-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.admin-assign-button,
+.admin-cancel-button {
+  display: inline-flex;
+  min-height: 22px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+  border: 1px solid #c9d8ce;
+  border-radius: 4px;
+  color: #355545;
+  background: #fff;
+  font: inherit;
+  font-size: 7px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.admin-assign-button:hover,
+.admin-cancel-button:hover {
+  border-color: var(--admin-green);
+  background: #f0f7f2;
+}
+
+.admin-report-details-page {
+  display: grid;
+  gap: 12px;
+}
+
+.admin-back-link {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  color: var(--admin-green);
+  background: transparent;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.admin-report-title-row,
+.admin-report-info-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.admin-report-title-row h2 {
+  margin: 0;
+  color: #28352d;
+  font-size: 17px;
+}
+
+.admin-report-title-row p,
+.admin-report-photos-card > p {
+  margin: 5px 0 0;
+  color: #77847b;
+  font-size: 8px;
+  line-height: 1.5;
+}
+
+.admin-report-badges {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.admin-report-badges .priority-badge,
+.admin-report-badges .admin-status {
+  font-size: 8px;
+}
+
+.admin-report-info-card,
+.admin-report-photos-card,
+.admin-report-timeline-card {
+  padding: 14px;
+}
+
+.admin-report-info-heading {
+  align-items: center;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #edf1ed;
+}
+
+.admin-report-info-heading h3,
+.admin-report-photos-card h3,
+.admin-report-timeline-card h3 {
+  margin: 0;
+  color: #303c34;
+  font-size: 11px;
+}
+
+.admin-report-info-heading .admin-primary-button {
+  min-height: 28px;
+  font-size: 8px;
+}
+
+.admin-report-fields {
+  display: grid;
+  grid-template-columns: minmax(100px, .28fr) minmax(0, 1fr);
+  gap: 9px 14px;
+  margin: 12px 0 0;
+  font-size: 8px;
+  line-height: 1.55;
+}
+
+.admin-report-fields dt {
+  color: #7a877e;
+  font-weight: 600;
+}
+
+.admin-report-fields dd {
+  min-width: 0;
+  margin: 0;
+  color: #354139;
+  overflow-wrap: anywhere;
+}
+
+.admin-report-lower-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr);
+  gap: 12px;
+}
+
+.admin-report-photos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.admin-report-photo {
+  display: flex;
+  min-height: 132px;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px dashed #aec7b8;
+  border-radius: 6px;
+  color: #708378;
+  background: linear-gradient(145deg, #f1f5f1, #e4ece5);
+  font-size: 8px;
+}
+
+.admin-report-photo > i {
+  font-size: 18px;
+}
+
+.admin-report-photos-card > p {
+  font-size: 7px;
+}
+
+.admin-report-timeline {
+  display: grid;
+  gap: 0;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-report-timeline li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  gap: 8px;
+  min-height: 44px;
+}
+
+.admin-report-timeline li:not(:last-child)::before {
+  position: absolute;
+  top: 10px;
+  bottom: -1px;
+  left: 4px;
+  width: 1px;
+  background: #d7e3da;
+  content: "";
+}
+
+.timeline-marker {
+  z-index: 1;
+  width: 9px;
+  height: 9px;
+  margin-top: 2px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #188154;
+  box-shadow: 0 0 0 1px #8fbea4;
+}
+
+.timeline-marker.marker-warning {
+  background: #d6a52a;
+  box-shadow: 0 0 0 1px #e6ca82;
+}
+
+.admin-report-timeline li > div {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+}
+
+.admin-report-timeline strong {
+  color: #405047;
+  font-size: 8px;
+}
+
+.admin-report-timeline small {
+  color: #7c8980;
+  font-size: 7px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.admin-modal-backdrop {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(17 33 24 / 48%);
+}
+
+.admin-assignment-modal {
+  position: relative;
+  display: grid;
+  width: min(100%, 410px);
+  max-height: min(90vh, 680px);
+  gap: 12px;
+  overflow-y: auto;
+  padding: 22px;
+  border: 1px solid #e0e8e2;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 18px 55px rgb(12 36 23 / 25%);
+}
+
+.admin-modal-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  color: #647168;
+  background: #f2f5f2;
+  cursor: pointer;
+}
+
+.admin-modal-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 9px;
+  color: var(--admin-green);
+  background: #eaf4ed;
+  font-size: 15px;
+}
+
+.admin-assignment-modal > h2 {
+  margin: 0;
+  color: #28352d;
+  font-size: 15px;
+}
+
+.admin-assignment-modal > p {
+  margin: -7px 0 0;
+  color: #748178;
+  font-size: 8px;
+  line-height: 1.5;
+}
+
+.admin-assignment-report {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid #e3ebe5;
+  border-radius: 6px;
+  background: #f8faf8;
+}
+
+.admin-assignment-report small {
+  color: #7a897f;
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: .06em;
+}
+
+.admin-assignment-report strong {
+  color: #354139;
+  font-size: 9px;
+}
+
+.admin-assignment-report span {
+  color: #7b887e;
+  font-size: 7px;
+}
+
+.admin-assignment-modal .admin-field {
+  gap: 5px;
+  font-size: 8px;
+}
+
+.admin-assignment-modal .admin-field select,
+.admin-assignment-modal .admin-field textarea {
+  width: 100%;
+  min-height: 34px;
+  padding: 8px;
+  border: 1px solid #d5e0d8;
+  border-radius: 5px;
+  color: #344139;
+  background: #fff;
+  font: inherit;
+  font-size: 8px;
+}
+
+.admin-assignment-modal .admin-field textarea {
+  resize: vertical;
+}
+
+.admin-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 7px;
+  margin-top: 2px;
+}
+
+.admin-modal-actions .admin-primary-button,
+.admin-modal-actions .admin-cancel-button {
+  min-height: 30px;
+  font-size: 8px;
+}
+
+.admin-modal-footnote {
+  color: #7b887e;
+  font-size: 7px;
+  line-height: 1.4;
+}
+
+@media (max-width: 760px) {
+  .admin-report-lower-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 540px) {
+  .admin-report-title-row {
+    flex-direction: column;
+  }
+
+  .admin-report-info-heading {
+    align-items: flex-start;
+  }
+
+  .admin-report-fields {
+    grid-template-columns: minmax(82px, .35fr) minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .admin-report-photo {
+    min-height: 100px;
+  }
+}
+
+.admin-maintenance-layout {
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  gap: 16px;
+}
+
+.admin-maintenance-table-card {
+  min-width: 0;
+}
+
+.admin-maintenance-table {
+  min-width: 560px;
+}
+
+.admin-maintenance-table th {
+  height: 42px;
+  padding: 0 10px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.admin-maintenance-table th:nth-child(1) { width: 15%; }
+.admin-maintenance-table th:nth-child(2) { width: 26%; }
+.admin-maintenance-table th:nth-child(3) { width: 17%; }
+.admin-maintenance-table th:nth-child(4) { width: 10%; }
+.admin-maintenance-table th:nth-child(5) { width: 12%; }
+.admin-maintenance-table th:nth-child(6) { width: 20%; }
+
+.admin-maintenance-table td {
+  height: 56px;
+  padding: 9px 10px;
+  font-size: 10px;
+}
+
+.admin-maintenance-actions {
+  gap: 4px;
+}
+
+.admin-maintenance-actions .admin-review-button,
+.admin-maintenance-actions .admin-assign-button {
+  min-height: 29px;
+  padding: 0 7px;
+  font-size: 10px;
+}
+
+.admin-scheduled-tasks {
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  align-content: start;
+  gap: 10px;
+}
+
+.admin-scheduled-tasks > h2,
+.admin-scheduled-tasks > .admin-primary-button {
+  grid-column: 1 / -1;
+}
+
+.admin-scheduled-tasks > h2 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.admin-task-card {
+  gap: 5px;
+  padding: 12px;
+}
+
+.admin-task-card > span,
+.admin-task-card > small {
+  font-size: 10px;
+}
+
+.admin-task-card > strong {
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+@media (max-width: 1200px) {
+  .admin-maintenance-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.admin-booking-review-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px;
+}
+
+.admin-booking-review-actions > p {
+  flex: 1 1 260px;
+  margin: 0;
+  color: #647168;
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.admin-booking-review-actions > div {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.admin-booking-review-actions button {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
