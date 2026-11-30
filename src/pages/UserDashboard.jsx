@@ -377,28 +377,18 @@ function UserBookDetails({ user, preview, onBack, onSubmitted, bookingDraft }) {
 }
 
 function UserOrganizations({ user, preview, embedded = false }) {
-  const [organizations, setOrganizations] = useState([])
   const [memberships, setMemberships] = useState([])
   const [adviserRequests, setAdviserRequests] = useState([])
-  const [organizationId, setOrganizationId] = useState('')
+  const [organizationName, setOrganizationName] = useState('')
   const [requestedRole, setRequestedRole] = useState('Vice President')
   const [loading, setLoading] = useState(!preview)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const isFaculty = ['FacultyStaff', 'Faculty / Staff'].includes(user.accountType)
-  const availableOrganizations = officialOrganizations.map(organizationName => {
-    const organization = organizations.find(item => item.organizationName.trim().toLowerCase() === organizationName.toLowerCase())
-    return {
-      organizationName,
-      organizationId: organization?.organizationId,
-      hasAdviser: organization?.hasAdviser === true,
-    }
-  })
-  const selectedOrganizationAvailable = availableOrganizations.some(item => item.organizationId != null && String(item.organizationId) === organizationId)
 
   const fetchOrganizationData = useCallback(async () => {
-    const [orgList, myMemberships] = await Promise.all([apiRequest('/organizations'), apiRequest('/organizations/mine')])
+    const myMemberships = await apiRequest('/organizations/mine')
     let requests = []
     let adviserError = ''
     if (isFaculty) {
@@ -410,7 +400,6 @@ function UserOrganizations({ user, preview, embedded = false }) {
       }
     }
     return {
-      organizations: Array.isArray(orgList) ? orgList : [],
       memberships: Array.isArray(myMemberships) ? myMemberships : [],
       adviserRequests: requests,
       adviserError,
@@ -418,7 +407,6 @@ function UserOrganizations({ user, preview, embedded = false }) {
   }, [isFaculty])
 
   const applyOrganizationData = data => {
-    setOrganizations(data.organizations)
     setMemberships(data.memberships)
     setAdviserRequests(data.adviserRequests)
     if (data.adviserError) setError(data.adviserError)
@@ -444,7 +432,7 @@ function UserOrganizations({ user, preview, embedded = false }) {
   const submitMembership = async event => {
     event.preventDefault(); setSaving(true); setNotice(''); setError('')
     try {
-      await apiRequest(`/organizations/${organizationId}/membership-requests`, { method: 'POST', body: { requestedRole } })
+      await apiRequest('/organizations/membership-requests', { method: 'POST', body: { organizationName, requestedRole } })
       setNotice('Request sent. It will remain pending until a faculty adviser reviews it.')
       await load(true)
     } catch (requestError) { setError(requestError.message || 'Could not submit membership request.') }
@@ -466,14 +454,14 @@ function UserOrganizations({ user, preview, embedded = false }) {
     {embedded && <div className="user-profile-organization-heading"><div><h3>Organization Access</h3><p>Student membership and gym booking eligibility</p></div><button className="workspace-secondary-button" type="button" onClick={() => load(true)} disabled={loading}><Icon name="fa-arrows-rotate" /> Refresh</button></div>}
     {preview ? <div className="user-home-empty"><strong>One organization at a time</strong><span>Students may request President or Vice President for one organization. Its faculty adviser approves the role before organization booking is enabled.</span></div> : <>
       {notice && <p className="user-membership-notice success" role="status">{notice}</p>}{error && <p className="user-membership-notice error" role="alert">{error}</p>}
-      {loading ? <div className="user-home-empty"><span>Loading organizations…</span></div> : <>
+      {loading ? <div className="user-home-empty"><span>Loading membership information…</span></div> : <>
         {!isFaculty && !memberships.some(item => ['pending', 'active'].includes(String(item.status || '').toLowerCase())) && <section className="workspace-panel user-membership-panel"><header><h2>Request an organization role</h2><p>Choose one COTE organization and apply as its President or Vice President. Your faculty adviser must approve the request before you can book the gym for it.</p></header>
           <form className="user-membership-request-form" onSubmit={submitMembership}>
-            <label className="user-form-field"><span>Organization</span><select value={organizationId} onChange={event => setOrganizationId(event.target.value)} required><option value="">Choose an organization</option>{availableOrganizations.map(item => <option key={item.organizationName} value={item.organizationId || `unavailable-${item.organizationName}`} disabled={!item.organizationId}>{item.organizationName}{!item.organizationId ? ' · Not configured' : !item.hasAdviser ? ' · Adviser assignment pending' : ''}</option>)}</select></label>
+            <label className="user-form-field"><span>Organization</span><select value={organizationName} onChange={event => setOrganizationName(event.target.value)} required><option value="">Choose an organization</option>{officialOrganizations.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
             <label className="user-form-field"><span>Applying as</span><select value={requestedRole} onChange={event => setRequestedRole(event.target.value)}><option>President</option><option>Vice President</option></select></label>
-            <button className="workspace-primary-button" type="submit" disabled={saving || !selectedOrganizationAvailable}><Icon name="fa-paper-plane" /> Send request</button>
+            <button className="workspace-primary-button" type="submit" disabled={saving || !organizationName}><Icon name="fa-paper-plane" /> Send request</button>
           </form>
-          {availableOrganizations.some(item => item.organizationId && !item.hasAdviser) && <small className="user-field-help">You can submit a request now. It will stay pending until an active faculty adviser is assigned and reviews it.</small>}
+          <small className="user-field-help">Your request will stay pending until an active faculty adviser is assigned and reviews it.</small>
         </section>}
 
         <section className="workspace-panel user-membership-panel"><header><h2>{isFaculty ? 'My adviser assignments' : 'My organization membership'}</h2><p>{isFaculty ? 'Requests for organizations assigned to you appear here.' : 'Only one organization membership is allowed. Active, adviser-approved President or Vice President status enables gym booking for that organization.'}</p></header>

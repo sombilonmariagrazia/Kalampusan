@@ -25,5 +25,6 @@ public sealed record AssistantChatRequest(IReadOnlyList<AssistantChatMessage>? M
 public sealed record AssistantBookingDraft(string Title, string Purpose, string Date, string StartTime, string EndTime, int Attendees);
 public sealed record AssistantChatReply(string Reply, AssistantBookingDraft? BookingDraft);
 public sealed record OrganizationMembershipApplicationRequest([property: Required] string RequestedRole);
+public sealed record OrganizationMembershipByNameApplicationRequest([property: Required, StringLength(150)] string OrganizationName, [property: Required] string RequestedRole);
 public sealed record OrganizationMembershipDecisionRequest([property: Required] string Decision, [property: StringLength(500)] string? Note);
 public sealed record AssignOrganizationAdviserRequest([property: Required] int AdviserUserId);

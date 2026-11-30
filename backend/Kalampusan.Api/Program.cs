@@ -186,6 +186,55 @@ organizations.MapPost("/{organizationId:int}/membership-requests", async (int or
     return Results.Created($"/api/organizations/mine", new { membership.MembershipRequestId, membership.OrganizationId, organizationName = organization.OrganizationName, membership.RequestedRole, membership.Status, membership.RequestedAtUtc });
 });
 
+organizations.MapPost("/membership-requests", async (OrganizationMembershipByNameApplicationRequest request, ClaimsPrincipal principal, AuthDbContext db, CancellationToken ct) =>
+{
+    if (!TryGetUserId(principal, out var userId)) return Results.Unauthorized();
+    var organizationName = request.OrganizationName?.Trim();
+    var officialOrganization = new[] { "PARSERS", "Technocrats", "The Equationers" }
+        .FirstOrDefault(name => string.Equals(name, organizationName, StringComparison.OrdinalIgnoreCase));
+    if (officialOrganization is null)
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["organizationName"] = ["Choose PARSERS, Technocrats, or The Equationers."] });
+
+    var requestedRole = request.RequestedRole?.Trim().ToLowerInvariant() switch
+    {
+        "president" or "leader" => "President",
+        "vice president" or "assistant" => "Vice President",
+        _ => null
+    };
+    if (requestedRole is null)
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["requestedRole"] = ["Choose President or Vice President."] });
+
+    var student = await db.Users.SingleOrDefaultAsync(item => item.UserId == userId && item.AccountStatus == AccountStates.Active, ct);
+    if (student is null) return Results.Unauthorized();
+    if (!string.Equals(student.AccountType, "Student", StringComparison.OrdinalIgnoreCase))
+        return Results.Forbid();
+
+    var existing = await db.OrganizationMembershipApprovals.AnyAsync(item => item.StudentUserId == userId && (item.Status == OrganizationMembershipStates.Pending || item.Status == OrganizationMembershipStates.Active), ct);
+    if (existing) return Results.Conflict(new { message = "Students may have one pending organization request or one active organization membership at a time. Resolve your current request or membership first." });
+
+    var organization = await db.Organizations.SingleOrDefaultAsync(item => item.OrganizationName == officialOrganization, ct);
+    if (organization is null)
+    {
+        organization = new OrganizationRecord { OrganizationName = officialOrganization };
+        db.Organizations.Add(organization);
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateException) { return Results.Conflict(new { message = "The organization could not be added. Refresh and try again." }); }
+    }
+
+    var membership = new OrganizationMembershipApproval
+    {
+        OrganizationId = organization.OrganizationId,
+        StudentUserId = userId,
+        RequestedRole = requestedRole,
+        Status = OrganizationMembershipStates.Pending,
+        RequestedAtUtc = DateTime.UtcNow
+    };
+    db.OrganizationMembershipApprovals.Add(membership);
+    try { await db.SaveChangesAsync(ct); }
+    catch (DbUpdateException) { return Results.Conflict(new { message = "A pending organization request or active membership already exists for this student." }); }
+    return Results.Created("/api/organizations/mine", new { membership.MembershipRequestId, membership.OrganizationId, organizationName = organization.OrganizationName, membership.RequestedRole, membership.Status, membership.RequestedAtUtc });
+});
+
 organizations.MapGet("/adviser/requests", async (ClaimsPrincipal principal, AuthDbContext db, CancellationToken ct) =>
 {
     if (!TryGetUserId(principal, out var adviserId)) return Results.Unauthorized();
