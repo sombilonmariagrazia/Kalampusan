@@ -92,7 +92,7 @@ export default function App() {
   else if (page === 'register') content = <RegisterPage navigate={navigate} onRegistered={finishRegister} />
   else if (page === 'preview' && previewRole === 'Admin') content = <AdminDashboard user={{ fullName: 'Admin Preview', role: 'Admin' }} onLogout={closeRolePreview} preview />
   else if (page === 'preview' && previewRole === 'Operator') content = <OperatorDashboard user={{ fullName: 'Operator Preview', role: 'Operator' }} onLogout={closeRolePreview} preview />
-  else if (page === 'preview' && previewRole === 'User') content = <UserDashboard user={{ fullName: 'Campus User Preview', role: 'Member', accountType: 'Student', organizationRole: 'Leader', organizationName: 'COTE Organization (sample)' }} onLogout={closeRolePreview} preview />
+  else if (page === 'preview' && previewRole === 'User') content = <UserDashboard user={{ fullName: 'Campus User Preview', role: 'Member', accountType: 'Student', organizationRole: 'Leader', organizationName: 'COTE Organization (sample)', organizations: [{ organizationName: 'COTE Organization (sample)', role: 'Leader', status: 'Active', adviserApproved: true }] }} onLogout={closeRolePreview} preview />
   else if (page === 'account' && user?.role === 'Admin') content = <AdminDashboard user={user} onLogout={logout} />
   else if (page === 'account' && user?.role === 'Operator') content = <OperatorDashboard user={user} onLogout={logout} />
   else if (page === 'account' && user) content = <UserDashboard user={user} onLogout={logout} onUserUpdate={updated => setUser(current => ({ ...current, ...updated }))} />

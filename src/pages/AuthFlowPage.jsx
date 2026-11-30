@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import AuthLayout from '../components/AuthLayout'
-import { FormNotice, PasswordField, TextField } from '../components/AuthFields'
+import { FormNotice, PasswordField, PasswordGuidance, TextField } from '../components/AuthFields'
+import { meetsPasswordRequirements } from '../utils/passwordRules'
 import { apiBaseUrl, authRequest, developmentMailboxEnabled, fetchDevelopmentEmail } from '../services/authApi'
 import '../styles/AuthPages.css'
 
@@ -56,7 +57,7 @@ export default function AuthFlowPage({ page, email, resetCode, setEmail, setRese
     finally { setBusy(false) }
   }
 
-  if (page === 'verify-email') return <AuthLayout title="Verify Your Email" description={`Enter the 6-digit code sent to ${email}.`} onBack={() => navigate('register')}>
+  if (page === 'verify-email') return <AuthLayout cardClassName="auth-flow-card" title="Verify Your Email" description={`Enter the 6-digit code sent to ${email}.`} onBack={() => navigate('register')}>
     <form className="auth-form flow-form" onSubmit={event => run(event, async () => {
       await authRequest('/verify-email', { body: { email, code } })
       setResetCode('')
@@ -70,11 +71,11 @@ export default function AuthFlowPage({ page, email, resetCode, setEmail, setRese
     <p className="switch-page">Didn&apos;t receive it? <button className="text-link" type="button" onClick={event => run(event, async () => { await authRequest('/resend-verification', { body: { email } }); setCode('') })}>Resend code</button></p>
   </AuthLayout>
 
-  if (page === 'registration-success') return <AuthLayout title="Account Created" description="Your email has been verified and your account is ready." onBack={() => navigate('login')}>
+  if (page === 'registration-success') return <AuthLayout cardClassName="auth-flow-card" title="Account Created" description="Your email has been verified and your account is ready." onBack={() => navigate('login')}>
     <div className="auth-success"><span className="success-icon"><i className="fa-solid fa-check" aria-hidden="true" /></span><p>You can now sign in to KALAMPUSAN.</p><button className="primary-btn full-btn" onClick={() => navigate('login')}>Continue to Login</button></div>
   </AuthLayout>
 
-  if (page === 'forgot-password') return <AuthLayout title="Forgot Password?" description="Enter your email and we’ll send you a reset code." onBack={() => navigate('login')}>
+  if (page === 'forgot-password') return <AuthLayout cardClassName="auth-flow-card" title="Forgot Password?" description="Enter your email and we’ll send you a reset code." onBack={() => navigate('login')}>
     <form className="auth-form flow-form" onSubmit={event => run(event, async () => {
       await authRequest('/forgot-password', { body: { email: formEmail.trim() } })
       setEmail(formEmail.trim())
@@ -88,7 +89,7 @@ export default function AuthFlowPage({ page, email, resetCode, setEmail, setRese
     </form>
   </AuthLayout>
 
-  if (page === 'forgot-code') return <AuthLayout title="Check Your Email" description={`If an active, verified account uses ${email}, a reset code should arrive. Check your inbox and spam folder.`} onBack={() => navigate('forgot-password')}>
+  if (page === 'forgot-code') return <AuthLayout cardClassName="auth-flow-card" title="Check Your Email" description={`If an active, verified account uses ${email}, a reset code should arrive. Check your inbox and spam folder.`} onBack={() => navigate('forgot-password')}>
     <form className="auth-form flow-form" onSubmit={event => run(event, async () => {
       await authRequest('/validate-reset-code', { body: { email, code } })
       setResetCode(code)
@@ -102,22 +103,23 @@ export default function AuthFlowPage({ page, email, resetCode, setEmail, setRese
     <p className="switch-page">Need another code? <button className="text-link" type="button" onClick={event => run(event, async () => { await authRequest('/forgot-password', { body: { email } }); setCode(''); setResetCode(''); setNoticeKind('success'); setNotice('If an active account uses that email, a new reset code will be sent shortly.') })}>Resend code</button></p>
   </AuthLayout>
 
-  if (page === 'new-password') return <AuthLayout title="Create a New Password" description="Choose a new password for your account." onBack={() => navigate('forgot-code')}>
+  if (page === 'new-password') return <AuthLayout cardClassName="auth-flow-card" title="Create a New Password" description="Choose a new password for your account." onBack={() => navigate('forgot-code')}>
     <form className="auth-form flow-form" onSubmit={event => run(event, async () => {
+      if (!meetsPasswordRequirements(password)) throw new Error('Please meet all password requirements before resetting your password.')
       if (password !== confirm) throw new Error('Your passwords do not match.')
       await authRequest('/reset-password', { body: { email, code: resetCode, password } })
       setResetCode('')
       navigate('reset-success')
     })}>
-      <PasswordField label="New Password" name="password" autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} />
-      <PasswordField label="Confirm New Password" name="confirmPassword" autoComplete="new-password" placeholder="Confirm your new password" value={confirm} onChange={event => setConfirm(event.target.value)} />
-      <p className="password-hint">Use at least 8 characters.</p>
+      <PasswordField label="New Password" name="password" autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} minLength={8} maxLength={64} />
+      <PasswordField label="Confirm New Password" name="confirmPassword" autoComplete="new-password" placeholder="Confirm your new password" value={confirm} onChange={event => setConfirm(event.target.value)} minLength={8} maxLength={64} />
+      <PasswordGuidance value={password} />
       <FormNotice>{notice}</FormNotice>
       <button className="primary-btn full-btn" disabled={busy}>{busy ? 'Updating…' : 'Reset Password'}</button>
     </form>
   </AuthLayout>
 
-  return <AuthLayout title="Password Reset Complete" description="Your password has been updated successfully." onBack={() => navigate('login')}>
+  return <AuthLayout cardClassName="auth-flow-card" title="Password Reset Complete" description="Your password has been updated successfully." onBack={() => navigate('login')}>
     <div className="auth-success"><span className="success-icon"><i className="fa-solid fa-check" aria-hidden="true" /></span><p>Sign in using your new password.</p><button className="primary-btn full-btn" onClick={() => navigate('login')}>Back to Login</button></div>
   </AuthLayout>
 }

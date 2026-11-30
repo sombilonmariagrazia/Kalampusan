@@ -29,6 +29,7 @@ var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey));
 builder.Services.AddDbContext<AuthDbContext>(options => options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 builder.Services.AddSingleton<DevelopmentMailbox>();
 builder.Services.AddScoped<IEmailSender, EmailSender>();
+builder.Services.AddHttpClient<GeminiAssistantService>(client => client.Timeout = TimeSpan.FromSeconds(25));
 builder.Services.AddCors(options => options.AddPolicy("frontend", policy => policy
     .WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:5173"])
     .AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
@@ -40,6 +41,15 @@ builder.Services.AddRateLimiter(options =>
         _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = 10,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        }));
+    options.AddPolicy("assistant", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 12,
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0,
             AutoReplenishment = true
@@ -78,16 +88,160 @@ if (app.Environment.IsDevelopment())
 
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
 
+app.MapPost("/api/assistant/chat", async (AssistantChatRequest request, GeminiAssistantService assistant, CancellationToken ct) =>
+{
+    if (!assistant.IsConfigured)
+        return Results.Problem("The booking assistant is not configured yet. Ask the project administrator to configure the Gemini API key on the server.", statusCode: StatusCodes.Status503ServiceUnavailable);
+
+    var messages = request.Messages;
+    if (messages is null || messages.Count is < 1 or > 12 || messages[^1]?.Role != "user" || messages.Any(message =>
+        message is null || message.Role is not ("user" or "assistant") || string.IsNullOrWhiteSpace(message.Content) || message.Content.Length > 1200) ||
+        messages.Sum(message => message?.Content?.Length ?? 0) > 6000)
+        return Results.BadRequest(new { message = "Send 1–12 chat messages with 6,000 characters total or fewer. Each message must be 1–1,200 characters, and the newest message must be from you." });
+
+    try
+    {
+        var reply = await assistant.GetReplyAsync(messages, ct);
+        return reply is null
+            ? Results.Problem("The assistant could not get a response. Please try again in a moment.", statusCode: StatusCodes.Status502BadGateway)
+            : Results.Ok(reply);
+    }
+    catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+    {
+        return Results.Problem("The assistant took too long to respond. Please try again.", statusCode: StatusCodes.Status504GatewayTimeout);
+    }
+    catch (HttpRequestException)
+    {
+        return Results.Problem("The assistant service is temporarily unavailable. Please try again later.", statusCode: StatusCodes.Status502BadGateway);
+    }
+})
+    .WithTags("AI Booking Assistant")
+    .WithDescription("Provides guidance about booking rules. This route does not check availability or create bookings.")
+    .RequireAuthorization(policy => policy.RequireRole("Member"))
+    .RequireRateLimiting("assistant");
+
 app.MapGet("/api/admin/users", async (AuthDbContext db, CancellationToken ct) =>
     Results.Ok(await db.Users.Include(u => u.Role)
         .OrderBy(u => u.LastName).ThenBy(u => u.FirstName)
-        .Select(u => new { u.UserId, FullName = u.FirstName + " " + u.LastName, u.Email, u.AccountType, u.ProgramDepartment, u.AccountStatus, role = u.Role.Name, u.CreatedAtUtc })
+        .Select(u => new { u.UserId, FullName = u.StoredFullName ?? (u.FirstName + " " + u.LastName).Trim(), u.Email, u.AccountType, u.ProgramDepartment, u.AccountStatus, role = u.Role.Name, u.CreatedAtUtc })
         .ToListAsync(ct)))
     .RequireAuthorization(policy => policy.RequireRole("Admin"));
 
 app.MapGet("/api/operator/active-member-count", async (AuthDbContext db, CancellationToken ct) =>
     Results.Ok(new { activeMembers = await db.Users.CountAsync(u => u.Role.Name == "Member" && u.AccountStatus == AccountStates.Active, ct) }))
     .RequireAuthorization(policy => policy.RequireRole("Operator", "Admin"));
+
+var organizations = app.MapGroup("/api/organizations").WithTags("Organizations and Memberships")
+    .RequireAuthorization(policy => policy.RequireRole("Member"));
+
+organizations.MapGet("", async (AuthDbContext db, CancellationToken ct) =>
+    Results.Ok(await db.Organizations.AsNoTracking().OrderBy(item => item.OrganizationName)
+        .Select(item => new { organizationId = item.OrganizationId, organizationName = item.OrganizationName, hasAdviser = item.AdviserUserId != null })
+        .ToListAsync(ct)));
+
+organizations.MapGet("/mine", async (ClaimsPrincipal principal, AuthDbContext db, CancellationToken ct) =>
+{
+    if (!TryGetUserId(principal, out var userId)) return Results.Unauthorized();
+    return Results.Ok(await db.OrganizationMembershipApprovals.AsNoTracking()
+        .Where(item => item.StudentUserId == userId)
+        .OrderByDescending(item => item.RequestedAtUtc)
+        .Select(item => new { item.MembershipRequestId, item.OrganizationId, organizationName = item.Organization.OrganizationName, requestedRole = item.RequestedRole, role = item.RequestedRole, status = item.Status, adviserApproved = item.Status == OrganizationMembershipStates.Active, item.RequestedAtUtc, item.ReviewedAtUtc, adviserNote = item.AdviserNote })
+        .ToListAsync(ct));
+});
+
+organizations.MapPost("/{organizationId:int}/membership-requests", async (int organizationId, OrganizationMembershipApplicationRequest request, ClaimsPrincipal principal, AuthDbContext db, CancellationToken ct) =>
+{
+    if (!TryGetUserId(principal, out var userId)) return Results.Unauthorized();
+    if (!string.Equals(request.RequestedRole, "Leader", StringComparison.OrdinalIgnoreCase) && !string.Equals(request.RequestedRole, "Assistant", StringComparison.OrdinalIgnoreCase))
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["requestedRole"] = ["Choose Leader or Assistant."] });
+
+    var student = await db.Users.SingleOrDefaultAsync(item => item.UserId == userId && item.AccountStatus == AccountStates.Active, ct);
+    if (student is null) return Results.Unauthorized();
+    if (!string.Equals(student.AccountType, "Student", StringComparison.OrdinalIgnoreCase))
+        return Results.Forbid();
+
+    var organization = await db.Organizations.AsNoTracking().SingleOrDefaultAsync(item => item.OrganizationId == organizationId, ct);
+    if (organization is null) return Results.NotFound(new { message = "Organization not found." });
+    if (organization.AdviserUserId is null) return Results.Conflict(new { message = "This organization does not have an assigned faculty adviser yet." });
+    var activeAdviser = await db.Users.AnyAsync(item => item.UserId == organization.AdviserUserId && item.AccountType == "FacultyStaff" && item.AccountStatus == AccountStates.Active, ct);
+    if (!activeAdviser) return Results.Conflict(new { message = "This organization’s assigned adviser is not an active faculty / staff account." });
+
+    var existing = await db.OrganizationMembershipApprovals.AnyAsync(item => item.StudentUserId == userId && (item.Status == OrganizationMembershipStates.Pending || item.Status == OrganizationMembershipStates.Active), ct);
+    if (existing) return Results.Conflict(new { message = "Students may have one pending organization request or one active organization membership at a time. Resolve your current request or membership first." });
+
+    var membership = new OrganizationMembershipApproval
+    {
+        OrganizationId = organizationId,
+        StudentUserId = userId,
+        RequestedRole = request.RequestedRole.Equals("Leader", StringComparison.OrdinalIgnoreCase) ? "Leader" : "Assistant",
+        Status = OrganizationMembershipStates.Pending,
+        RequestedAtUtc = DateTime.UtcNow
+    };
+    db.OrganizationMembershipApprovals.Add(membership);
+    try { await db.SaveChangesAsync(ct); }
+    catch (DbUpdateException) { return Results.Conflict(new { message = "A pending organization request or active membership already exists for this student." }); }
+    return Results.Created($"/api/organizations/mine", new { membership.MembershipRequestId, membership.OrganizationId, organizationName = organization.OrganizationName, membership.RequestedRole, membership.Status, membership.RequestedAtUtc });
+});
+
+organizations.MapGet("/adviser/requests", async (ClaimsPrincipal principal, AuthDbContext db, CancellationToken ct) =>
+{
+    if (!TryGetUserId(principal, out var adviserId)) return Results.Unauthorized();
+    if (!await IsActiveFacultyAsync(db, adviserId, ct)) return Results.Forbid();
+    return Results.Ok(await db.OrganizationMembershipApprovals.AsNoTracking()
+        .Where(item => item.Organization.AdviserUserId == adviserId && item.Status == OrganizationMembershipStates.Pending)
+        .OrderBy(item => item.RequestedAtUtc)
+        .Select(item => new { item.MembershipRequestId, item.OrganizationId, organizationName = item.Organization.OrganizationName, studentUserId = item.StudentUserId, studentName = item.Student.StoredFullName ?? (item.Student.FirstName + " " + item.Student.LastName).Trim(), item.Student.Email, item.Student.ProgramDepartment, requestedRole = item.RequestedRole, item.RequestedAtUtc })
+        .ToListAsync(ct));
+});
+
+organizations.MapPost("/adviser/requests/{requestId:int}/decision", async (int requestId, OrganizationMembershipDecisionRequest request, ClaimsPrincipal principal, AuthDbContext db, CancellationToken ct) =>
+{
+    if (!TryGetUserId(principal, out var adviserId)) return Results.Unauthorized();
+    if (!await IsActiveFacultyAsync(db, adviserId, ct)) return Results.Forbid();
+    var decision = request.Decision.Trim().ToLowerInvariant();
+    if (decision is not ("approve" or "reject"))
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["decision"] = ["Choose approve or reject."] });
+
+    var membership = await db.OrganizationMembershipApprovals.Include(item => item.Organization).Include(item => item.Student)
+        .SingleOrDefaultAsync(item => item.MembershipRequestId == requestId, ct);
+    if (membership is null) return Results.NotFound(new { message = "Membership request not found." });
+    if (membership.Organization.AdviserUserId != adviserId) return Results.Forbid();
+    if (membership.Status != OrganizationMembershipStates.Pending) return Results.Conflict(new { message = "This request has already been reviewed." });
+    if (decision == "approve")
+    {
+        if (membership.Student.AccountStatus != AccountStates.Active || membership.Student.AccountType != "Student")
+            return Results.Conflict(new { message = "Only an active student account can be approved." });
+        if (await db.OrganizationMembershipApprovals.AnyAsync(item => item.StudentUserId == membership.StudentUserId && item.MembershipRequestId != membership.MembershipRequestId && item.Status == OrganizationMembershipStates.Active, ct))
+            return Results.Conflict(new { message = "This student already has an active membership in another organization. Students may belong to one organization at a time." });
+        if (membership.RequestedRole == "Leader" && await db.OrganizationMembershipApprovals.AnyAsync(item => item.OrganizationId == membership.OrganizationId && item.RequestedRole == "Leader" && item.Status == OrganizationMembershipStates.Active, ct))
+            return Results.Conflict(new { message = "This organization already has an active Leader. Reject this request or ask the student to request Assistant." });
+        membership.Status = OrganizationMembershipStates.Active;
+    }
+    else membership.Status = OrganizationMembershipStates.Rejected;
+    membership.ReviewedByUserId = adviserId;
+    membership.ReviewedAtUtc = DateTime.UtcNow;
+    membership.AdviserNote = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
+    try { await db.SaveChangesAsync(ct); }
+    catch (DbUpdateException) { return Results.Conflict(new { message = "The change conflicts with another active membership. Refresh and review the request again." }); }
+    return Results.Ok(new { membership.MembershipRequestId, membership.Status, membership.ReviewedAtUtc });
+});
+
+app.MapGet("/api/admin/organizations", async (AuthDbContext db, CancellationToken ct) =>
+    Results.Ok(await db.Organizations.AsNoTracking().OrderBy(item => item.OrganizationName)
+        .Select(item => new { organizationId = item.OrganizationId, organizationName = item.OrganizationName, adviserUserId = item.AdviserUserId, adviserName = item.Adviser == null ? null : (item.Adviser.StoredFullName ?? (item.Adviser.FirstName + " " + item.Adviser.LastName).Trim()) })
+        .ToListAsync(ct)))
+    .RequireAuthorization(policy => policy.RequireRole("Admin"));
+
+app.MapPut("/api/admin/organizations/{organizationId:int}/adviser", async (int organizationId, AssignOrganizationAdviserRequest request, AuthDbContext db, CancellationToken ct) =>
+{
+    var organization = await db.Organizations.SingleOrDefaultAsync(item => item.OrganizationId == organizationId, ct);
+    if (organization is null) return Results.NotFound(new { message = "Organization not found." });
+    var adviser = await db.Users.SingleOrDefaultAsync(item => item.UserId == request.AdviserUserId && item.AccountStatus == AccountStates.Active, ct);
+    if (adviser is null || adviser.AccountType != "FacultyStaff") return Results.ValidationProblem(new Dictionary<string, string[]> { ["adviserUserId"] = ["Select an active faculty / staff account as the organization adviser."] });
+    organization.AdviserUserId = adviser.UserId;
+    await db.SaveChangesAsync(ct);
+    return Results.Ok(new { organization.OrganizationId, organization.OrganizationName, adviserUserId = adviser.UserId, adviserName = adviser.FirstName + " " + adviser.LastName });
+}).RequireAuthorization(policy => policy.RequireRole("Admin"));
 
 var auth = app.MapGroup("/api/auth").WithTags("Authentication").RequireRateLimiting("auth");
 
@@ -99,7 +253,7 @@ auth.MapPost("/register", async (RegisterRequest request, AuthDbContext db, IEma
     var email = request.Email.Trim();
     var type = NormalizeAccountType(request.AccountType);
     if (type is null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["accountType"] = ["Choose a valid account type."] });
-    if (!System.Text.RegularExpressions.Regex.IsMatch(fullName, @"^[\p{L}\p{M}][\p{L}\p{M} .'-]{1,99}$"))
+    if (!System.Text.RegularExpressions.Regex.IsMatch(fullName, @"^[\p{L}\p{M}][\p{L}\p{M} .'-]{0,99}$"))
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["fullName"] = ["Enter a valid name using letters and common name punctuation."] });
     if (type != "Outsider" && string.IsNullOrWhiteSpace(request.ProgramDepartment))
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["programDepartment"] = ["Program or department is required for this account type."] });
@@ -107,9 +261,6 @@ auth.MapPost("/register", async (RegisterRequest request, AuthDbContext db, IEma
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["contactNumber"] = ["Enter a valid contact number."] });
 
     var normalized = email.ToUpperInvariant();
-    var nameParts = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-    if (nameParts.Length < 2)
-        return Results.ValidationProblem(new Dictionary<string, string[]> { ["fullName"] = ["Enter both your first and last name."] });
     if (await db.Users.AnyAsync(u => u.Email.ToUpper() == normalized, ct))
         return Results.Ok(new { message = "If this email can be registered, a verification code will be sent shortly." });
 
@@ -119,8 +270,9 @@ auth.MapPost("/register", async (RegisterRequest request, AuthDbContext db, IEma
 
     var user = new User
     {
-        FirstName = nameParts[0],
-        LastName = string.Join(' ', nameParts.Skip(1)),
+        FirstName = fullName,
+        LastName = "",
+        StoredFullName = fullName,
         Email = email,
         PasswordHash = HashPassword(request.Password),
         AccountType = type,
@@ -242,7 +394,7 @@ auth.MapPost("/profile", async (UpdateProfileRequest request, ClaimsPrincipal pr
 {
     var errors = Validate(request);
     if (errors is not null) return Results.ValidationProblem(errors);
-    if (!System.Text.RegularExpressions.Regex.IsMatch(request.FullName.Trim(), @"^[\p{L}\p{M}][\p{L}\p{M} .'-]{1,99}$"))
+    if (!System.Text.RegularExpressions.Regex.IsMatch(request.FullName.Trim(), @"^[\p{L}\p{M}][\p{L}\p{M} .'-]{0,99}$"))
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["fullName"] = ["Enter a valid name using letters and common name punctuation."] });
     if (!string.IsNullOrWhiteSpace(request.ContactNumber) && !System.Text.RegularExpressions.Regex.IsMatch(request.ContactNumber.Trim(), @"^[+0-9() -]{7,20}$"))
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["contactNumber"] = ["Enter a valid contact number."] });
@@ -420,5 +572,11 @@ static void ClearRefreshCookie(HttpContext http) => http.Response.Cookies.Delete
 });
 
 static UserResponse ToUserResponse(User user) => new(user.UserId, user.FullName, user.Email, user.AccountType, user.ProgramDepartment, user.Role.Name, user.Address, user.ContactNumber, user.CreatedAtUtc, user.UpdatedAtUtc);
+
+static bool TryGetUserId(ClaimsPrincipal principal, out int userId) =>
+    int.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out userId);
+
+static Task<bool> IsActiveFacultyAsync(AuthDbContext db, int userId, CancellationToken ct) =>
+    db.Users.AnyAsync(user => user.UserId == userId && user.AccountType == "FacultyStaff" && user.AccountStatus == AccountStates.Active, ct);
 
 

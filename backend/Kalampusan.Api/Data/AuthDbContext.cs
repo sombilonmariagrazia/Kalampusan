@@ -9,6 +9,8 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : DbC
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<UserToken> UserTokens => Set<UserToken>();
     public DbSet<UserSession> UserSessions => Set<UserSession>();
+    public DbSet<OrganizationRecord> Organizations => Set<OrganizationRecord>();
+    public DbSet<OrganizationMembershipApproval> OrganizationMembershipApprovals => Set<OrganizationMembershipApproval>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -24,6 +26,7 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : DbC
             entity.ToTable("User");
             entity.Property(user => user.FirstName).HasMaxLength(100).IsRequired();
             entity.Property(user => user.LastName).HasMaxLength(100).IsRequired();
+            entity.Property(user => user.StoredFullName).HasColumnName("FullName").HasMaxLength(100);
             entity.Property(user => user.Email).HasMaxLength(255).IsRequired();
             entity.Property(user => user.PasswordHash).HasMaxLength(255).IsRequired();
             entity.Property(user => user.AccountType).HasMaxLength(30).IsRequired();
@@ -64,6 +67,33 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : DbC
             entity.Property(session => session.RefreshTokenHash).HasMaxLength(255).IsRequired();
             entity.HasIndex(session => session.RefreshTokenHash).IsUnique();
             entity.HasOne(session => session.User).WithMany(user => user.Sessions).HasForeignKey(session => session.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<OrganizationRecord>(entity =>
+        {
+            entity.ToTable("Organization");
+            entity.HasKey(organization => organization.OrganizationId);
+            entity.Property(organization => organization.OrganizationName).HasMaxLength(150).IsRequired();
+            entity.HasOne(organization => organization.Adviser).WithMany().HasForeignKey(organization => organization.AdviserUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<OrganizationMembershipApproval>(entity =>
+        {
+            entity.ToTable("OrganizationMembershipApproval");
+            entity.HasKey(membership => membership.MembershipRequestId);
+            entity.Property(membership => membership.RequestedRole).HasMaxLength(20).IsRequired();
+            entity.Property(membership => membership.Status).HasMaxLength(20).IsRequired();
+            entity.Property(membership => membership.AdviserNote).HasMaxLength(500);
+            entity.Property(membership => membership.RequestedAtUtc).HasColumnType("datetime2");
+            entity.Property(membership => membership.ReviewedAtUtc).HasColumnType("datetime2");
+            entity.HasIndex(membership => new { membership.OrganizationId, membership.StudentUserId, membership.Status });
+            entity.HasIndex(membership => new { membership.OrganizationId, membership.StudentUserId })
+                .IsUnique().HasFilter("[Status] IN ('Pending', 'Active')");
+            entity.HasIndex(membership => membership.OrganizationId)
+                .IsUnique().HasFilter("[Status] = 'Active' AND [RequestedRole] = 'Leader'");
+            entity.HasOne(membership => membership.Organization).WithMany().HasForeignKey(membership => membership.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(membership => membership.Student).WithMany().HasForeignKey(membership => membership.StudentUserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(membership => membership.ReviewedBy).WithMany().HasForeignKey(membership => membership.ReviewedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

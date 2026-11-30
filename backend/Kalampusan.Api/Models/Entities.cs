@@ -27,15 +27,21 @@ public sealed class User
     public int UserId { get; set; }
     [MaxLength(100)] public string FirstName { get; set; } = "";
     [MaxLength(100)] public string LastName { get; set; } = "";
+    [MaxLength(100)] public string? StoredFullName { get; set; }
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     public string FullName
     {
-        get => string.Join(' ', new[] { FirstName, LastName }.Where(part => !string.IsNullOrWhiteSpace(part)));
+        get => string.IsNullOrWhiteSpace(StoredFullName)
+            ? string.Join(' ', new[] { FirstName, LastName }.Where(part => !string.IsNullOrWhiteSpace(part)))
+            : StoredFullName.Trim();
         set
         {
-            var nameParts = (value ?? "").Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            FirstName = nameParts.FirstOrDefault() ?? "";
-            LastName = string.Join(' ', nameParts.Skip(1));
+            var name = (value ?? "").Trim();
+            StoredFullName = name;
+            // Keep the legacy columns populated for older parts of the project,
+            // but do not guess which part is a given name or surname.
+            FirstName = name;
+            LastName = "";
         }
     }
     [MaxLength(255)] public string Email { get; set; } = "";
@@ -78,4 +84,37 @@ public sealed class UserSession
     public DateTime? LastUsedAtUtc { get; set; }
     public DateTime? RevokedAtUtc { get; set; }
     [MaxLength(500)] public string? UserAgent { get; set; }
+}
+
+public static class OrganizationMembershipStates
+{
+    public const string Pending = "Pending";
+    public const string Active = "Active";
+    public const string Rejected = "Rejected";
+    public const string Revoked = "Revoked";
+}
+
+// Maps the existing dbo.Organization catalog. Other legacy catalog columns stay unmapped.
+public sealed class OrganizationRecord
+{
+    public int OrganizationId { get; set; }
+    [MaxLength(150)] public string OrganizationName { get; set; } = "";
+    public int? AdviserUserId { get; set; }
+    public User? Adviser { get; set; }
+}
+
+public sealed class OrganizationMembershipApproval
+{
+    public int MembershipRequestId { get; set; }
+    public int OrganizationId { get; set; }
+    public OrganizationRecord Organization { get; set; } = null!;
+    public int StudentUserId { get; set; }
+    public User Student { get; set; } = null!;
+    [MaxLength(20)] public string RequestedRole { get; set; } = "";
+    [MaxLength(20)] public string Status { get; set; } = OrganizationMembershipStates.Pending;
+    public DateTime RequestedAtUtc { get; set; } = DateTime.UtcNow;
+    public int? ReviewedByUserId { get; set; }
+    public User? ReviewedBy { get; set; }
+    public DateTime? ReviewedAtUtc { get; set; }
+    [MaxLength(500)] public string? AdviserNote { get; set; }
 }
