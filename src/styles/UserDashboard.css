@@ -122,7 +122,7 @@
 .user-membership-notice.success { color: #15583f; background: #e9f5ee; }
 .user-membership-notice.error { color: #8b2f2f; background: #fff0ef; }
 
-/* Preview calendar */
+/* User calendar */
 .user-calendar-page {
   display: grid;
   gap: 10px;
@@ -847,8 +847,8 @@
   }
 }
 
-.workspace-calendar-preview ~ .user-help-chat,
-.workspace-calendar-preview ~ .user-help-chat-launcher {
+.workspace-calendar-preview:not(.workspace-calendar-account) ~ .user-help-chat,
+.workspace-calendar-preview:not(.workspace-calendar-account) ~ .user-help-chat-launcher {
   display: none !important;
 }
 

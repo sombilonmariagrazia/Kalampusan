@@ -518,8 +518,8 @@ function UserAbout({ onNavigate }) {
   </div>
 }
 
-function UserCalendar({ onNavigate }) {
-  const [month, setMonth] = useState(() => new Date(2026, 9, 1))
+function UserCalendar({ onNavigate, preview }) {
+  const [month, setMonth] = useState(() => preview ? new Date(2026, 9, 1) : new Date(new Date().getFullYear(), new Date().getMonth(), 1))
   const [filter, setFilter] = useState('all')
   const monthStart = new Date(month.getFullYear(), month.getMonth(), 1)
   const gridStart = new Date(monthStart)
@@ -532,11 +532,13 @@ function UserCalendar({ onNavigate }) {
     return date
   })
   const eventMap = new Map()
-  previewCalendarEvents.forEach(event => {
-    const events = eventMap.get(event.date) || []
-    events.push(event)
-    eventMap.set(event.date, events)
-  })
+  if (preview) {
+    previewCalendarEvents.forEach(event => {
+      const events = eventMap.get(event.date) || []
+      events.push(event)
+      eventMap.set(event.date, events)
+    })
+  }
   const eventTypes = [
     { id: 'approved', label: 'Approved Bookings' },
     { id: 'pending', label: 'Pending Requests' },
@@ -561,6 +563,7 @@ function UserCalendar({ onNavigate }) {
       {eventTypes.map(type => <span key={type.id}><i className={`calendar-dot dot-${type.id}`} />{type.label}</span>)}
     </div>
     <p className="user-calendar-reminder"><Icon name="fa-circle-info" /><span><strong>Booking reminder:</strong> Please reserve your slot at least 2 days (48 hours) before your event.</span></p>
+    {!preview && <p className="user-calendar-tip" role="status"><Icon name="fa-circle-info" /><span>Live booking schedules are not connected yet, so this calendar does not show real reservations. Use Reserve Slot to start a booking request.</span></p>}
     <div className="user-calendar-board">
       <div className="user-calendar-weekdays" role="row">{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => <span role="columnheader" key={day}>{day}</span>)}</div>
       <div className="user-calendar-days" role="grid" aria-label={month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}>
@@ -577,13 +580,13 @@ function UserCalendar({ onNavigate }) {
   </section>
 }
 
-function UserFeedback({ onNavigate }) {
-  const [feedbacks, setFeedbacks] = useState(initialFeedbackRecords)
+function UserFeedback({ onNavigate, preview }) {
+  const [feedbacks, setFeedbacks] = useState(() => preview ? initialFeedbackRecords : [])
   const [form, setForm] = useState({
     type: '',
     experience: 'Excellent',
     cleanliness: 'Very Clean',
-    details: 'The gym was well-ventilated today. The basketball hoops were perfectly aligned, and the floor was clean. However, the water fountain near the entrance was out of order.',
+    details: preview ? 'The gym was well-ventilated today. The basketball hoops were perfectly aligned, and the floor was clean. However, the water fountain near the entrance was out of order.' : '',
   })
   const [photos, setPhotos] = useState([])
   const [isReadingPhotos, setIsReadingPhotos] = useState(false)
@@ -656,7 +659,7 @@ function UserFeedback({ onNavigate }) {
       type: '',
       experience: 'Excellent',
       cleanliness: 'Very Clean',
-      details: 'The gym was well-ventilated today. The basketball hoops were perfectly aligned, and the floor was clean. However, the water fountain near the entrance was out of order.',
+      details: preview ? 'The gym was well-ventilated today. The basketball hoops were perfectly aligned, and the floor was clean. However, the water fountain near the entrance was out of order.' : '',
     })
     setPhotos([])
     setNotice('')
@@ -665,7 +668,7 @@ function UserFeedback({ onNavigate }) {
   if (submittedFeedback) return <section className="user-feedback-success">
     <span className="user-feedback-success-icon"><Icon name="fa-check" /></span>
     <h2>Feedback Submitted!</h2>
-    <p>Your feedback is saved in this session for Admin review. The feedback service is not connected yet.</p>
+    <p>The feedback service is not connected yet, so this submission has not been sent to Admin or saved to your account.</p>
     <article className="user-feedback-summary">
       <h3>Feedback Summary</h3>
       <div><small>FEEDBACK</small><strong>{submittedFeedback.type}</strong></div>
@@ -686,7 +689,7 @@ function UserFeedback({ onNavigate }) {
         <label className="user-feedback-field">Overall Experience <b>*</b><select value={form.experience} onChange={event => setForm(current => ({ ...current, experience: event.target.value }))}><option>Excellent</option><option>Good</option><option>Fair</option><option>Poor</option></select></label>
         <label className="user-feedback-field">Cleanliness <b>*</b><select value={form.cleanliness} onChange={event => setForm(current => ({ ...current, cleanliness: event.target.value }))}><option>Very Clean</option><option>Clean</option><option>Fair</option><option>Needs Attention</option></select></label>
       </div>
-      <label className="user-feedback-field">Detailed Feedback <b>*</b><textarea value={form.details} onChange={event => setForm(current => ({ ...current, details: event.target.value }))} rows="4" required /></label>
+      <label className="user-feedback-field">Detailed Feedback <b>*</b><textarea value={form.details} onChange={event => setForm(current => ({ ...current, details: event.target.value }))} placeholder="Tell us about your experience or suggestions..." rows="4" required /></label>
       <div className="user-feedback-photo-section">
         <span>Photos of Facility (Optional)</span>
         {photos.length > 0 && <div className="user-feedback-photos">{photos.map((photo, index) => <article key={photo.id}><img src={photo.dataUrl} alt={`Feedback attachment ${index + 1}`} /><div><button type="button" aria-label={`Remove photo ${index + 1}`} onClick={() => setPhotos(current => current.filter((_, photoIndex) => photoIndex !== index))}><Icon name="fa-trash" /></button></div></article>)}</div>}
@@ -697,17 +700,17 @@ function UserFeedback({ onNavigate }) {
     </form>
     <aside className="user-feedback-history">
       <h2>My Submitted Feedback</h2>
-      <div>{feedbacks.map(item => <article key={item.id}>
+      <div>{feedbacks.length ? feedbacks.map(item => <article key={item.id}>
         <div><span className={`feedback-status feedback-status-${item.status.toLowerCase().replace(/\s+/g, '-')}`}>{item.status}</span><time>{item.date}</time></div>
         <strong>{item.title}</strong><p>{item.detail}</p>
-      </article>)}</div>
+      </article>) : <p className="user-feedback-notice">No feedback submitted from this account yet. The feedback service is not connected, so submissions are not retained after leaving this page.</p>}</div>
     </aside>
   </div>
 }
 
 function UserPlaceholder({ section, user, preview, onNavigate, onUserUpdate, profileView, setProfileView }) {
-  if (section === 'calendar' && preview) return <UserCalendar onNavigate={onNavigate} />
-  if (section === 'feedback') return <UserFeedback onNavigate={onNavigate} />
+  if (section === 'calendar') return <UserCalendar onNavigate={onNavigate} preview={preview} />
+  if (section === 'feedback') return <UserFeedback onNavigate={onNavigate} preview={preview} />
   if (section === 'my-bookings') return <>
     <div className="workspace-page-heading"><div><p className="workspace-eyebrow">MY ACCOUNT</p><h1>My bookings</h1><p>Track your booking requests, decisions, and upcoming reservations.</p></div></div>
     {preview ? <div className="user-booking-list">{sampleBookings.map(booking => <article className="user-booking-item" key={booking.title}><div className="user-booking-info"><strong>{booking.title}</strong><span><span>{booking.date}</span><i /><b>{booking.organization}</b></span></div><span className={`user-booking-status user-status-${statusClass(booking.status)}`}>{booking.status}</span></article>)}</div> : <div className="user-home-empty"><Icon name="fa-calendar-check" /><strong>No bookings to show</strong><span>Your requests will appear here once the booking service is connected.</span></div>}
@@ -800,8 +803,8 @@ export default function UserDashboard({ user, onLogout, onUserUpdate, preview = 
   const navigate = section => { setActiveSection(section); setMenuOpen(false); if (section === 'book') { setBookingSubmitted(false); setBookingDraft(null); setDraftVersion(version => version + 1) } }
   const useBookingDraft = draft => { setBookingDraft(draft); setDraftVersion(version => version + 1); setActiveSection('book'); setBookingSubmitted(false); setMenuOpen(false) }
   const selectedSection = userSections.some(section => section.id === activeSection) ? activeSection : 'overview'
-  const compactPreview = preview && ['calendar', 'feedback'].includes(selectedSection)
-  const pageTitleOverride = selectedSection === 'calendar' && preview
+  const calendarPage = selectedSection === 'calendar'
+  const pageTitleOverride = selectedSection === 'calendar'
     ? 'Gym Scheduling Calendar'
     : selectedSection === 'profile'
       ? profileView === 'overview' ? 'My Profile' : profileView === 'password' ? 'Change Password' : 'Change Details'
@@ -813,7 +816,7 @@ export default function UserDashboard({ user, onLogout, onUserUpdate, preview = 
   else page = <UserPlaceholder section={selectedSection} user={user} preview={preview} onNavigate={navigate} onUserUpdate={onUserUpdate} profileView={profileView} setProfileView={setProfileView} />
 
   return <>
-    <DashboardLayout user={user} role="User" sections={userSections} activeSection={selectedSection} onNavigate={navigate} onLogout={onLogout} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(open => !open)} preview={preview} layoutClassName={compactPreview ? 'workspace-calendar-preview' : ''} pageTitleOverride={pageTitleOverride} searchPlaceholder={searchPlaceholder}>{page}</DashboardLayout>
+    <DashboardLayout user={user} role="User" sections={userSections} activeSection={selectedSection} onNavigate={navigate} onLogout={onLogout} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(open => !open)} preview={preview} layoutClassName={calendarPage ? `workspace-calendar-preview ${preview ? '' : 'workspace-calendar-account'}` : ''} pageTitleOverride={pageTitleOverride} searchPlaceholder={searchPlaceholder}>{page}</DashboardLayout>
     <UserHelpChat onNavigate={navigate} onUseDraft={useBookingDraft} preview={preview} />
   </>
 }
