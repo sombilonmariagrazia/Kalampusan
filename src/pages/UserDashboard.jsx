@@ -33,6 +33,23 @@ const sampleBookings = [
   { title: 'Badminton Tryouts', date: 'Dec 8, 2026 · 3:00 PM – 6:00 PM', organization: 'Athletics Office', status: 'Pending' },
 ]
 
+const initialFeedbackRecords = [
+  { id: 'FB-104', status: 'Pending Review', title: 'Request: Extend evening operating hours', detail: 'We are reviewing the feasibility of extending gym hours until 10 PM.', date: 'Just now' },
+  { id: 'FB-103', status: 'Reviewed', title: 'Great session, but water fountain was empty', detail: 'Thank you for your feedback. We will assess the water coolers and refill before peak hours.', date: 'Oct 23, 2026' },
+  { id: 'FB-102', status: 'Implemented', title: 'Suggestion: Add more yoga mats', detail: 'We have ordered 20 additional premium yoga mats based on your request.', date: 'Oct 15, 2026' },
+]
+
+const previewCalendarEvents = [
+  { date: '2026-09-29', title: 'Court Maintenance', type: 'blocked', detail: 'Court maintenance · Facility unavailable' },
+  { date: '2026-10-05', title: 'Intramurals Prep', type: 'approved', detail: 'Approved booking · Campus Recreation' },
+  { date: '2026-10-12', title: 'Stress & Anxiety Management Seminar', type: 'approved', detail: 'Approved booking · CTUAC Peer Facilitator' },
+  { date: '2026-10-14', title: 'CTU Basketball Practice', type: 'ongoing', detail: 'Ongoing activity · Athletics Office' },
+  { date: '2026-10-16', title: 'Basketball General Practice', type: 'pending', detail: 'Pending request · Athletics Office' },
+  { date: '2026-10-27', title: 'COTE Academic Convocation', type: 'approved', detail: 'Approved booking · COTE Department' },
+  { date: '2026-12-02', title: 'COTE Academic Convocation 2026', type: 'approved', detail: 'Approved booking · COTE Department' },
+  { date: '2026-12-08', title: 'Badminton Tryouts', type: 'pending', detail: 'Pending request · Athletics Office' },
+]
+
 const equipmentRequisitionItems = [
   { key: 'chairs', label: 'Monoblocks / Plastic chair', icon: 'fa-chair', inventory: 500, unit: '' },
   { key: 'microphones', label: 'Wireless Microphones', icon: 'fa-microphone', inventory: 4, unit: 'units' },
@@ -482,7 +499,196 @@ function UserAbout({ onNavigate }) {
   </div>
 }
 
+function UserCalendar({ onNavigate }) {
+  const [month, setMonth] = useState(() => new Date(2026, 9, 1))
+  const [filter, setFilter] = useState('all')
+  const monthStart = new Date(month.getFullYear(), month.getMonth(), 1)
+  const gridStart = new Date(monthStart)
+  gridStart.setDate(gridStart.getDate() - gridStart.getDay())
+  const dayCount = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
+  const cellCount = Math.ceil((monthStart.getDay() + dayCount) / 7) * 7
+  const dates = Array.from({ length: cellCount }, (_, index) => {
+    const date = new Date(gridStart)
+    date.setDate(gridStart.getDate() + index)
+    return date
+  })
+  const eventMap = new Map()
+  previewCalendarEvents.forEach(event => {
+    const events = eventMap.get(event.date) || []
+    events.push(event)
+    eventMap.set(event.date, events)
+  })
+  const eventTypes = [
+    { id: 'approved', label: 'Approved Bookings' },
+    { id: 'pending', label: 'Pending Requests' },
+    { id: 'ongoing', label: 'Ongoing Activity' },
+    { id: 'blocked', label: 'Blocked/Maintenance' },
+  ]
+  const toDateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+
+  return <section className="user-calendar-page" aria-label="Gym scheduling calendar">
+    <div className="user-calendar-toolbar">
+      <div className="user-calendar-month">
+        <button type="button" aria-label="Previous month" onClick={() => setMonth(current => new Date(current.getFullYear(), current.getMonth() - 1, 1))}><Icon name="fa-chevron-left" /></button>
+        <h2>{month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</h2>
+        <button type="button" aria-label="Next month" onClick={() => setMonth(current => new Date(current.getFullYear(), current.getMonth() + 1, 1))}><Icon name="fa-chevron-right" /></button>
+      </div>
+      <div className="user-calendar-actions">
+        <label className="user-calendar-filter"><select aria-label="Filter calendar events" value={filter} onChange={event => setFilter(event.target.value)}><option value="all">Filter: All Bookings</option>{eventTypes.map(type => <option key={type.id} value={type.id}>{type.label}</option>)}</select><Icon name="fa-chevron-down" /></label>
+        <button type="button" className="workspace-primary-button" onClick={() => onNavigate('book')}><Icon name="fa-plus" /> Reserve Slot</button>
+      </div>
+    </div>
+    <div className="user-calendar-legend" aria-label="Calendar legend">
+      {eventTypes.map(type => <span key={type.id}><i className={`calendar-dot dot-${type.id}`} />{type.label}</span>)}
+    </div>
+    <p className="user-calendar-reminder"><Icon name="fa-circle-info" /><span><strong>Booking reminder:</strong> Please reserve your slot at least 2 days (48 hours) before your event.</span></p>
+    <div className="user-calendar-board">
+      <div className="user-calendar-weekdays" role="row">{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => <span role="columnheader" key={day}>{day}</span>)}</div>
+      <div className="user-calendar-days" role="grid" aria-label={month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}>
+        {dates.map(date => {
+          const events = (eventMap.get(toDateKey(date)) || []).filter(event => filter === 'all' || event.type === filter)
+          return <div className={`user-calendar-day ${date.getMonth() !== month.getMonth() ? 'is-outside-month' : ''}`} role="gridcell" key={toDateKey(date)}>
+            <span className="user-calendar-day-number">{date.getDate()}</span>
+            {events.map(event => <span className={`user-calendar-event event-${event.type}`} key={event.title} title={event.detail}>{event.title}</span>)}
+          </div>
+        })}
+      </div>
+    </div>
+    <p className="user-calendar-tip"><Icon name="fa-circle-info" /><span><strong>Scheduling tip:</strong> Hover over or click reserved blocks to view complete facility manager requirements, contact person details, and approved equipment requisitions.</span></p>
+  </section>
+}
+
+function UserFeedback({ onNavigate }) {
+  const [feedbacks, setFeedbacks] = useState(initialFeedbackRecords)
+  const [form, setForm] = useState({
+    type: '',
+    experience: 'Excellent',
+    cleanliness: 'Very Clean',
+    details: 'The gym was well-ventilated today. The basketball hoops were perfectly aligned, and the floor was clean. However, the water fountain near the entrance was out of order.',
+  })
+  const [photos, setPhotos] = useState([])
+  const [isReadingPhotos, setIsReadingPhotos] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [submittedFeedback, setSubmittedFeedback] = useState(null)
+
+  const handlePhotoSelection = async event => {
+    const selected = Array.from(event.target.files || [])
+    event.target.value = ''
+    const remaining = Math.max(0, 3 - photos.length)
+    if (!remaining) {
+      setNotice('You can attach up to 3 photos.')
+      return
+    }
+    const accepted = []
+    const rejected = []
+    selected.forEach(file => {
+      if (!['image/jpeg', 'image/png'].includes(file.type)) rejected.push(`${file.name}: choose a JPG or PNG image.`)
+      else if (file.size > 10 * 1024 * 1024) rejected.push(`${file.name}: the file must be 10 MB or smaller.`)
+      else accepted.push(file)
+    })
+    const filesToRead = accepted.slice(0, remaining)
+    if (accepted.length > remaining) rejected.push('Only 3 photos can be attached.')
+    if (!filesToRead.length) {
+      setNotice(rejected[0] || '')
+      return
+    }
+
+    setIsReadingPhotos(true)
+    const results = await Promise.all(filesToRead.map(file => new Promise(resolve => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(typeof reader.result === 'string'
+        ? { photo: { dataUrl: reader.result, id: `${Date.now()}-${file.name}` } }
+        : { error: `Could not read ${file.name}. Please choose another photo.` })
+      reader.onerror = () => resolve({ error: `Could not read ${file.name}. Please choose another photo.` })
+      reader.readAsDataURL(file)
+    })))
+    const loadedPhotos = results.filter(result => result.photo).map(result => result.photo)
+    const readError = results.find(result => result.error)
+    setPhotos(current => [...current, ...loadedPhotos].slice(0, 3))
+    setNotice(rejected[0] || readError?.error || '')
+    setIsReadingPhotos(false)
+  }
+
+  const submitFeedback = event => {
+    event.preventDefault()
+    const result = {
+      type: form.type.trim(),
+      experience: form.experience,
+      cleanliness: form.cleanliness,
+      details: form.details.trim(),
+      date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+      photos: photos.length,
+    }
+    const record = {
+      id: `FB-${Date.now()}`,
+      title: result.type,
+      detail: result.details,
+      status: 'Pending Review',
+      date: 'Just now',
+    }
+    setFeedbacks(current => [record, ...current])
+    setSubmittedFeedback(result)
+    setNotice('')
+  }
+
+  const resetForm = () => {
+    setSubmittedFeedback(null)
+    setForm({
+      type: '',
+      experience: 'Excellent',
+      cleanliness: 'Very Clean',
+      details: 'The gym was well-ventilated today. The basketball hoops were perfectly aligned, and the floor was clean. However, the water fountain near the entrance was out of order.',
+    })
+    setPhotos([])
+    setNotice('')
+  }
+
+  if (submittedFeedback) return <section className="user-feedback-success">
+    <span className="user-feedback-success-icon"><Icon name="fa-check" /></span>
+    <h2>Feedback Submitted!</h2>
+    <p>Your feedback is saved in this session for Admin review. The feedback service is not connected yet.</p>
+    <article className="user-feedback-summary">
+      <h3>Feedback Summary</h3>
+      <div><small>FEEDBACK</small><strong>{submittedFeedback.type}</strong></div>
+      <div><small>SESSION TYPE</small><strong>Basketball Session</strong></div>
+      <div><small>OVERALL EXPERIENCE</small><strong>{submittedFeedback.experience}</strong></div>
+      <div><small>CLEANLINESS</small><strong>{submittedFeedback.cleanliness}</strong></div>
+      <div><small>SUBMITTED</small><strong>{submittedFeedback.date}</strong></div>
+      {submittedFeedback.photos > 0 && <div><small>PHOTOS</small><strong>{submittedFeedback.photos} photo{submittedFeedback.photos === 1 ? '' : 's'}</strong></div>}
+    </article>
+    <div className="user-feedback-success-actions"><button type="button" className="user-feedback-secondary" onClick={() => onNavigate('overview')}>Back to Home</button><button type="button" className="user-feedback-primary" onClick={resetForm}>Submit Another</button></div>
+  </section>
+
+  return <div className="user-feedback-layout">
+    <form className="user-feedback-form" onSubmit={submitFeedback}>
+      <header><h2>Share Your Gym Experience</h2><p>Send ratings, suggestions, booking concerns, or facility issues. Admin reviews submissions and assigns maintenance work when needed.</p></header>
+      <label className="user-feedback-field">Feedback Type <b>*</b><input value={form.type} onChange={event => setForm(current => ({ ...current, type: event.target.value }))} placeholder="e.g., General, Suggestion, Booking, Cleanliness, Equipment" required /></label>
+      <div className="user-feedback-rating-grid">
+        <label className="user-feedback-field">Overall Experience <b>*</b><select value={form.experience} onChange={event => setForm(current => ({ ...current, experience: event.target.value }))}><option>Excellent</option><option>Good</option><option>Fair</option><option>Poor</option></select></label>
+        <label className="user-feedback-field">Cleanliness <b>*</b><select value={form.cleanliness} onChange={event => setForm(current => ({ ...current, cleanliness: event.target.value }))}><option>Very Clean</option><option>Clean</option><option>Fair</option><option>Needs Attention</option></select></label>
+      </div>
+      <label className="user-feedback-field">Detailed Feedback <b>*</b><textarea value={form.details} onChange={event => setForm(current => ({ ...current, details: event.target.value }))} rows="4" required /></label>
+      <div className="user-feedback-photo-section">
+        <span>Photos of Facility (Optional)</span>
+        {photos.length > 0 && <div className="user-feedback-photos">{photos.map((photo, index) => <article key={photo.id}><img src={photo.dataUrl} alt={`Feedback attachment ${index + 1}`} /><div><button type="button" aria-label={`Remove photo ${index + 1}`} onClick={() => setPhotos(current => current.filter((_, photoIndex) => photoIndex !== index))}><Icon name="fa-trash" /></button></div></article>)}</div>}
+        {photos.length < 3 && <label className="user-feedback-upload"><input type="file" accept="image/png,image/jpeg" multiple disabled={isReadingPhotos} onChange={handlePhotoSelection} /><Icon name="fa-upload" /><strong>{isReadingPhotos ? 'Loading photos…' : 'Upload photos of the gym'}</strong><small>PNG, JPG up to 10MB (Max 3 files)</small></label>}
+      </div>
+      {notice && <p className="user-feedback-notice" role="status">{notice}</p>}
+      <footer><p>Admin reviews feedback and assigns facility issues to maintenance staff when needed.</p><button type="submit" className="user-feedback-primary">Submit</button></footer>
+    </form>
+    <aside className="user-feedback-history">
+      <h2>My Submitted Feedback</h2>
+      <div>{feedbacks.map(item => <article key={item.id}>
+        <div><span className={`feedback-status feedback-status-${item.status.toLowerCase().replace(/\s+/g, '-')}`}>{item.status}</span><time>{item.date}</time></div>
+        <strong>{item.title}</strong><p>{item.detail}</p>
+      </article>)}</div>
+    </aside>
+  </div>
+}
+
 function UserPlaceholder({ section, user, preview, onNavigate, onUserUpdate, profileView, setProfileView }) {
+  if (section === 'calendar' && preview) return <UserCalendar onNavigate={onNavigate} />
+  if (section === 'feedback') return <UserFeedback onNavigate={onNavigate} />
   if (section === 'my-bookings') return <>
     <div className="workspace-page-heading"><div><p className="workspace-eyebrow">MY ACCOUNT</p><h1>My bookings</h1><p>Track your booking requests, decisions, and upcoming reservations.</p></div></div>
     {preview ? <div className="user-booking-list">{sampleBookings.map(booking => <article className="user-booking-item" key={booking.title}><div className="user-booking-info"><strong>{booking.title}</strong><span><span>{booking.date}</span><i /><b>{booking.organization}</b></span></div><span className={`user-booking-status user-status-${statusClass(booking.status)}`}>{booking.status}</span></article>)}</div> : <div className="user-home-empty"><Icon name="fa-calendar-check" /><strong>No bookings to show</strong><span>Your requests will appear here once the booking service is connected.</span></div>}
@@ -684,10 +890,20 @@ export default function UserDashboard({ user, onLogout, onUserUpdate, preview = 
   const navigate = section => { setActiveSection(section); setMenuOpen(false); if (section === 'book') { setBookingSubmitted(false); setBookingDraft(null); setDraftVersion(version => version + 1) } }
   const useBookingDraft = draft => { setBookingDraft(draft); setDraftVersion(version => version + 1); setActiveSection('book'); setBookingSubmitted(false); setMenuOpen(false) }
   const selectedSection = userSections.some(section => section.id === activeSection) ? activeSection : 'overview'
+  const compactPreview = preview && ['calendar', 'feedback'].includes(selectedSection)
+  const pageTitleOverride = selectedSection === 'calendar' && preview
+    ? 'Gym Scheduling Calendar'
+    : selectedSection === 'profile'
+      ? profileView === 'overview' ? 'My Profile' : profileView === 'password' ? 'Change Password' : 'Change Details'
+      : selectedSection === 'book' && bookingSubmitted ? 'Booking Specifications' : undefined
+  const searchPlaceholder = selectedSection === 'feedback' ? 'Search feedback, sessions, users...' : 'Search bookings, codes...'
   let page
   if (selectedSection === 'overview') page = <UserOverview user={user} preview={preview} onNavigate={navigate} />
   else if (selectedSection === 'book') page = <UserBookDetails key={draftVersion} user={user} preview={preview} onBack={() => navigate('overview')} onSubmitted={() => setBookingSubmitted(true)} bookingDraft={bookingDraft} />
   else page = <UserPlaceholder section={selectedSection} user={user} preview={preview} onNavigate={navigate} onUserUpdate={onUserUpdate} profileView={profileView} setProfileView={setProfileView} />
 
-  return <><DashboardLayout user={user} role="User" sections={userSections} activeSection={selectedSection} onNavigate={navigate} onLogout={onLogout} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(open => !open)} preview={preview} pageTitleOverride={selectedSection === 'profile' ? profileView === 'overview' ? 'My Profile' : profileView === 'password' ? 'Change Password' : 'Change Details' : selectedSection === 'book' && bookingSubmitted ? 'Booking Specifications' : undefined}>{page}</DashboardLayout><UserHelpChat onNavigate={navigate} onUseDraft={useBookingDraft} preview={preview} /></>
+  return <>
+    <DashboardLayout user={user} role="User" sections={userSections} activeSection={selectedSection} onNavigate={navigate} onLogout={onLogout} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(open => !open)} preview={preview} layoutClassName={compactPreview ? 'workspace-calendar-preview' : ''} pageTitleOverride={pageTitleOverride} searchPlaceholder={searchPlaceholder}>{page}</DashboardLayout>
+    <UserHelpChat onNavigate={navigate} onUseDraft={useBookingDraft} preview={preview} />
+  </>
 }
