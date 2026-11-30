@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import DashboardLayout from '../components/DashboardLayout'
+import Profile from '../components/Profile'
 import '../styles/Dashboard.css'
 
 const userSections = [
@@ -19,7 +20,7 @@ const pageDetails = {
   'my-organizations': ['My organizations', 'View your organization memberships and booking permissions.'],
   profile: ['My profile', 'Review your account information and contact details.'],
   bookings: ['Booking requests', 'Review, approve, or return booking requests for correction.'],
-  organizations: ['Organizations', 'Manage campus organizations and their Leader, Assistant, and Member access.'],
+  organizations: ['Organizations', 'Manage campus organizations and their President, Vice President, and Member access.'],
   facilities: ['Facilities & availability', 'Manage facility information, operating slots, and blocked dates.'],
   accounts: ['User accounts', 'Review registered accounts and their access status.'],
   equipment: ['Equipment inventory', 'Track equipment quantities and requests attached to bookings.'],
@@ -67,7 +68,7 @@ const rowsForEmpty = {
   organizations: 'Official organizations and approved memberships will show here after they are added to the database.',
   accounts: 'Registered accounts will appear here when the account service is available.',
   settings: 'Campus and operational settings will be available after the configuration module is connected.',
-  'my-organizations': 'Your organization memberships and approved Leader or Assistant role will appear here after the organization module is connected.',
+  'my-organizations': 'Your organization memberships and approved President or Vice President role will appear here after the organization module is connected.',
   profile: 'Your verified account details will appear here. Profile editing will be connected to the account API.',
 }
 
@@ -120,7 +121,7 @@ function Overview({ role, user, users, usersLoading, activeMembers, onNavigate }
         <SummaryCard icon="fa-calendar-check" label="My bookings" value="2" note="Sample preview count" />
         <SummaryCard icon="fa-hourglass-half" label="Awaiting a decision" value="1" note="Sample preview count" tone="amber" />
         <SummaryCard icon="fa-building" label="Available facilities" value="1" note="Argao Campus Gymnasium · preview" tone="blue" />
-        <SummaryCard icon="fa-user-shield" label="Booking access" value="Check" note="Leader/Assistant or staff review" tone="purple" />
+        <SummaryCard icon="fa-user-shield" label="Booking access" value="Check" note="President/Vice President or staff review" tone="purple" />
       </> : <>
         <SummaryCard icon="fa-calendar-check" label="Requests to review" value="3" note="Sample preview count" tone="amber" />
         <SummaryCard icon="fa-calendar-day" label="Today’s bookings" value="4" note="Sample preview count" tone="blue" />
@@ -188,7 +189,7 @@ function UserOverview({ user, preview, onNavigate }) {
 
 function UserBookDetails({ user, preview, onBack, onNavigate }) {
   const accountType = user.accountType === 'FacultyStaff' ? 'Faculty / Staff' : user.accountType
-  const organizationEligible = ['Leader', 'Assistant'].includes(user.organizationRole)
+  const organizationEligible = ['President', 'Vice President', 'Leader', 'Assistant'].includes(user.organizationRole)
   const availableBookingTypes = accountType === 'Outsider'
     ? ['Outsider']
     : accountType === 'Faculty / Staff'
@@ -236,7 +237,7 @@ function UserBookDetails({ user, preview, onBack, onNavigate }) {
         return
       }
       if (form.bookingFor === 'Organization / Department' && !organizationEligible) {
-        setNotice('Organization bookings require an active Leader or Assistant membership.')
+        setNotice('Organization bookings require an active President or Vice President membership.')
         return
       }
     }
@@ -279,7 +280,7 @@ function UserBookDetails({ user, preview, onBack, onNavigate }) {
                 return <button type="button" key={type} disabled={disabled} className={form.bookingFor === type ? 'selected' : ''} onClick={() => { update('bookingFor', type); setNotice('') }}>{type}</button>
               })}
               {accountType === 'Student' && <button type="button" disabled className="user-type-unavailable">Faculty / Staff</button>}
-            </div>{form.bookingFor === 'Organization / Department' && <small className="user-field-help">{user.organizationName || 'Your approved organization'} · {user.organizationRole || 'Leader'} access</small>}{!organizationEligible && accountType === 'Student' && <small className="user-field-help">Organization bookings require an active Leader or Assistant membership.</small>}</fieldset>
+            </div>{form.bookingFor === 'Organization / Department' && <small className="user-field-help">{user.organizationName || 'Your approved organization'} · {user.organizationRole || 'President'} access</small>}{!organizationEligible && accountType === 'Student' && <small className="user-field-help">Organization bookings require an active President or Vice President membership.</small>}</fieldset>
             <label className="user-form-field"><span>Purpose of Booking</span><textarea value={form.purpose} onChange={event => update('purpose', event.target.value)} placeholder="Explain the purpose of your booking" required /></label>
           </div>
         </section>
@@ -376,8 +377,8 @@ function DataPage({ section, role }) {
       {filteredRows.length ? <RowsTable rows={filteredRows} /> : <div className="workspace-empty"><span className="empty-state-icon"><Icon name={sectionsIcon(section)} /></span><strong>{rows.length ? 'No matching records' : 'No records to show yet'}</strong><span>{emptyNote || 'This screen will display live records after its API and database features are connected.'}</span></div>}
     </section>
     {section === 'reports' && <section className="workspace-panel report-preview"><div className="workspace-panel-heading"><div><h2>Booking activity</h2><p>Monthly requests · example visualization</p></div><button className="workspace-icon-button" aria-label="Download report" onClick={() => window.alert('Report export will be connected after the reporting API is ready.')}><Icon name="fa-download" /></button></div><div className="report-bars">{[['Jun',34],['Jul',52],['Aug',43],['Sep',68],['Oct',55],['Nov',78]].map(([label,value]) => <div className="report-bar-group" key={label}><span className="report-bar-value">{value}</span><div className="report-bar-track"><i style={{ height: `${value}%` }} /></div><small>{label}</small></div>)}</div><PreviewNotice /></section>}
-    {section === 'organizations' && role === 'Admin' && <div className="organization-hint"><Icon name="fa-circle-info" /><span>Add the three official College of Technology and Engineering organizations once their confirmed names are ready. Assign the first Leader through Admin/Operator review.</span></div>}
-    {section === 'my-organizations' && <div className="organization-hint"><Icon name="fa-circle-info" /><span>Only active organization Leaders and Assistants can submit bookings for an organization. Membership and permissions are confirmed by the system.</span></div>}
+    {section === 'organizations' && role === 'Admin' && <div className="organization-hint"><Icon name="fa-circle-info" /><span>PARSERS, Technocrats, and The Equationers are available for student requests. Assign an active faculty adviser to each organization to review pending applications.</span></div>}
+    {section === 'my-organizations' && <div className="organization-hint"><Icon name="fa-circle-info" /><span>Only active organization Presidents and Vice Presidents can submit bookings for an organization. Membership and permissions are confirmed by the system.</span></div>}
   </>
 }
 
@@ -387,19 +388,23 @@ function sectionsIcon(section) {
 
 export default function OperationsWorkspace({ role, user, onLogout, preview = false, sectionsOverride, adminUsers = [], adminUsersLoading = false, adminUsersError = '', activeMembers = null }) {
   const sections = sectionsOverride || userSections
+  const [workspaceUser, setWorkspaceUser] = useState(user)
   const [activeSection, setActiveSection] = useState('overview')
   const [menuOpen, setMenuOpen] = useState(false)
   const [userQuery, setUserQuery] = useState('')
+  const [profileView, setProfileView] = useState('overview')
 
   const navigate = id => { setActiveSection(id); setMenuOpen(false) }
   const selectedSection = useMemo(() => sections.some(item => item.id === activeSection) ? activeSection : 'overview', [sections, activeSection])
   let page
   if (selectedSection === 'overview' && role === 'User') page = <UserOverview user={user} preview={preview} onNavigate={navigate} />
   else if (selectedSection === 'book' && role === 'User') page = <UserBookDetails user={user} preview={preview} onBack={() => navigate('overview')} onNavigate={navigate} />
-  else if (selectedSection === 'overview') page = <Overview role={role} user={user} users={adminUsers} usersLoading={adminUsersLoading} activeMembers={activeMembers} onNavigate={navigate} />
+  else if (selectedSection === 'overview') page = <Overview role={role} user={workspaceUser} users={adminUsers} usersLoading={adminUsersLoading} activeMembers={activeMembers} onNavigate={navigate} />
   else if (selectedSection === 'calendar') page = <CalendarPage role={role} />
   else if (selectedSection === 'accounts' && role === 'Admin') page = <AccountsPage users={adminUsers} loading={adminUsersLoading} error={adminUsersError} query={userQuery} onQuery={setUserQuery} preview={preview} />
+  else if (selectedSection === 'profile') page = <Profile user={workspaceUser} preview={preview} onUserUpdate={updated => setWorkspaceUser(current => ({ ...current, ...updated }))} view={profileView} setView={setProfileView} role={role} />
   else page = <DataPage section={selectedSection} role={role} />
 
-  return <DashboardLayout user={user} role={role} sections={sections} activeSection={selectedSection} onNavigate={navigate} onLogout={onLogout} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(open => !open)} preview={preview}>{page}</DashboardLayout>
+  const profileTitle = profileView === 'password' ? 'Change Password' : profileView === 'details' ? 'Change Details' : 'My Profile'
+  return <DashboardLayout user={workspaceUser} role={role} sections={sections} activeSection={selectedSection} onNavigate={navigate} onLogout={onLogout} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(open => !open)} preview={preview} pageTitleOverride={selectedSection === 'profile' ? profileTitle : undefined}>{page}</DashboardLayout>
 }

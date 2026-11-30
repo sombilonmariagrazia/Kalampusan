@@ -90,7 +90,7 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : DbC
             entity.HasIndex(membership => new { membership.OrganizationId, membership.StudentUserId })
                 .IsUnique().HasFilter("[Status] IN ('Pending', 'Active')");
             entity.HasIndex(membership => membership.OrganizationId)
-                .IsUnique().HasFilter("[Status] = 'Active' AND [RequestedRole] = 'Leader'");
+                .IsUnique().HasFilter("[Status] = 'Active' AND [RequestedRole] IN ('Leader', 'President')");
             entity.HasOne(membership => membership.Organization).WithMany().HasForeignKey(membership => membership.OrganizationId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(membership => membership.Student).WithMany().HasForeignKey(membership => membership.StudentUserId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(membership => membership.ReviewedBy).WithMany().HasForeignKey(membership => membership.ReviewedByUserId).OnDelete(DeleteBehavior.Restrict);

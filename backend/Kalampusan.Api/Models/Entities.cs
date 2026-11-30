@@ -94,7 +94,7 @@ public static class OrganizationMembershipStates
     public const string Revoked = "Revoked";
 }
 
-// Maps the existing dbo.Organization catalog. Other legacy catalog columns stay unmapped.
+// Maps the official organization catalog created by the database setup script.
 public sealed class OrganizationRecord
 {
     public int OrganizationId { get; set; }

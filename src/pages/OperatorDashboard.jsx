@@ -15,6 +15,7 @@ const operatorSections = [
   { id: 'announcements', label: 'Announcements', icon: 'fa-bullhorn' },
   { id: 'notifications', label: 'Notifications', icon: 'fa-bell' },
   { id: 'reports', label: 'Reports', icon: 'fa-chart-column' },
+  { id: 'profile', label: 'Profile', icon: 'fa-user' },
 ]
 
 export default function OperatorDashboard({ user, onLogout, preview = false }) {

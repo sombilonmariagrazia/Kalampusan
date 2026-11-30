@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { apiRequest } from '../services/authApi'
 import DashboardSidebar from '../components/DashboardSidebar'
+import Profile from '../components/Profile'
 import '../styles/Dashboard.css'
 import '../styles/AdminDashboard.css'
 import '../styles/DashboardTypography.css'
@@ -13,6 +14,7 @@ const navigation = [
   { id: 'maintenance', label: 'Maintenance Reports', icon: 'fa-screwdriver-wrench' },
   { id: 'analytics', label: 'Analytics', icon: 'fa-chart-column' },
   { id: 'notifications', label: 'Notifications', icon: 'fa-bell' },
+  { id: 'profile', label: 'Profile', icon: 'fa-user' },
   { id: 'settings', label: 'Profile/Settings', icon: 'fa-user-gear' },
 ]
 
@@ -72,6 +74,7 @@ const pageTitles = {
   maintenance: 'Maintenance & Facility Issues',
   analytics: 'Reports & Analytics',
   notifications: 'Administrative Notifications',
+  profile: 'Admin Profile',
   settings: 'Admin Profile & Settings',
 }
 
@@ -555,6 +558,7 @@ function SettingsSection({ user, onNotice }) {
 
 export default function AdminDashboard({ user, onLogout, preview = false }) {
   const [currentYear] = useState(() => new Date().getFullYear())
+  const [profileUser, setProfileUser] = useState(user)
   const [users, setUsers] = useState(() => preview ? previewUsers : [])
   const [usersLoading, setUsersLoading] = useState(() => !preview)
   const [usersError, setUsersError] = useState('')
@@ -563,6 +567,7 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
   const [selectedMaintenanceReportId, setSelectedMaintenanceReportId] = useState(null)
   const [assignmentReportId, setAssignmentReportId] = useState(null)
   const [activeSection, setActiveSection] = useState('overview')
+  const [profileView, setProfileView] = useState('overview')
   const [searchQuery, setSearchQuery] = useState('')
   const [notifications, setNotifications] = useState(initialNotifications)
   const [notice, setNotice] = useState('')
@@ -635,7 +640,8 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
   else if (activeSection === 'maintenance') sectionContent = <MaintenanceSection reports={reports} query={searchQuery} onView={report => setSelectedMaintenanceReportId(report.id)} onAssign={report => setAssignmentReportId(report.id)} onNotice={setNotice} />
   else if (activeSection === 'analytics') sectionContent = <AnalyticsSection onNotice={setNotice} />
   else if (activeSection === 'notifications') sectionContent = <NotificationsSection notifications={notifications} onClear={() => setNotifications([])} onMarkAllRead={() => setNotifications(current => current.map(item => ({ ...item, unread: false })))} onToggleRead={handleNotificationRead} query={searchQuery} preview={preview} />
-  else sectionContent = <SettingsSection user={user} onNotice={setNotice} />
+  else if (activeSection === 'profile') sectionContent = <Profile user={profileUser} preview={preview} onUserUpdate={updated => setProfileUser(current => ({ ...current, ...updated }))} view={profileView} setView={setProfileView} role="Admin" />
+  else sectionContent = <SettingsSection user={profileUser} onNotice={setNotice} />
 
   return <main className="admin-dashboard workspace-shell workspace-role-admin">
     <DashboardSidebar
@@ -653,7 +659,7 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
         <div className="admin-topbar-actions">
           <label className="admin-search"><Icon name="fa-magnifying-glass" /><input value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Search reports, codes, users..." aria-label="Search dashboard" /></label>
           <button className="admin-notification-button" aria-label="Open notifications" onClick={() => navigate('notifications')}><Icon name="fa-bell" />{unreadNotifications > 0 && <span>{unreadNotifications}</span>}</button>
-          <button className="admin-profile-button" onClick={() => navigate('settings')}><span className="admin-profile-avatar">{initials(user.fullName)}</span><span><strong>{user.fullName}</strong><small>{user.programDepartment || 'Facilities Dept'}</small></span></button>
+          <button className="admin-profile-button" onClick={() => navigate('profile')}><span className="admin-profile-avatar">{initials(profileUser.fullName)}</span><span><strong>{profileUser.fullName}</strong><small>{profileUser.programDepartment || 'Facilities Dept'}</small></span></button>
         </div>
       </header>
       <div className="admin-content">

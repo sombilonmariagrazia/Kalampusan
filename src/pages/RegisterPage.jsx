@@ -18,7 +18,7 @@ const legalContent = {
     sections: [
       ['Advance notice', 'Submit booking requests at least two days before the event date.'],
       ['Review and confirmation', 'Every request is subject to admin or staff review. A request is not confirmed until it is approved.'],
-      ['Organization bookings', 'School organization or program bookings are free and prioritized. A student may request for one organization as its Leader or Assistant after the organization’s faculty adviser approves the role.'],
+      ['Organization bookings', 'School organization or program bookings are free and prioritized. A student may request for one COTE organization as its President or Vice President after the organization’s faculty adviser approves the role.'],
       ['Personal and outsider bookings', 'Faculty or staff personal-use requests follow the applicable outsider fee. Outsider bookings are ₱15,000 per 4-hour period when approved. Pay applicable fees at the campus cashier after approval.'],
       ['Facility use', 'Provide accurate event details and follow campus instructions for the gym, equipment, safety, and facility care.'],
     ],
