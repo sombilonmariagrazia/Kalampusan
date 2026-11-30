@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import DashboardLayout from '../components/DashboardLayout'
 import { apiRequest, authRequest } from '../services/authApi'
 import '../styles/Dashboard.css'
@@ -8,10 +8,10 @@ const userSections = [
   { id: 'overview', label: 'Home', icon: 'fa-house' },
   { id: 'calendar', label: 'Calendar', icon: 'fa-calendar-days' },
   { id: 'book', label: 'Book', icon: 'fa-circle-plus' },
-  { id: 'organizations', label: 'My Organizations', icon: 'fa-people-group' },
   { id: 'my-bookings', label: 'My Bookings', icon: 'fa-clipboard-list' },
   { id: 'feedback', label: 'Review & Feedback', icon: 'fa-toolbox' },
   { id: 'notifications', label: 'Notifications', icon: 'fa-bell' },
+  { id: 'about', label: 'About', icon: 'fa-circle-info' },
   { id: 'profile', label: 'Profile', icon: 'fa-user' },
 ]
 
@@ -42,10 +42,37 @@ const equipmentRequisitionItems = [
 
 function UserOverview({ user, preview, onNavigate }) {
   const [monthName] = useState(() => new Date().toLocaleDateString('en-US', { month: 'long' }))
+  const campusGalleryRef = useRef(null)
+  const scrollCampusGallery = direction => campusGalleryRef.current?.scrollBy({ left: direction * 420, behavior: 'smooth' })
   return <div className="user-home-content">
     <section className="user-welcome-card">
       <div><h2>Welcome back, {user.fullName.split(' ')[0]}!</h2><p>Check CTU Argao Gym availability and track your requests.</p></div>
       <button onClick={() => onNavigate('book')}><Icon name="fa-plus" /> Book Now</button>
+    </section>
+
+    <section className="user-campus-gallery" aria-labelledby="user-campus-gallery-title">
+      <div className="user-campus-gallery-heading">
+        <div><h2 id="user-campus-gallery-title">Around the Kalampusan Gym</h2><p>A look at the gym and campus events at CTU Argao.</p></div>
+        <div className="user-campus-gallery-controls">
+          <span><Icon name="fa-location-dot" /> Argao Campus</span>
+          <button type="button" aria-label="Scroll photos left" onClick={() => scrollCampusGallery(-1)}><Icon name="fa-chevron-left" /></button>
+          <button type="button" aria-label="Scroll photos right" onClick={() => scrollCampusGallery(1)}><Icon name="fa-chevron-right" /></button>
+        </div>
+      </div>
+      <div className="user-campus-gallery-grid" ref={campusGalleryRef}>
+        <article className="user-campus-photo user-campus-photo-entrance">
+          <img src="/images/gym-entrance.jpg" alt="Entrance to the CTU Argao gym" loading="lazy" />
+          <div><strong>Gym entrance</strong><span>CTU Argao Campus</span></div>
+        </article>
+        <article className="user-campus-photo">
+          <img src="/images/gym-interior.jpg" alt="The gym set up with chairs for a campus event" loading="lazy" />
+          <div><strong>Inside the gym</strong><span>Ready for campus events</span></div>
+        </article>
+        <article className="user-campus-photo">
+          <img src="/images/cyber-days-2026.jpg" alt="Students and faculty at Cyber Days 2026" loading="lazy" />
+          <div><strong>Cyber Days 2026</strong><span>November 24–25</span></div>
+        </article>
+      </div>
     </section>
 
     <section className="user-stat-grid" aria-label="Booking summary">
@@ -74,7 +101,7 @@ function UserOverview({ user, preview, onNavigate }) {
   </div>
 }
 
-function UserBookDetails({ user, preview, onBack, onNavigate, onSubmitted, bookingDraft }) {
+function UserBookDetails({ user, preview, onBack, onSubmitted, bookingDraft }) {
   const accountType = user.accountType === 'FacultyStaff' ? 'Faculty / Staff' : user.accountType
   const organizationRole = user.organizationRole || user.membershipRole
   const [memberships, setMemberships] = useState(() => Array.isArray(user.organizations) ? user.organizations : user.organizationName ? [{ organizationName: user.organizationName, role: organizationRole, adviserApproved: preview }] : [])
@@ -86,7 +113,7 @@ function UserBookDetails({ user, preview, onBack, onNavigate, onSubmitted, booki
     }).catch(() => { if (!cancelled) setMemberships([]) })
     return () => { cancelled = true }
   }, [accountType, preview, user.userId])
-  const organizationChoices = memberships.flatMap(membership => {
+  const eligibleOrganizationChoices = memberships.flatMap(membership => {
     const status = String(membership.status || membership.membershipStatus || 'Active').toLowerCase()
     const role = String(membership.role || membership.requestedRole || membership.membershipRole || membership.organizationRole || organizationRole || '').toLowerCase()
     const name = membership.organizationName || membership.name || membership.organization?.name || membership.orgName
@@ -94,6 +121,7 @@ function UserBookDetails({ user, preview, onBack, onNavigate, onSubmitted, booki
     const eligible = accountType === 'Faculty / Staff' || (['leader', 'assistant'].includes(role) && membership.isActive !== false && ['active', 'approved'].includes(status) && adviserApproved)
     return eligible && name ? [{ name, role }] : []
   })
+  const organizationChoices = accountType === 'Student' ? eligibleOrganizationChoices.slice(0, 1) : eligibleOrganizationChoices
   if (accountType === 'Faculty / Staff' && user.programDepartment && !organizationChoices.some(option => option.name === user.programDepartment)) {
     organizationChoices.push({ name: user.programDepartment, role: 'Faculty / Staff' })
   }
@@ -321,7 +349,7 @@ function UserBookDetails({ user, preview, onBack, onNavigate, onSubmitted, booki
   </div>
 }
 
-function UserOrganizations({ user, preview }) {
+function UserOrganizations({ user, preview, embedded = false }) {
   const [organizations, setOrganizations] = useState([])
   const [memberships, setMemberships] = useState([])
   const [adviserRequests, setAdviserRequests] = useState([])
@@ -333,33 +361,56 @@ function UserOrganizations({ user, preview }) {
   const [error, setError] = useState('')
   const isFaculty = ['FacultyStaff', 'Faculty / Staff'].includes(user.accountType)
 
-  const load = async () => {
-    setLoading(true); setError('')
-    try {
-      const [orgList, myMemberships] = await Promise.all([apiRequest('/organizations'), apiRequest('/organizations/mine')])
-      setOrganizations(Array.isArray(orgList) ? orgList : [])
-      setMemberships(Array.isArray(myMemberships) ? myMemberships : [])
-      if (isFaculty) {
-        try {
-          const requests = await apiRequest('/organizations/adviser/requests')
-          setAdviserRequests(Array.isArray(requests) ? requests : [])
-        } catch (adviserError) {
-          if (!/forbid|authorized|403/i.test(adviserError.message)) setError(adviserError.message)
-          setAdviserRequests([])
-        }
+  const fetchOrganizationData = useCallback(async () => {
+    const [orgList, myMemberships] = await Promise.all([apiRequest('/organizations'), apiRequest('/organizations/mine')])
+    let requests = []
+    let adviserError = ''
+    if (isFaculty) {
+      try {
+        const response = await apiRequest('/organizations/adviser/requests')
+        requests = Array.isArray(response) ? response : []
+      } catch (requestError) {
+        if (!/forbid|authorized|403/i.test(requestError.message)) adviserError = requestError.message
       }
-    } catch (loadError) { setError(loadError.message || 'Could not load organization information.') }
-    finally { setLoading(false) }
+    }
+    return {
+      organizations: Array.isArray(orgList) ? orgList : [],
+      memberships: Array.isArray(myMemberships) ? myMemberships : [],
+      adviserRequests: requests,
+      adviserError,
+    }
+  }, [isFaculty])
+
+  const applyOrganizationData = data => {
+    setOrganizations(data.organizations)
+    setMemberships(data.memberships)
+    setAdviserRequests(data.adviserRequests)
+    if (data.adviserError) setError(data.adviserError)
   }
 
-  useEffect(() => { if (!preview) load() }, [preview])
+  const load = useCallback(async (showLoading = false) => {
+    if (showLoading) { setLoading(true); setError('') }
+    try { applyOrganizationData(await fetchOrganizationData()) }
+    catch (loadError) { setError(loadError.message || 'Could not load organization information.') }
+    finally { setLoading(false) }
+  }, [fetchOrganizationData])
+
+  useEffect(() => {
+    if (preview) return
+    let active = true
+    fetchOrganizationData()
+      .then(data => { if (active) applyOrganizationData(data) })
+      .catch(loadError => { if (active) setError(loadError.message || 'Could not load organization information.') })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [fetchOrganizationData, preview])
 
   const submitMembership = async event => {
     event.preventDefault(); setSaving(true); setNotice(''); setError('')
     try {
       await apiRequest(`/organizations/${organizationId}/membership-requests`, { method: 'POST', body: { requestedRole } })
       setNotice('Request sent. You can book for this organization only after its faculty adviser approves it.')
-      await load()
+      await load(true)
     } catch (requestError) { setError(requestError.message || 'Could not submit membership request.') }
     finally { setSaving(false) }
   }
@@ -375,11 +426,12 @@ function UserOrganizations({ user, preview }) {
   }
 
   return <>
-    <div className="workspace-page-heading"><div><p className="workspace-eyebrow">MY ACCOUNT</p><h1>My Organizations</h1><p>Request a school organization role and check its faculty adviser’s decision.</p></div><button className="workspace-secondary-button" type="button" onClick={load} disabled={loading}><Icon name="fa-arrows-rotate" /> Refresh</button></div>
-    {preview ? <div className="user-home-empty"><strong>Organization membership preview</strong><span>Students request Leader or Assistant membership here. The organization’s faculty adviser approves the request before organization booking is enabled.</span></div> : <>
+    {!embedded && <div className="workspace-page-heading"><div><p className="workspace-eyebrow">MY ACCOUNT</p><h1>My Organization</h1><p>Students can belong to one school organization and request one role: Leader or Assistant.</p></div><button className="workspace-secondary-button" type="button" onClick={() => load(true)} disabled={loading}><Icon name="fa-arrows-rotate" /> Refresh</button></div>}
+    {embedded && <div className="user-profile-organization-heading"><div><h3>Organization Access</h3><p>Student membership and gym booking eligibility</p></div><button className="workspace-secondary-button" type="button" onClick={() => load(true)} disabled={loading}><Icon name="fa-arrows-rotate" /> Refresh</button></div>}
+    {preview ? <div className="user-home-empty"><strong>One organization at a time</strong><span>Students may request Leader or Assistant for one organization. Its faculty adviser approves the role before organization booking is enabled.</span></div> : <>
       {notice && <p className="user-membership-notice success" role="status">{notice}</p>}{error && <p className="user-membership-notice error" role="alert">{error}</p>}
       {loading ? <div className="user-home-empty"><span>Loading organizations…</span></div> : <>
-        {!isFaculty && <section className="workspace-panel user-membership-panel"><header><h2>Request a membership</h2><p>Choose an organization and the role you are applying for. The assigned faculty adviser must approve it.</p></header>
+        {!isFaculty && !memberships.some(item => ['pending', 'active'].includes(String(item.status || '').toLowerCase())) && <section className="workspace-panel user-membership-panel"><header><h2>Request an organization role</h2><p>Choose one organization and apply as its Leader or Assistant. Your faculty adviser must approve the request before you can book the gym for it.</p></header>
           <form className="user-membership-request-form" onSubmit={submitMembership}>
             <label className="user-form-field"><span>Organization</span><select value={organizationId} onChange={event => setOrganizationId(event.target.value)} required><option value="">Choose an organization</option>{organizations.filter(item => item.hasAdviser).map(item => <option key={item.organizationId} value={item.organizationId}>{item.organizationName}</option>)}</select></label>
             <label className="user-form-field"><span>Applying as</span><select value={requestedRole} onChange={event => setRequestedRole(event.target.value)}><option>Leader</option><option>Assistant</option></select></label>
@@ -388,8 +440,8 @@ function UserOrganizations({ user, preview }) {
           {!organizations.some(item => item.hasAdviser) && <small className="user-field-help">No organizations with an assigned adviser are available yet. Contact the admin or your faculty adviser.</small>}
         </section>}
 
-        <section className="workspace-panel user-membership-panel"><header><h2>{isFaculty ? 'My adviser assignments' : 'My membership requests'}</h2><p>{isFaculty ? 'Requests for organizations assigned to you appear here.' : 'Only active, adviser-approved Leader or Assistant memberships allow organization booking.'}</p></header>
-          {memberships.length ? <div className="user-membership-list">{memberships.map(item => <article key={item.membershipRequestId}><div><strong>{item.organizationName}</strong><span>Applied as {item.requestedRole} · {new Date(item.requestedAtUtc).toLocaleDateString()}</span>{item.adviserNote && <small>Adviser note: {item.adviserNote}</small>}</div><span className={`user-booking-status user-status-${statusClass(item.status)}`}>{item.status}</span></article>)}</div> : <div className="user-home-empty"><strong>No memberships yet</strong><span>Your application status will appear here.</span></div>}
+        <section className="workspace-panel user-membership-panel"><header><h2>{isFaculty ? 'My adviser assignments' : 'My organization membership'}</h2><p>{isFaculty ? 'Requests for organizations assigned to you appear here.' : 'Only one organization membership is allowed. Active, adviser-approved Leader or Assistant status enables gym booking for that organization.'}</p></header>
+          {memberships.length ? <div className="user-membership-list">{memberships.map(item => <article key={item.membershipRequestId}><div><strong>{item.organizationName}</strong><span>Applied as {item.requestedRole} · {new Date(item.requestedAtUtc).toLocaleDateString()}</span>{item.adviserNote && <small>Adviser note: {item.adviserNote}</small>}</div><span className={`user-booking-status user-status-${statusClass(item.status)}`}>{item.status}</span></article>)}</div> : <div className="user-home-empty"><strong>No organization request yet</strong><span>Your one organization request and adviser’s decision will appear here.</span></div>}
         </section>
 
         {isFaculty && <section className="workspace-panel user-membership-panel"><header><h2>Pending membership approvals</h2><p>Review the student’s requested role for an organization assigned to you.</p></header>
@@ -400,21 +452,51 @@ function UserOrganizations({ user, preview }) {
   </>
 }
 
+function UserAbout({ onNavigate }) {
+  return <div className="user-about-page">
+    <section className="user-about-hero">
+      <span className="user-about-hero-icon"><Icon name="fa-building-columns" /></span>
+      <div><p className="workspace-eyebrow">CTU ARGAO CAMPUS</p><h2>About KALAMPUSAN</h2><p>A gym booking and facility management portal for the Kalampusan Gym.</p></div>
+      <button type="button" onClick={() => onNavigate('book')}><Icon name="fa-plus" /> Start a booking</button>
+    </section>
+
+    <section className="user-about-purpose">
+      <h2>What you can do here</h2>
+      <p>Check the booking process, send a request to use the gym, and follow its review status from one place. Every request needs staff approval before it is confirmed.</p>
+    </section>
+
+    <section className="user-about-cards" aria-label="Who can book">
+      <article><span><Icon name="fa-people-group" /></span><h3>School organizations</h3><p>Organization bookings are free and prioritized. Student Leaders or Assistants may request a booking for their organization after their faculty adviser approves their role.</p></article>
+      <article><span><Icon name="fa-chalkboard-user" /></span><h3>Faculty &amp; Staff</h3><p>Faculty and staff can submit requests for department use or personal use. Personal-use requests follow the applicable outsider fee.</p></article>
+      <article><span><Icon name="fa-user" /></span><h3>Outsiders</h3><p>Outsider requests are reviewed by staff. If approved, the fee is ₱15,000 per 4-hour period and is paid at the campus cashier.</p></article>
+    </section>
+
+    <section className="user-about-steps">
+      <h2>Booking at a glance</h2>
+      <ol>
+        <li><span>1</span><div><strong>Prepare your request</strong><p>Submit event details at least two days before the event.</p></div></li>
+        <li><span>2</span><div><strong>Wait for review</strong><p>Admin or staff review the request. It is not confirmed until it is approved.</p></div></li>
+        <li><span>3</span><div><strong>Follow payment instructions</strong><p>If a fee applies, pay at the campus cashier after approval. Payment is verified separately.</p></div></li>
+      </ol>
+    </section>
+  </div>
+}
+
 function UserPlaceholder({ section, user, preview, onNavigate, onUserUpdate, profileView, setProfileView }) {
   if (section === 'my-bookings') return <>
     <div className="workspace-page-heading"><div><p className="workspace-eyebrow">MY ACCOUNT</p><h1>My bookings</h1><p>Track your booking requests, decisions, and upcoming reservations.</p></div></div>
     {preview ? <div className="user-booking-list">{sampleBookings.map(booking => <article className="user-booking-item" key={booking.title}><div className="user-booking-info"><strong>{booking.title}</strong><span><span>{booking.date}</span><i /><b>{booking.organization}</b></span></div><span className={`user-booking-status user-status-${statusClass(booking.status)}`}>{booking.status}</span></article>)}</div> : <div className="user-home-empty"><Icon name="fa-calendar-check" /><strong>No bookings to show</strong><span>Your requests will appear here once the booking service is connected.</span></div>}
   </>
-  if (section === 'organizations') return <UserOrganizations user={user} preview={preview} />
   const meta = {
     calendar: ['Calendar', 'Check the campus facility schedule before requesting a booking.', 'fa-calendar-days'],
     feedback: ['Review & Feedback', 'Share feedback about your facility experience.', 'fa-toolbox'],
     notifications: ['Notifications', 'Updates about your booking requests will appear here.', 'fa-bell'],
+    about: ['About Kalampusan', 'Learn about the gym booking portal and its booking process.', 'fa-circle-info'],
     profile: ['My Profile', 'Review your account information.', 'fa-user'],
-  }[section] || ['My organizations', 'View organization memberships and booking permissions.', 'fa-people-group']
+  }[section] || ['My organization', 'View your organization role and booking access.', 'fa-people-group']
   return <>
     {section !== 'profile' && <div className="workspace-page-heading"><div><p className="workspace-eyebrow">MY ACCOUNT</p><h1>{meta[0]}</h1><p>{meta[1]}</p></div>{section === 'calendar' && <button className="workspace-primary-button" onClick={() => onNavigate('book')}><Icon name="fa-plus" /> Book Now</button>}</div>}
-    {section === 'profile' ? <UserProfile user={user} preview={preview} onUserUpdate={onUserUpdate} view={profileView} setView={setProfileView} /> : <div className="user-home-empty"><span className="empty-state-icon"><Icon name={meta[2]} /></span><strong>{preview ? 'Example screen' : 'This section is not connected yet'}</strong><span>{preview ? 'This workspace is showing design preview data.' : 'Live information will appear here when the related feature is connected.'}</span></div>}
+    {section === 'about' ? <UserAbout onNavigate={onNavigate} /> : section === 'profile' ? <UserProfile user={user} preview={preview} onUserUpdate={onUserUpdate} view={profileView} setView={setProfileView} /> : <div className="user-home-empty"><span className="empty-state-icon"><Icon name={meta[2]} /></span><strong>{preview ? 'Example screen' : 'This section is not connected yet'}</strong><span>{preview ? 'This workspace is showing design preview data.' : 'Live information will appear here when the related feature is connected.'}</span></div>}
   </>
 }
 
@@ -457,7 +539,7 @@ function UserProfile({ user, preview, onUserUpdate, view, setView }) {
   }
   const saveDetails = async event => {
     event.preventDefault(); setNotice(''); setSaving(true)
-    if (!/^[\p{L}][\p{L}\p{M}\s.'’\-]*$/u.test(details.fullName.trim())) { setSaving(false); setNoticeType('error'); setNotice('Enter a name using letters and standard name punctuation.'); return }
+    if (!/^[\p{L}][\p{L}\p{M}\s.'’-]*$/u.test(details.fullName.trim())) { setSaving(false); setNoticeType('error'); setNotice('Enter a name using letters and standard name punctuation.'); return }
     if (details.contactNumber && details.contactNumber.replace(/\D/g, '').length < 7) { setSaving(false); setNoticeType('error'); setNotice('Enter a valid contact number, or leave it blank.'); return }
     try {
       const updated = preview ? details : await authRequest('/profile', { body: details })
@@ -490,7 +572,7 @@ function UserProfile({ user, preview, onUserUpdate, view, setView }) {
       </div>
       <div className="user-profile-identity"><div className="user-profile-name-row"><h2>{user.fullName || 'Campus User'}</h2><span className="user-profile-verified"><Icon name="fa-circle-check" /> VERIFIED USER</span></div><p>{user.studentId ? `Student ID: ${user.studentId} · ` : ''}{user.programDepartment || 'College of Technology · Bachelor of Science in Information Technology (BSIT)'}</p><p>{user.accountType === 'FacultyStaff' ? 'Faculty / Staff' : user.accountType || 'Student'}{user.organizationName ? ` · ${user.organizationName}` : ''}</p></div>
     </section>
-    {notice && <p className={`user-profile-notice user-profile-notice-${noticeType}`} role="status">{notice}</p>}
+    {notice && <p className={`user-profile-notice user-profile-notice-${noticeType}`} role={noticeType === 'error' ? 'alert' : 'status'}><Icon name={noticeType === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check'} /><span>{notice}</span></p>}
     <div className="user-profile-columns">
       <section className="user-profile-card user-profile-account">
         <div className="user-profile-card-heading"><h3>Account Information</h3>{!editing && view === 'overview' && <button type="button" className="user-profile-outline-button" onClick={() => { setDetails({ fullName: user.fullName || '', address: user.address || '', contactNumber: user.contactNumber || '', programDepartment: user.programDepartment || '' }); setEditing(true); setView('details') }}>Change Details</button>}</div>
@@ -512,6 +594,7 @@ function UserProfile({ user, preview, onUserUpdate, view, setView }) {
         {[['emailUpdates', 'School Email Updates', 'Receive booking approvals and status logs immediately.'], ['maintenanceAlerts', 'Real-time Maintenance Alerts', 'Get urgent notifications on physical facility closures.'], ['eventReminders', 'Event Reminders', 'Receive a reminder email 2 hours before your schedule.']].map(([key, title, description]) => <label className="user-profile-toggle-row" key={key}><span><strong>{title}</strong><small>{description}</small></span><input type="checkbox" checked={preferences[key]} onChange={event => savePreferences({ ...preferences, [key]: event.target.checked })} /></label>)}
       </section>
     </div>
+    {view === 'overview' && <UserOrganizations user={user} preview={preview} embedded />}
     {view === 'password' && <section className="user-profile-card user-profile-password" id="user-change-password">
       <h3>Change Password</h3>
       <form onSubmit={changePassword}>
@@ -603,7 +686,7 @@ export default function UserDashboard({ user, onLogout, onUserUpdate, preview = 
   const selectedSection = userSections.some(section => section.id === activeSection) ? activeSection : 'overview'
   let page
   if (selectedSection === 'overview') page = <UserOverview user={user} preview={preview} onNavigate={navigate} />
-  else if (selectedSection === 'book') page = <UserBookDetails key={draftVersion} user={user} preview={preview} onBack={() => navigate('overview')} onNavigate={navigate} onSubmitted={() => setBookingSubmitted(true)} bookingDraft={bookingDraft} />
+  else if (selectedSection === 'book') page = <UserBookDetails key={draftVersion} user={user} preview={preview} onBack={() => navigate('overview')} onSubmitted={() => setBookingSubmitted(true)} bookingDraft={bookingDraft} />
   else page = <UserPlaceholder section={selectedSection} user={user} preview={preview} onNavigate={navigate} onUserUpdate={onUserUpdate} profileView={profileView} setProfileView={setProfileView} />
 
   return <><DashboardLayout user={user} role="User" sections={userSections} activeSection={selectedSection} onNavigate={navigate} onLogout={onLogout} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(open => !open)} preview={preview} pageTitleOverride={selectedSection === 'profile' ? profileView === 'overview' ? 'My Profile' : profileView === 'password' ? 'Change Password' : 'Change Details' : selectedSection === 'book' && bookingSubmitted ? 'Booking Specifications' : undefined}>{page}</DashboardLayout><UserHelpChat onNavigate={navigate} onUseDraft={useBookingDraft} preview={preview} /></>

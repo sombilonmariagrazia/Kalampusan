@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { passwordRequirements } from '../utils/passwordRules'
 
 export function TextField({ label, name, type = 'text', placeholder, value, onChange, autoComplete, required = true, maxLength }) {
   return <label className="field">
@@ -20,19 +21,6 @@ export function PasswordField({ label = 'Password', name = 'password', value, on
   </div>
 }
 
-export function passwordRequirements(value = '') {
-  return [
-    { label: 'At least 8 characters', met: value.length >= 8 },
-    { label: 'At least one uppercase letter', met: /[A-Z]/.test(value) },
-    { label: 'At least one number', met: /\d/.test(value) },
-    { label: 'At least one special character (for example: ! @ #)', met: /[^A-Za-z0-9]/.test(value) },
-  ]
-}
-
-export function meetsPasswordRequirements(value = '') {
-  return passwordRequirements(value).every(requirement => requirement.met)
-}
-
 export function PasswordGuidance({ value }) {
   const requirements = passwordRequirements(value)
   const complete = requirements.every(requirement => requirement.met)
@@ -45,5 +33,5 @@ export function PasswordGuidance({ value }) {
 
 export function FormNotice({ children, kind = 'error' }) {
   if (!children) return null
-  return <p role={kind === 'error' ? 'alert' : 'status'} className={`form-feedback ${kind === 'error' ? 'form-feedback-error' : ''}`}>{children}</p>
+  return <p role={kind === 'error' ? 'alert' : 'status'} className={`form-feedback ${kind === 'error' ? 'form-feedback-error' : 'form-feedback-success'}`}><i className={`fa-solid ${kind === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check'}`} aria-hidden="true" /><span>{children}</span></p>
 }

@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import AuthLayout from '../components/AuthLayout'
-import { FormNotice, PasswordField, PasswordGuidance, TextField, meetsPasswordRequirements } from '../components/AuthFields'
+import { FormNotice, PasswordField, PasswordGuidance, TextField } from '../components/AuthFields'
+import { meetsPasswordRequirements } from '../utils/passwordRules'
 import { authRequest } from '../services/authApi'
 import '../styles/AuthPages.css'
 
@@ -10,11 +11,62 @@ const ACCOUNT_TYPES = [
   { value: 'Outsider', label: 'Outsider' },
 ]
 
+const legalContent = {
+  terms: {
+    title: 'Booking Terms',
+    intro: 'Please review the current Kalampusan Gym booking rules before creating an account.',
+    sections: [
+      ['Advance notice', 'Submit booking requests at least two days before the event date.'],
+      ['Review and confirmation', 'Every request is subject to admin or staff review. A request is not confirmed until it is approved.'],
+      ['Organization bookings', 'School organization or program bookings are free and prioritized. A student may request for one organization as its Leader or Assistant after the organization’s faculty adviser approves the role.'],
+      ['Personal and outsider bookings', 'Faculty or staff personal-use requests follow the applicable outsider fee. Outsider bookings are ₱15,000 per 4-hour period when approved. Pay applicable fees at the campus cashier after approval.'],
+      ['Facility use', 'Provide accurate event details and follow campus instructions for the gym, equipment, safety, and facility care.'],
+    ],
+    note: 'These terms summarize the current project rules. Campus administration may provide additional facility instructions.',
+  },
+  privacy: {
+    title: 'Privacy Policy',
+    intro: 'Kalampusan uses your information to provide the account and gym booking service.',
+    sections: [
+      ['Information used', 'The service uses your name, email, account type, profile and contact details, organization role, and booking information.'],
+      ['How it is used', 'This information supports account access, organization eligibility, booking review, status updates, and related support. Authorized staff and relevant faculty advisers may see information needed for those tasks.'],
+      ['Booking Assistant', 'Messages sent to the AI Booking Assistant may be processed by Gemini to produce a reply. Do not include passwords, verification codes, or sensitive personal details in chat.'],
+      ['Questions', 'For questions about information in this project, contact the campus staff responsible for the booking service.'],
+    ],
+    note: 'This is the project’s privacy summary and should be reviewed by the campus before public release.',
+  },
+}
+
+function LegalInfoModal({ view, onClose, onChangeView }) {
+  if (!view) return null
+  const content = legalContent[view]
+  const otherView = view === 'terms' ? 'privacy' : 'terms'
+  return <div className="legal-modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
+    <section className="legal-modal" role="dialog" aria-modal="true" aria-labelledby="legal-modal-title">
+      <header><div><span className="legal-modal-icon"><i className={`fa-solid ${view === 'terms' ? 'fa-file-contract' : 'fa-shield-halved'}`} aria-hidden="true" /></span><div><h2 id="legal-modal-title">{content.title}</h2><p>{content.intro}</p></div></div><button type="button" className="legal-modal-close" aria-label="Close dialog" onClick={onClose}><i className="fa-solid fa-xmark" aria-hidden="true" /></button></header>
+      <div className="legal-modal-content">{content.sections.map(([heading, body]) => <section key={heading}><h3>{heading}</h3><p>{body}</p></section>)}<p className="legal-modal-note">{content.note}</p></div>
+      <footer><button type="button" className="legal-modal-switch" onClick={() => onChangeView(otherView)}>Read the {content.title === 'Booking Terms' ? 'Privacy Policy' : 'Booking Terms'}</button><button type="button" className="legal-modal-done" onClick={onClose}>Done</button></footer>
+    </section>
+  </div>
+}
+
 export default function RegisterPage({ navigate, onRegistered }) {
   const [accountType, setAccountType] = useState('Student')
   const [data, setData] = useState({ fullName: '', email: '', programDepartment: 'BSIT', address: '', contactNumber: '', password: '', confirmPassword: '', acceptedTerms: false })
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [legalView, setLegalView] = useState(null)
+  useEffect(() => {
+    if (!legalView) return undefined
+    const closeOnEscape = event => { if (event.key === 'Escape') setLegalView(null) }
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [legalView])
   const update = event => setData(previous => ({ ...previous, [event.target.name]: event.target.value }))
   const programLabel = accountType === 'Student' ? 'Program *' : accountType === 'Faculty / Staff' ? 'Department / Office *' : 'Organization / Affiliation (optional)'
   const programRequired = accountType !== 'Outsider'
@@ -74,10 +126,11 @@ export default function RegisterPage({ navigate, onRegistered }) {
         <PasswordField label="Confirm Password" name="confirmPassword" placeholder="Confirm password" autoComplete="new-password" value={data.confirmPassword} onChange={update} minLength={8} maxLength={64} />
       </div>
       <PasswordGuidance value={data.password} />
-      <label className="checkbox-text consent"><input type="checkbox" checked={data.acceptedTerms} onChange={event => setData(previous => ({ ...previous, acceptedTerms: event.target.checked }))} required /> I agree to the Terms and Privacy Policy.</label>
+      <div className="registration-consent"><label className="checkbox-text consent"><input type="checkbox" checked={data.acceptedTerms} onChange={event => setData(previous => ({ ...previous, acceptedTerms: event.target.checked }))} required /> I have read and agree to</label><div><button type="button" onClick={() => setLegalView('terms')}>Booking Terms</button><span aria-hidden="true">·</span><button type="button" onClick={() => setLegalView('privacy')}>Privacy Policy</button></div></div>
       <FormNotice>{notice}</FormNotice>
       <button className="primary-btn full-btn" type="submit" disabled={busy}>{busy ? 'Creating account…' : 'Register'}</button>
     </form>
     <p className="switch-page">Already have an account? <button className="text-link" onClick={() => navigate('login')}>Login</button></p>
+    <LegalInfoModal view={legalView} onClose={() => setLegalView(null)} onChangeView={setLegalView} />
   </AuthLayout>
 }

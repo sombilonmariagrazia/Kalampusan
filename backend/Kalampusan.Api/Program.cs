@@ -166,8 +166,8 @@ organizations.MapPost("/{organizationId:int}/membership-requests", async (int or
     var activeAdviser = await db.Users.AnyAsync(item => item.UserId == organization.AdviserUserId && item.AccountType == "FacultyStaff" && item.AccountStatus == AccountStates.Active, ct);
     if (!activeAdviser) return Results.Conflict(new { message = "This organization’s assigned adviser is not an active faculty / staff account." });
 
-    var existing = await db.OrganizationMembershipApprovals.AnyAsync(item => item.OrganizationId == organizationId && item.StudentUserId == userId && (item.Status == OrganizationMembershipStates.Pending || item.Status == OrganizationMembershipStates.Active), ct);
-    if (existing) return Results.Conflict(new { message = "You already have a pending request or active membership for this organization." });
+    var existing = await db.OrganizationMembershipApprovals.AnyAsync(item => item.StudentUserId == userId && (item.Status == OrganizationMembershipStates.Pending || item.Status == OrganizationMembershipStates.Active), ct);
+    if (existing) return Results.Conflict(new { message = "Students may have one pending organization request or one active organization membership at a time. Resolve your current request or membership first." });
 
     var membership = new OrganizationMembershipApproval
     {
@@ -179,7 +179,7 @@ organizations.MapPost("/{organizationId:int}/membership-requests", async (int or
     };
     db.OrganizationMembershipApprovals.Add(membership);
     try { await db.SaveChangesAsync(ct); }
-    catch (DbUpdateException) { return Results.Conflict(new { message = "A request or active membership already exists for this organization." }); }
+    catch (DbUpdateException) { return Results.Conflict(new { message = "A pending organization request or active membership already exists for this student." }); }
     return Results.Created($"/api/organizations/mine", new { membership.MembershipRequestId, membership.OrganizationId, organizationName = organization.OrganizationName, membership.RequestedRole, membership.Status, membership.RequestedAtUtc });
 });
 
@@ -211,6 +211,8 @@ organizations.MapPost("/adviser/requests/{requestId:int}/decision", async (int r
     {
         if (membership.Student.AccountStatus != AccountStates.Active || membership.Student.AccountType != "Student")
             return Results.Conflict(new { message = "Only an active student account can be approved." });
+        if (await db.OrganizationMembershipApprovals.AnyAsync(item => item.StudentUserId == membership.StudentUserId && item.MembershipRequestId != membership.MembershipRequestId && item.Status == OrganizationMembershipStates.Active, ct))
+            return Results.Conflict(new { message = "This student already has an active membership in another organization. Students may belong to one organization at a time." });
         if (membership.RequestedRole == "Leader" && await db.OrganizationMembershipApprovals.AnyAsync(item => item.OrganizationId == membership.OrganizationId && item.RequestedRole == "Leader" && item.Status == OrganizationMembershipStates.Active, ct))
             return Results.Conflict(new { message = "This organization already has an active Leader. Reject this request or ask the student to request Assistant." });
         membership.Status = OrganizationMembershipStates.Active;

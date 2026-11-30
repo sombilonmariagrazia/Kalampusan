@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import OperationsWorkspace from './OperationsWorkspace'
 import { apiRequest } from '../services/authApi'
 import '../styles/OperatorDashboard.css'
+import '../styles/DashboardTypography.css'
 
 const operatorSections = [
   { id: 'overview', label: 'Overview', icon: 'fa-chart-pie' },

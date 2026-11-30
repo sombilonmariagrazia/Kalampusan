@@ -1,0 +1,67 @@
+/* One typography and icon scale shared by the admin and operator workspaces. */
+:is(.admin-dashboard, .workspace-role-operator) {
+  font-family: Inter, Arial, sans-serif;
+  font-size: 16px;
+}
+
+:is(.admin-dashboard, .workspace-role-operator) :where(:not(i):not(svg)) {
+  font-size: 16px !important;
+}
+
+:is(.admin-dashboard, .workspace-role-operator) :is(h1) {
+  font-size: 25px !important;
+}
+
+:is(.admin-dashboard, .workspace-role-operator) :is(h2) {
+  font-size: 20px !important;
+}
+
+:is(.admin-dashboard, .workspace-role-operator) :is(h3) {
+  font-size: 20px !important;
+}
+
+:is(.admin-dashboard, .workspace-role-operator) :is(small) {
+  font-size: 16px !important;
+}
+
+:is(.admin-dashboard, .workspace-role-operator) :is(.admin-brand strong, .workspace-brand strong) {
+  font-size: 16px !important;
+}
+
+/* Match the User portal's shared sidebar hierarchy in every workspace. */
+:is(.admin-dashboard, .workspace-role-operator) .workspace-brand small {
+  font-size: 10px !important;
+}
+
+:is(.admin-dashboard, .workspace-role-operator) .workspace-campus-footer span {
+  font-size: 14px !important;
+}
+
+:is(.admin-dashboard, .workspace-role-operator) .workspace-campus-footer small {
+  font-size: 12px !important;
+}
+
+:is(.admin-dashboard, .workspace-role-operator) :is(.admin-metric-card > strong, .workspace-stat-card > strong) {
+  font-size: 25px !important;
+}
+
+:is(.admin-dashboard, .workspace-role-operator) i {
+  font-size: 20px !important;
+}
+
+:is(.admin-dashboard, .workspace-role-operator) :is(.admin-nav-item > i, .workspace-nav-item > i, .admin-logout > i, .workspace-signout > i, .admin-menu-toggle > i, .workspace-menu-button > i) {
+  font-size: 18px !important;
+}
+
+:is(.admin-dashboard, .workspace-role-operator) :is(.admin-nav-item, .workspace-nav-item) {
+  min-height: 44px;
+}
+
+.workspace-role-operator .workspace-stat-icon > i {
+  font-size: 20px !important;
+}
+
+:is(.admin-dashboard, .workspace-role-operator) :is(.admin-brand img, .workspace-brand img) {
+  width: 40px;
+  height: 40px;
+}

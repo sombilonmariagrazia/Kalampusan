@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import { apiRequest } from '../services/authApi'
+import DashboardSidebar from '../components/DashboardSidebar'
+import '../styles/Dashboard.css'
 import '../styles/AdminDashboard.css'
+import '../styles/DashboardTypography.css'
 
 const navigation = [
   { id: 'overview', label: 'Overview', icon: 'fa-house' },
@@ -634,23 +637,15 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
   else if (activeSection === 'notifications') sectionContent = <NotificationsSection notifications={notifications} onClear={() => setNotifications([])} onMarkAllRead={() => setNotifications(current => current.map(item => ({ ...item, unread: false })))} onToggleRead={handleNotificationRead} query={searchQuery} preview={preview} />
   else sectionContent = <SettingsSection user={user} onNotice={setNotice} />
 
-  return <main className="admin-dashboard">
-    {menuOpen && <button className="admin-sidebar-backdrop" aria-label="Close navigation" onClick={() => setMenuOpen(false)} />}
-    <aside className={`admin-sidebar ${menuOpen ? 'is-open' : ''}`}>
-      <a className="admin-brand" href="#overview" onClick={event => { event.preventDefault(); navigate('overview') }}>
-        <img src="/images/kalampusan-logo.png" alt="" />
-        <span><strong>KALAMPUSAN</strong><small>ADMIN PORTAL</small></span>
-      </a>
-      <nav className="admin-nav" aria-label="Admin navigation">
-        {navigation.map(item => <button key={item.id} className={`admin-nav-item ${activeSection === item.id ? 'is-active' : ''}`} onClick={() => navigate(item.id)}>
-          <Icon name={item.icon} /><span>{item.label}</span>{item.id === 'notifications' && <i className="admin-nav-dot" aria-label="Unread notifications" />}
-        </button>)}
-      </nav>
-      <div className="admin-sidebar-bottom">
-        <div className="admin-campus-label"><span />Argao Campus<small>Cebu Technological University</small></div>
-        <button className="admin-logout" onClick={onLogout}><Icon name="fa-arrow-right-from-bracket" />Log Out</button>
-      </div>
-    </aside>
+  return <main className="admin-dashboard workspace-shell workspace-role-admin">
+    <DashboardSidebar
+      role="Admin"
+      sections={navigation.map(item => ({ ...item, unread: item.id === 'notifications' && unreadNotifications > 0 }))}
+      activeSection={activeSection}
+      onNavigate={navigate}
+      onLogout={onLogout}
+      open={menuOpen}
+    />
     <section className="admin-main">
       <header className="admin-topbar">
         <button className="admin-menu-toggle" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(open => !open)}><Icon name="fa-bars" /></button>
@@ -662,7 +657,6 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
         </div>
       </header>
       <div className="admin-content">
-        {activeSection === 'overview' && <div className="admin-page-heading"><span>admin-dashboard</span></div>}
         {notice && <p className="admin-notice" role="status">{notice}</p>}
         {sectionContent}
         <footer className="admin-footer">© {currentYear} KALAMPUSAN · Argao Campus</footer>
