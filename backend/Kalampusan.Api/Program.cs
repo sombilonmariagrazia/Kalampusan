@@ -136,7 +136,7 @@ var organizations = app.MapGroup("/api/organizations").WithTags("Organizations a
 
 organizations.MapGet("", async (AuthDbContext db, CancellationToken ct) =>
     Results.Ok(await db.Organizations.AsNoTracking().OrderBy(item => item.OrganizationName)
-        .Select(item => new { organizationId = item.OrganizationId, organizationName = item.OrganizationName, hasAdviser = item.AdviserUserId != null })
+        .Select(item => new { organizationId = item.OrganizationId, organizationName = item.OrganizationName, hasAdviser = item.Adviser != null && item.Adviser.AccountType == "FacultyStaff" && item.Adviser.AccountStatus == AccountStates.Active })
         .ToListAsync(ct)));
 
 organizations.MapGet("/mine", async (ClaimsPrincipal principal, AuthDbContext db, CancellationToken ct) =>
@@ -152,8 +152,14 @@ organizations.MapGet("/mine", async (ClaimsPrincipal principal, AuthDbContext db
 organizations.MapPost("/{organizationId:int}/membership-requests", async (int organizationId, OrganizationMembershipApplicationRequest request, ClaimsPrincipal principal, AuthDbContext db, CancellationToken ct) =>
 {
     if (!TryGetUserId(principal, out var userId)) return Results.Unauthorized();
-    if (!string.Equals(request.RequestedRole, "Leader", StringComparison.OrdinalIgnoreCase) && !string.Equals(request.RequestedRole, "Assistant", StringComparison.OrdinalIgnoreCase))
-        return Results.ValidationProblem(new Dictionary<string, string[]> { ["requestedRole"] = ["Choose Leader or Assistant."] });
+    var requestedRole = request.RequestedRole?.Trim().ToLowerInvariant() switch
+    {
+        "president" or "leader" => "President",
+        "vice president" or "assistant" => "Vice President",
+        _ => null
+    };
+    if (requestedRole is null)
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["requestedRole"] = ["Choose President or Vice President."] });
 
     var student = await db.Users.SingleOrDefaultAsync(item => item.UserId == userId && item.AccountStatus == AccountStates.Active, ct);
     if (student is null) return Results.Unauthorized();
@@ -162,9 +168,6 @@ organizations.MapPost("/{organizationId:int}/membership-requests", async (int or
 
     var organization = await db.Organizations.AsNoTracking().SingleOrDefaultAsync(item => item.OrganizationId == organizationId, ct);
     if (organization is null) return Results.NotFound(new { message = "Organization not found." });
-    if (organization.AdviserUserId is null) return Results.Conflict(new { message = "This organization does not have an assigned faculty adviser yet." });
-    var activeAdviser = await db.Users.AnyAsync(item => item.UserId == organization.AdviserUserId && item.AccountType == "FacultyStaff" && item.AccountStatus == AccountStates.Active, ct);
-    if (!activeAdviser) return Results.Conflict(new { message = "This organization’s assigned adviser is not an active faculty / staff account." });
 
     var existing = await db.OrganizationMembershipApprovals.AnyAsync(item => item.StudentUserId == userId && (item.Status == OrganizationMembershipStates.Pending || item.Status == OrganizationMembershipStates.Active), ct);
     if (existing) return Results.Conflict(new { message = "Students may have one pending organization request or one active organization membership at a time. Resolve your current request or membership first." });
@@ -173,7 +176,7 @@ organizations.MapPost("/{organizationId:int}/membership-requests", async (int or
     {
         OrganizationId = organizationId,
         StudentUserId = userId,
-        RequestedRole = request.RequestedRole.Equals("Leader", StringComparison.OrdinalIgnoreCase) ? "Leader" : "Assistant",
+        RequestedRole = requestedRole,
         Status = OrganizationMembershipStates.Pending,
         RequestedAtUtc = DateTime.UtcNow
     };
@@ -213,8 +216,8 @@ organizations.MapPost("/adviser/requests/{requestId:int}/decision", async (int r
             return Results.Conflict(new { message = "Only an active student account can be approved." });
         if (await db.OrganizationMembershipApprovals.AnyAsync(item => item.StudentUserId == membership.StudentUserId && item.MembershipRequestId != membership.MembershipRequestId && item.Status == OrganizationMembershipStates.Active, ct))
             return Results.Conflict(new { message = "This student already has an active membership in another organization. Students may belong to one organization at a time." });
-        if (membership.RequestedRole == "Leader" && await db.OrganizationMembershipApprovals.AnyAsync(item => item.OrganizationId == membership.OrganizationId && item.RequestedRole == "Leader" && item.Status == OrganizationMembershipStates.Active, ct))
-            return Results.Conflict(new { message = "This organization already has an active Leader. Reject this request or ask the student to request Assistant." });
+        if ((membership.RequestedRole is "President" or "Leader") && await db.OrganizationMembershipApprovals.AnyAsync(item => item.OrganizationId == membership.OrganizationId && (item.RequestedRole == "President" || item.RequestedRole == "Leader") && item.Status == OrganizationMembershipStates.Active, ct))
+            return Results.Conflict(new { message = "This organization already has an active President. Reject this request or ask the student to request Vice President." });
         membership.Status = OrganizationMembershipStates.Active;
     }
     else membership.Status = OrganizationMembershipStates.Rejected;

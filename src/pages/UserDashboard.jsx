@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import DashboardLayout from '../components/DashboardLayout'
-import { apiRequest, authRequest } from '../services/authApi'
+import Profile from '../components/Profile'
+import { apiRequest } from '../services/authApi'
 import '../styles/Dashboard.css'
 import '../styles/UserDashboard.css'
 
@@ -15,8 +16,17 @@ const userSections = [
   { id: 'profile', label: 'Profile', icon: 'fa-user' },
 ]
 
+const officialOrganizations = ['PARSERS', 'Technocrats', 'The Equationers']
+
 function Icon({ name }) {
   return <i className={`fa-solid ${name}`} aria-hidden="true" />
+}
+
+function displayOrganizationRole(role = '') {
+  const normalized = role.toLowerCase()
+  if (normalized === 'leader' || normalized === 'president') return 'President'
+  if (normalized === 'assistant' || normalized === 'vice president') return 'Vice President'
+  return role
 }
 
 function statusClass(status = '') {
@@ -135,7 +145,7 @@ function UserBookDetails({ user, preview, onBack, onSubmitted, bookingDraft }) {
     const role = String(membership.role || membership.requestedRole || membership.membershipRole || membership.organizationRole || organizationRole || '').toLowerCase()
     const name = membership.organizationName || membership.name || membership.organization?.name || membership.orgName
     const adviserApproved = membership.adviserApproved === true || String(membership.approvedByRole || '').toLowerCase() === 'faculty adviser' || String(membership.approvedByRole || '').toLowerCase() === 'org adviser'
-    const eligible = accountType === 'Faculty / Staff' || (['leader', 'assistant'].includes(role) && membership.isActive !== false && ['active', 'approved'].includes(status) && adviserApproved)
+    const eligible = accountType === 'Faculty / Staff' || (['leader', 'assistant', 'president', 'vice president'].includes(role) && membership.isActive !== false && ['active', 'approved'].includes(status) && adviserApproved)
     return eligible && name ? [{ name, role }] : []
   })
   const organizationChoices = accountType === 'Student' ? eligibleOrganizationChoices.slice(0, 1) : eligibleOrganizationChoices
@@ -193,7 +203,7 @@ function UserBookDetails({ user, preview, onBack, onSubmitted, bookingDraft }) {
       if (duration <= 0) return setNotice('Expected end time must be later than start time.')
       if (duration > 4) return setNotice('A booking request can be up to 4 hours long. Adjust the requested times to continue.')
       if (Number(form.attendees) < 1) return setNotice('Enter at least one participant.')
-      if (form.bookingFor === 'Organization / Department' && !canBookForOrganization) return setNotice('Organization / Department booking requires an active Leader or Assistant membership approved by that organization’s faculty adviser, or a faculty / staff requester.')
+      if (form.bookingFor === 'Organization / Department' && !canBookForOrganization) return setNotice('Organization / Department booking requires an active President or Vice President membership approved by that organization’s faculty adviser, or a faculty / staff requester.')
     }
     if (step === 2) {
       if (!requester.classification || !requester.name.trim() || !requester.contactNumber.trim() || !requester.address.trim()) return setNotice('Complete all requester information before continuing.')
@@ -274,7 +284,7 @@ function UserBookDetails({ user, preview, onBack, onSubmitted, bookingDraft }) {
                 const disabled = type === 'Organization / Department' && !canBookForOrganization
                 return <button type="button" key={type} disabled={disabled} aria-disabled={disabled} className={`${form.bookingFor === type ? 'selected' : ''} ${disabled ? 'user-type-unavailable' : ''}`} onClick={() => { update('bookingFor', type); setRequester(current => ({ ...current, organization: type === 'Organization / Department' ? current.organization && current.organization !== 'Regular' ? current.organization : organizationChoices[0]?.name || '' : 'Regular' })); setNotice('') }}>{type}</button>
               })}
-            </div>{form.bookingFor === 'Organization / Department' && accountType === 'Student' && <small className="user-field-help">Choose an organization where you have an adviser-approved Leader or Assistant membership. Applying for a role does not grant booking access.</small>}{accountType === 'Faculty / Staff' && form.bookingFor === 'Personal Use' && <small className="user-field-help">Faculty / staff personal-use bookings are charged at the outsider rate: ₱15,000 per 4-hour block.</small>}{form.bookingFor === 'Organization / Department' && accountType !== 'Outsider' && <small className="user-field-help">Recognized school organization / academic program bookings are free and prioritized. Only students with an active Leader or Assistant membership approved by that organization’s faculty adviser may book for it. Faculty / staff may submit organization / department requests.</small>}{accountType === 'Student' && !canBookForOrganization && <small className="user-field-help">Organization booking is available after the organization’s faculty adviser approves your Leader or Assistant membership. Ask the adviser assigned to that organization about joining or checking your request.</small>}</fieldset>
+            </div>{form.bookingFor === 'Organization / Department' && accountType === 'Student' && <small className="user-field-help">Choose an organization where you have an adviser-approved President or Vice President membership. Applying for a role does not grant booking access.</small>}{accountType === 'Faculty / Staff' && form.bookingFor === 'Personal Use' && <small className="user-field-help">Faculty / staff personal-use bookings are charged at the outsider rate: ₱15,000 per 4-hour block.</small>}{form.bookingFor === 'Organization / Department' && accountType !== 'Outsider' && <small className="user-field-help">Recognized school organization / academic program bookings are free and prioritized. Only students with an active President or Vice President membership approved by that organization’s faculty adviser may book for it. Faculty / staff may submit organization / department requests.</small>}{accountType === 'Student' && !canBookForOrganization && <small className="user-field-help">Organization booking is available after the organization’s faculty adviser approves your President or Vice President membership. Ask the adviser assigned to that organization about joining or checking your request.</small>}</fieldset>
             <label className="user-form-field"><span>Purpose of Booking</span><textarea value={form.purpose} onChange={event => update('purpose', event.target.value)} placeholder="Explain the purpose of your booking" required /></label>
           </div>
         </section>
@@ -298,7 +308,7 @@ function UserBookDetails({ user, preview, onBack, onSubmitted, bookingDraft }) {
             <header><h2>Information</h2><p>Please fill up completely and submit at least 2 days before the date of activity.</p></header>
             <div className="user-booking-fields">
               <label className="user-form-field"><span>Applicant Classification</span><input value={requester.classification} readOnly aria-readonly="true" /><small className="user-field-help">Set from your account type.</small></label>
-              <label className="user-form-field"><span>Dept. / Organization</span><select required={form.bookingFor === 'Organization / Department'} value={requester.organization} onChange={event => setRequester(current => ({ ...current, organization: event.target.value }))}>{form.bookingFor !== 'Organization / Department' && <option value="Regular">Regular / Personal booking</option>}<option value="">Select organization / department</option>{organizationChoices.map(option => <option key={option.name} value={option.name}>{option.name}{accountType === 'Student' ? ` · ${option.role}` : ''}</option>)}{accountType === 'Faculty / Staff' && <option value="Other">Other school program / department</option>}</select>{requester.organization === 'Other' && accountType === 'Faculty / Staff' && <input aria-label="Enter school program or department name" required={form.bookingFor === 'Organization / Department'} value={organizationOther} onChange={event => setOrganizationOther(event.target.value)} placeholder="Enter school program or department" />}{form.bookingFor === 'Organization / Department' && accountType === 'Student' && organizationChoices.length === 0 && <small className="user-field-help">No adviser-approved Leader or Assistant membership is linked to your account yet. Contact the organization’s faculty adviser to request membership or check its status.</small>}</label>
+              <label className="user-form-field"><span>Dept. / Organization</span><select required={form.bookingFor === 'Organization / Department'} value={requester.organization} onChange={event => setRequester(current => ({ ...current, organization: event.target.value }))}>{form.bookingFor !== 'Organization / Department' && <option value="Regular">Regular / Personal booking</option>}<option value="">Select organization / department</option>{organizationChoices.map(option => <option key={option.name} value={option.name}>{option.name}{accountType === 'Student' ? ` · ${displayOrganizationRole(option.role)}` : ''}</option>)}{accountType === 'Faculty / Staff' && <option value="Other">Other school program / department</option>}</select>{requester.organization === 'Other' && accountType === 'Faculty / Staff' && <input aria-label="Enter school program or department name" required={form.bookingFor === 'Organization / Department'} value={organizationOther} onChange={event => setOrganizationOther(event.target.value)} placeholder="Enter school program or department" />}{form.bookingFor === 'Organization / Department' && accountType === 'Student' && organizationChoices.length === 0 && <small className="user-field-help">No adviser-approved President or Vice President membership is linked to your account yet. Contact the organization’s faculty adviser to request membership or check its status.</small>}</label>
               <label className="user-form-field"><span>Name of Requester</span><input value={requester.name} onChange={event => setRequester(current => ({ ...current, name: event.target.value }))} placeholder="Enter requester name" required /></label>
               <label className="user-form-field"><span>Contact Number</span><input type="tel" value={requester.contactNumber} onChange={event => setRequester(current => ({ ...current, contactNumber: event.target.value }))} placeholder="09XXXXXXXXX" required /></label>
               <label className="user-form-field"><span>Address</span><input value={requester.address} onChange={event => setRequester(current => ({ ...current, address: event.target.value }))} placeholder="Enter address" required /></label>
@@ -371,12 +381,21 @@ function UserOrganizations({ user, preview, embedded = false }) {
   const [memberships, setMemberships] = useState([])
   const [adviserRequests, setAdviserRequests] = useState([])
   const [organizationId, setOrganizationId] = useState('')
-  const [requestedRole, setRequestedRole] = useState('Assistant')
+  const [requestedRole, setRequestedRole] = useState('Vice President')
   const [loading, setLoading] = useState(!preview)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const isFaculty = ['FacultyStaff', 'Faculty / Staff'].includes(user.accountType)
+  const availableOrganizations = officialOrganizations.map(organizationName => {
+    const organization = organizations.find(item => item.organizationName.trim().toLowerCase() === organizationName.toLowerCase())
+    return {
+      organizationName,
+      organizationId: organization?.organizationId,
+      hasAdviser: organization?.hasAdviser === true,
+    }
+  })
+  const selectedOrganizationAvailable = availableOrganizations.some(item => item.organizationId != null && String(item.organizationId) === organizationId)
 
   const fetchOrganizationData = useCallback(async () => {
     const [orgList, myMemberships] = await Promise.all([apiRequest('/organizations'), apiRequest('/organizations/mine')])
@@ -426,7 +445,7 @@ function UserOrganizations({ user, preview, embedded = false }) {
     event.preventDefault(); setSaving(true); setNotice(''); setError('')
     try {
       await apiRequest(`/organizations/${organizationId}/membership-requests`, { method: 'POST', body: { requestedRole } })
-      setNotice('Request sent. You can book for this organization only after its faculty adviser approves it.')
+      setNotice('Request sent. It will remain pending until a faculty adviser reviews it.')
       await load(true)
     } catch (requestError) { setError(requestError.message || 'Could not submit membership request.') }
     finally { setSaving(false) }
@@ -443,26 +462,26 @@ function UserOrganizations({ user, preview, embedded = false }) {
   }
 
   return <>
-    {!embedded && <div className="workspace-page-heading"><div><p className="workspace-eyebrow">MY ACCOUNT</p><h1>My Organization</h1><p>Students can belong to one school organization and request one role: Leader or Assistant.</p></div><button className="workspace-secondary-button" type="button" onClick={() => load(true)} disabled={loading}><Icon name="fa-arrows-rotate" /> Refresh</button></div>}
+    {!embedded && <div className="workspace-page-heading"><div><p className="workspace-eyebrow">MY ACCOUNT</p><h1>My Organization</h1><p>Students can belong to one COTE organization and request one role: President or Vice President.</p></div><button className="workspace-secondary-button" type="button" onClick={() => load(true)} disabled={loading}><Icon name="fa-arrows-rotate" /> Refresh</button></div>}
     {embedded && <div className="user-profile-organization-heading"><div><h3>Organization Access</h3><p>Student membership and gym booking eligibility</p></div><button className="workspace-secondary-button" type="button" onClick={() => load(true)} disabled={loading}><Icon name="fa-arrows-rotate" /> Refresh</button></div>}
-    {preview ? <div className="user-home-empty"><strong>One organization at a time</strong><span>Students may request Leader or Assistant for one organization. Its faculty adviser approves the role before organization booking is enabled.</span></div> : <>
+    {preview ? <div className="user-home-empty"><strong>One organization at a time</strong><span>Students may request President or Vice President for one organization. Its faculty adviser approves the role before organization booking is enabled.</span></div> : <>
       {notice && <p className="user-membership-notice success" role="status">{notice}</p>}{error && <p className="user-membership-notice error" role="alert">{error}</p>}
       {loading ? <div className="user-home-empty"><span>Loading organizations…</span></div> : <>
-        {!isFaculty && !memberships.some(item => ['pending', 'active'].includes(String(item.status || '').toLowerCase())) && <section className="workspace-panel user-membership-panel"><header><h2>Request an organization role</h2><p>Choose one organization and apply as its Leader or Assistant. Your faculty adviser must approve the request before you can book the gym for it.</p></header>
+        {!isFaculty && !memberships.some(item => ['pending', 'active'].includes(String(item.status || '').toLowerCase())) && <section className="workspace-panel user-membership-panel"><header><h2>Request an organization role</h2><p>Choose one COTE organization and apply as its President or Vice President. Your faculty adviser must approve the request before you can book the gym for it.</p></header>
           <form className="user-membership-request-form" onSubmit={submitMembership}>
-            <label className="user-form-field"><span>Organization</span><select value={organizationId} onChange={event => setOrganizationId(event.target.value)} required><option value="">Choose an organization</option>{organizations.filter(item => item.hasAdviser).map(item => <option key={item.organizationId} value={item.organizationId}>{item.organizationName}</option>)}</select></label>
-            <label className="user-form-field"><span>Applying as</span><select value={requestedRole} onChange={event => setRequestedRole(event.target.value)}><option>Leader</option><option>Assistant</option></select></label>
-            <button className="workspace-primary-button" type="submit" disabled={saving || !organizationId}><Icon name="fa-paper-plane" /> Send request</button>
+            <label className="user-form-field"><span>Organization</span><select value={organizationId} onChange={event => setOrganizationId(event.target.value)} required><option value="">Choose an organization</option>{availableOrganizations.map(item => <option key={item.organizationName} value={item.organizationId || `unavailable-${item.organizationName}`} disabled={!item.organizationId}>{item.organizationName}{!item.organizationId ? ' · Not configured' : !item.hasAdviser ? ' · Adviser assignment pending' : ''}</option>)}</select></label>
+            <label className="user-form-field"><span>Applying as</span><select value={requestedRole} onChange={event => setRequestedRole(event.target.value)}><option>President</option><option>Vice President</option></select></label>
+            <button className="workspace-primary-button" type="submit" disabled={saving || !selectedOrganizationAvailable}><Icon name="fa-paper-plane" /> Send request</button>
           </form>
-          {!organizations.some(item => item.hasAdviser) && <small className="user-field-help">No organizations with an assigned adviser are available yet. Contact the admin or your faculty adviser.</small>}
+          {availableOrganizations.some(item => item.organizationId && !item.hasAdviser) && <small className="user-field-help">You can submit a request now. It will stay pending until an active faculty adviser is assigned and reviews it.</small>}
         </section>}
 
-        <section className="workspace-panel user-membership-panel"><header><h2>{isFaculty ? 'My adviser assignments' : 'My organization membership'}</h2><p>{isFaculty ? 'Requests for organizations assigned to you appear here.' : 'Only one organization membership is allowed. Active, adviser-approved Leader or Assistant status enables gym booking for that organization.'}</p></header>
-          {memberships.length ? <div className="user-membership-list">{memberships.map(item => <article key={item.membershipRequestId}><div><strong>{item.organizationName}</strong><span>Applied as {item.requestedRole} · {new Date(item.requestedAtUtc).toLocaleDateString()}</span>{item.adviserNote && <small>Adviser note: {item.adviserNote}</small>}</div><span className={`user-booking-status user-status-${statusClass(item.status)}`}>{item.status}</span></article>)}</div> : <div className="user-home-empty"><strong>No organization request yet</strong><span>Your one organization request and adviser’s decision will appear here.</span></div>}
+        <section className="workspace-panel user-membership-panel"><header><h2>{isFaculty ? 'My adviser assignments' : 'My organization membership'}</h2><p>{isFaculty ? 'Requests for organizations assigned to you appear here.' : 'Only one organization membership is allowed. Active, adviser-approved President or Vice President status enables gym booking for that organization.'}</p></header>
+          {memberships.length ? <div className="user-membership-list">{memberships.map(item => <article key={item.membershipRequestId}><div><strong>{item.organizationName}</strong><span>Applied as {displayOrganizationRole(item.requestedRole)} · {new Date(item.requestedAtUtc).toLocaleDateString()}</span>{item.adviserNote && <small>Adviser note: {item.adviserNote}</small>}</div><span className={`user-booking-status user-status-${statusClass(item.status)}`}>{item.status}</span></article>)}</div> : <div className="user-home-empty"><strong>No organization request yet</strong><span>Your one organization request and adviser’s decision will appear here.</span></div>}
         </section>
 
         {isFaculty && <section className="workspace-panel user-membership-panel"><header><h2>Pending membership approvals</h2><p>Review the student’s requested role for an organization assigned to you.</p></header>
-          {adviserRequests.length ? <div className="user-membership-list">{adviserRequests.map(item => <article key={item.membershipRequestId}><div><strong>{item.studentName} · {item.requestedRole}</strong><span>{item.organizationName} · {item.programDepartment || 'Program not listed'} · {item.email}</span><small>Requested {new Date(item.requestedAtUtc).toLocaleDateString()}</small></div><div className="user-membership-actions"><button type="button" onClick={() => reviewMembership(item.membershipRequestId, 'approve')} disabled={saving}>Approve</button><button type="button" onClick={() => reviewMembership(item.membershipRequestId, 'reject')} disabled={saving}>Reject</button></div></article>)}</div> : <div className="user-home-empty"><strong>No pending requests</strong><span>New membership requests for your organizations will appear here.</span></div>}
+          {adviserRequests.length ? <div className="user-membership-list">{adviserRequests.map(item => <article key={item.membershipRequestId}><div><strong>{item.studentName} · {displayOrganizationRole(item.requestedRole)}</strong><span>{item.organizationName} · {item.programDepartment || 'Program not listed'} · {item.email}</span><small>Requested {new Date(item.requestedAtUtc).toLocaleDateString()}</small></div><div className="user-membership-actions"><button type="button" onClick={() => reviewMembership(item.membershipRequestId, 'approve')} disabled={saving}>Approve</button><button type="button" onClick={() => reviewMembership(item.membershipRequestId, 'reject')} disabled={saving}>Reject</button></div></article>)}</div> : <div className="user-home-empty"><strong>No pending requests</strong><span>New membership requests for your organizations will appear here.</span></div>}
         </section>}
       </>}
     </>}
@@ -483,7 +502,7 @@ function UserAbout({ onNavigate }) {
     </section>
 
     <section className="user-about-cards" aria-label="Who can book">
-      <article><span><Icon name="fa-people-group" /></span><h3>School organizations</h3><p>Organization bookings are free and prioritized. Student Leaders or Assistants may request a booking for their organization after their faculty adviser approves their role.</p></article>
+      <article><span><Icon name="fa-people-group" /></span><h3>School organizations</h3><p>Organization bookings are free and prioritized. Student Presidents or Vice Presidents may request a booking for their organization after their faculty adviser approves their role.</p></article>
       <article><span><Icon name="fa-chalkboard-user" /></span><h3>Faculty &amp; Staff</h3><p>Faculty and staff can submit requests for department use or personal use. Personal-use requests follow the applicable outsider fee.</p></article>
       <article><span><Icon name="fa-user" /></span><h3>Outsiders</h3><p>Outsider requests are reviewed by staff. If approved, the fee is ₱15,000 per 4-hour period and is paid at the campus cashier.</p></article>
     </section>
@@ -702,117 +721,8 @@ function UserPlaceholder({ section, user, preview, onNavigate, onUserUpdate, pro
   }[section] || ['My organization', 'View your organization role and booking access.', 'fa-people-group']
   return <>
     {section !== 'profile' && <div className="workspace-page-heading"><div><p className="workspace-eyebrow">MY ACCOUNT</p><h1>{meta[0]}</h1><p>{meta[1]}</p></div>{section === 'calendar' && <button className="workspace-primary-button" onClick={() => onNavigate('book')}><Icon name="fa-plus" /> Book Now</button>}</div>}
-    {section === 'about' ? <UserAbout onNavigate={onNavigate} /> : section === 'profile' ? <UserProfile user={user} preview={preview} onUserUpdate={onUserUpdate} view={profileView} setView={setProfileView} /> : <div className="user-home-empty"><span className="empty-state-icon"><Icon name={meta[2]} /></span><strong>{preview ? 'Example screen' : 'This section is not connected yet'}</strong><span>{preview ? 'This workspace is showing design preview data.' : 'Live information will appear here when the related feature is connected.'}</span></div>}
+    {section === 'about' ? <UserAbout onNavigate={onNavigate} /> : section === 'profile' ? <Profile user={user} preview={preview} onUserUpdate={onUserUpdate} view={profileView} setView={setProfileView} organizationContent={<UserOrganizations user={user} preview={preview} embedded />} /> : <div className="user-home-empty"><span className="empty-state-icon"><Icon name={meta[2]} /></span><strong>{preview ? 'Example screen' : 'This section is not connected yet'}</strong><span>{preview ? 'This workspace is showing design preview data.' : 'Live information will appear here when the related feature is connected.'}</span></div>}
   </>
-}
-
-function UserProfile({ user, preview, onUserUpdate, view, setView }) {
-  const [passwordVisible, setPasswordVisible] = useState({ current: false, next: false, confirm: false })
-  const [editing, setEditing] = useState(false)
-  const [photo, setPhoto] = useState(() => { try { return localStorage.getItem(`kalampusan.profile-photo.${user.userId || user.email}`) || '' } catch { return '' } })
-  const [notice, setNotice] = useState('')
-  const [noticeType, setNoticeType] = useState('success')
-  const [saving, setSaving] = useState(false)
-  const [details, setDetails] = useState({ fullName: user.fullName || '', address: user.address || '', contactNumber: user.contactNumber || '', programDepartment: user.programDepartment || '' })
-  const [preferences, setPreferences] = useState(() => {
-    try { return { language: 'English (United States)', theme: 'System Adaptive (Light Theme)', emailUpdates: true, maintenanceAlerts: true, eventReminders: false, ...JSON.parse(localStorage.getItem(`kalampusan.profile-preferences.${user.userId || user.email}`) || '{}') } }
-    catch { return { language: 'English (United States)', theme: 'System Adaptive (Light Theme)', emailUpdates: true, maintenanceAlerts: true, eventReminders: false } }
-  })
-  const passwordFields = [
-    { id: 'current', label: 'Current Password' },
-    { id: 'next', label: 'New Password' },
-    { id: 'confirm', label: 'Confirm Password' },
-  ]
-
-  const savePreferences = next => {
-    setPreferences(next)
-    try { localStorage.setItem(`kalampusan.profile-preferences.${user.userId || user.email}`, JSON.stringify(next)) } catch { /* Preferences stay available for this session. */ }
-  }
-  const handlePhoto = event => {
-    const file = event.target.files?.[0]
-    if (!file) return
-    if (!file.type.startsWith('image/')) { setNoticeType('error'); setNotice('Choose an image file to use as your profile picture.'); return }
-    if (file.size > 2 * 1024 * 1024) { setNoticeType('error'); setNotice('Please choose an image smaller than 2 MB.'); return }
-    const reader = new FileReader()
-    reader.onload = () => {
-      const image = String(reader.result)
-      setPhoto(image)
-      try { localStorage.setItem(`kalampusan.profile-photo.${user.userId || user.email}`, image); window.dispatchEvent(new CustomEvent('kalampusan:profile-photo', { detail: image })); setNoticeType('success'); setNotice('Profile picture updated on this device.') }
-      catch { setNoticeType('error'); setNotice('This image could not be saved in this browser. Try a smaller image.') }
-    }
-    reader.readAsDataURL(file)
-    event.target.value = ''
-  }
-  const saveDetails = async event => {
-    event.preventDefault(); setNotice(''); setSaving(true)
-    if (!/^[\p{L}][\p{L}\p{M}\s.'’-]*$/u.test(details.fullName.trim())) { setSaving(false); setNoticeType('error'); setNotice('Enter a name using letters and standard name punctuation.'); return }
-    if (details.contactNumber && details.contactNumber.replace(/\D/g, '').length < 7) { setSaving(false); setNoticeType('error'); setNotice('Enter a valid contact number, or leave it blank.'); return }
-    try {
-      const updated = preview ? details : await authRequest('/profile', { body: details })
-      onUserUpdate?.(updated)
-      setDetails(current => ({ ...current, ...updated }))
-      setEditing(false); setView('overview'); setNoticeType('success'); setNotice('Your profile details have been saved.')
-    } catch (error) { setNoticeType('error'); setNotice(error.message || 'Could not save your profile. Please try again.') }
-    finally { setSaving(false) }
-  }
-  const changePassword = async event => {
-    event.preventDefault(); setNotice('')
-    const formElement = event.currentTarget
-    const form = new FormData(formElement)
-    const currentPassword = form.get('currentPassword'), newPassword = form.get('newPassword'), confirmPassword = form.get('confirmPassword')
-    if (newPassword !== confirmPassword) { setNoticeType('error'); setNotice('The new passwords do not match.'); return }
-    if (!/^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,64}$/.test(newPassword)) { setNoticeType('error'); setNotice('Use 8–64 characters with an uppercase letter, a number, and a special character.'); return }
-    setSaving(true)
-    try {
-      if (!preview) await authRequest('/change-password', { body: { currentPassword, newPassword } })
-      formElement.reset(); setView('overview'); setNoticeType('success'); setNotice(preview ? 'Password form is ready in preview.' : 'Your password has been changed.')
-    } catch (error) { setNoticeType('error'); setNotice(error.message || 'Could not change your password. Please try again.') }
-    finally { setSaving(false) }
-  }
-
-  return <section className={`user-profile-page user-profile-page-${view}`}>
-    {view !== 'overview' && <div className="user-profile-subpage-heading"><button type="button" className="user-profile-back-button" onClick={() => { setEditing(false); setView('overview') }} aria-label="Back to My Profile"><Icon name="fa-arrow-left" /></button><div><h2>{view === 'password' ? 'Change Password' : 'Change Profile Details'}</h2><p>{view === 'password' ? 'Choose a new password to keep your account secure.' : 'Update your account information below.'}</p></div></div>}
-    <section className="user-profile-banner">
-      <div className="user-profile-picture-wrap">{photo ? <img src={photo} alt="Profile" className="user-profile-picture" /> : <span className="user-profile-picture user-profile-initials">{(user.fullName || 'User').split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase()}</span>}
-        <label className="user-profile-photo-button" title="Change profile picture"><Icon name="fa-camera" /><span>Change photo</span><input type="file" accept="image/*" onChange={handlePhoto} aria-label="Choose a profile picture" /></label>
-      </div>
-      <div className="user-profile-identity"><div className="user-profile-name-row"><h2>{user.fullName || 'Campus User'}</h2><span className="user-profile-verified"><Icon name="fa-circle-check" /> VERIFIED USER</span></div><p>{user.studentId ? `Student ID: ${user.studentId} · ` : ''}{user.programDepartment || 'College of Technology · Bachelor of Science in Information Technology (BSIT)'}</p><p>{user.accountType === 'FacultyStaff' ? 'Faculty / Staff' : user.accountType || 'Student'}{user.organizationName ? ` · ${user.organizationName}` : ''}</p></div>
-    </section>
-    {notice && <p className={`user-profile-notice user-profile-notice-${noticeType}`} role={noticeType === 'error' ? 'alert' : 'status'}><Icon name={noticeType === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check'} /><span>{notice}</span></p>}
-    <div className="user-profile-columns">
-      <section className="user-profile-card user-profile-account">
-        <div className="user-profile-card-heading"><h3>Account Information</h3>{!editing && view === 'overview' && <button type="button" className="user-profile-outline-button" onClick={() => { setDetails({ fullName: user.fullName || '', address: user.address || '', contactNumber: user.contactNumber || '', programDepartment: user.programDepartment || '' }); setEditing(true); setView('details') }}>Change Details</button>}</div>
-        <form onSubmit={saveDetails}>
-          <label className="user-profile-detail-field"><span>Full Name <b>*</b></span><input required minLength="2" maxLength="100" disabled={!editing} value={details.fullName} onChange={event => setDetails(current => ({ ...current, fullName: event.target.value }))} /></label>
-          <label className="user-profile-detail-field"><span>Email Address <b>*</b></span><input type="email" disabled value={user.email || ''} /></label>
-          <label className="user-profile-detail-field"><span>Address</span><input maxLength="200" disabled={!editing} value={details.address} onChange={event => setDetails(current => ({ ...current, address: event.target.value }))} placeholder="Add your address" /></label>
-          <label className="user-profile-detail-field"><span>Contact Number</span><input type="tel" maxLength="20" disabled={!editing} value={details.contactNumber} onChange={event => setDetails(current => ({ ...current, contactNumber: event.target.value }))} placeholder="Add your contact number" /></label>
-          {editing && <label className="user-profile-detail-field"><span>Program / Department</span><input maxLength="120" disabled={user.accountType === 'Outsider'} value={details.programDepartment} onChange={event => setDetails(current => ({ ...current, programDepartment: event.target.value }))} /></label>}
-          <p className="user-profile-updated">Last profile update: {user.updatedAtUtc ? new Date(user.updatedAtUtc).toLocaleDateString() : 'Today'}</p>
-          <div className="user-profile-account-actions">{view === 'overview' && <button type="button" className="user-profile-outline-button" onClick={() => setView('password')}>Change Password</button>}{editing && <><button type="button" className="user-profile-cancel-button" onClick={() => { setEditing(false); setView('overview') }}>Cancel</button><button type="submit" className="user-profile-save" disabled={saving}>{saving ? 'Saving…' : 'Save Details'}</button></>}</div>
-        </form>
-      </section>
-      <section className="user-profile-card user-profile-preferences">
-        <h3>System Preferences</h3>
-        <label className="user-profile-detail-field"><span>Default Display Language</span><select value={preferences.language} onChange={event => savePreferences({ ...preferences, language: event.target.value })}><option>English (United States)</option><option>Filipino</option></select></label>
-        <label className="user-profile-detail-field"><span>Portal Theme Mode</span><select value={preferences.theme} onChange={event => savePreferences({ ...preferences, theme: event.target.value })}><option>System Adaptive (Light Theme)</option><option>Light Theme</option><option>Dark Theme</option></select></label>
-        <h4>Notification Rules</h4>
-        {[['emailUpdates', 'School Email Updates', 'Receive booking approvals and status logs immediately.'], ['maintenanceAlerts', 'Real-time Maintenance Alerts', 'Get urgent notifications on physical facility closures.'], ['eventReminders', 'Event Reminders', 'Receive a reminder email 2 hours before your schedule.']].map(([key, title, description]) => <label className="user-profile-toggle-row" key={key}><span><strong>{title}</strong><small>{description}</small></span><input type="checkbox" checked={preferences[key]} onChange={event => savePreferences({ ...preferences, [key]: event.target.checked })} /></label>)}
-      </section>
-    </div>
-    {view === 'overview' && <UserOrganizations user={user} preview={preview} embedded />}
-    {view === 'password' && <section className="user-profile-card user-profile-password" id="user-change-password">
-      <h3>Change Password</h3>
-      <form onSubmit={changePassword}>
-        {passwordFields.map(field => <label className="user-profile-field" key={field.id}>
-          <span>{field.label} <b>*</b></span>
-          <span className="user-profile-input-wrap"><input name={field.id === 'current' ? 'currentPassword' : field.id === 'next' ? 'newPassword' : 'confirmPassword'} required minLength={field.id === 'current' ? undefined : 8} maxLength={64} type={passwordVisible[field.id] ? 'text' : 'password'} autoComplete={field.id === 'current' ? 'current-password' : 'new-password'} placeholder={`Enter ${field.label.toLowerCase()}`} /><button type="button" aria-label={`${passwordVisible[field.id] ? 'Hide' : 'Show'} ${field.label.toLowerCase()}`} onClick={() => setPasswordVisible(current => ({ ...current, [field.id]: !current[field.id] }))}><Icon name={passwordVisible[field.id] ? 'fa-eye-slash' : 'fa-eye'} /></button></span>
-          {field.id === 'next' && <span className="user-profile-password-rules"><strong>For a stronger password:</strong><span>At least 8 characters</span><span>At least one uppercase letter</span><span>At least one number</span><span>At least one special character</span><span>Use a password you don’t use for another account.</span></span>}
-        </label>)}
-        <button className="user-profile-save" type="submit" disabled={saving}>{saving ? 'Updating…' : 'Update Password'}</button>
-      </form>
-    </section>}
-  </section>
 }
 
 function UserHelpChat({ onNavigate, onUseDraft, preview }) {
@@ -821,7 +731,7 @@ function UserHelpChat({ onNavigate, onUseDraft, preview }) {
   const [busy, setBusy] = useState(false)
   const [messages, setMessages] = useState([{ role: 'assistant', content: 'Hi! I can explain the booking steps and rules, or help you prepare. I can’t check live availability or submit a booking yet.' }])
   const scrollRef = useRef(null)
-  const suggestions = ['How do I book?', 'Where is the gym?', 'Can I book for my organization?', 'How do I request Leader or Assistant access?', 'What fees apply to personal use?']
+  const suggestions = ['How do I book?', 'Where is the gym?', 'Can I book for my organization?', 'How do I request President or Vice President access?', 'What fees apply to personal use?']
 
   const answerLocation = text => /\b(location|address|map|directions|how do i get|how to get)\b/i.test(text) || /\bwhere\b.*\b(kalampusan|gym|campus|facility|venue|there|it)\b/i.test(text)
 
