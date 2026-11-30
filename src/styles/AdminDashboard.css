@@ -291,7 +291,7 @@
 .admin-request-row {
   display: grid;
   min-height: 61px;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
@@ -344,20 +344,6 @@
 .admin-status.is-warning { color: #96721d; background: #fbf4e3; }
 .admin-status.is-neutral { color: #617067; background: #eff3f0; }
 
-.admin-request-actions {
-  display: flex;
-  gap: 5px;
-}
-
-.admin-request-actions button {
-  min-height: 22px;
-  padding: 0 7px;
-  border: 0;
-  border-radius: 4px;
-  font-size: 7px;
-  font-weight: 700;
-}
-
 .admin-reject-button {
   color: #c63838;
   background: #ffebeb;
@@ -368,30 +354,33 @@
   background: var(--admin-green);
 }
 
-.admin-request-actions button:disabled {
-  cursor: not-allowed;
-  opacity: .58;
-}
-
-.admin-request-actions button:not(:disabled):hover {
-  filter: brightness(.95);
-}
-
 .admin-confirmed-card {
-  min-height: 114px;
+  min-height: 0;
 }
 
 .admin-confirmed-card .admin-card-heading {
-  min-height: 38px;
+  min-height: 0;
+  padding-bottom: 8px;
+}
+
+.admin-confirmed-card .admin-card-heading h2 {
+  font-size: 14px !important;
+}
+
+.admin-confirmed-card .admin-card-heading p {
+  font-size: 10px !important;
+  line-height: 1.4;
 }
 
 .admin-confirmed-event {
+  display: grid;
+  gap: 7px;
   padding: 0 13px 12px;
 }
 
 .admin-confirmed-event article {
   display: flex;
-  min-height: 48px;
+  min-height: 54px;
   align-items: center;
   gap: 9px;
   padding: 8px;
@@ -401,36 +390,35 @@
 
 .admin-confirmed-event article > strong {
   display: grid;
-  width: 31px;
-  height: 30px;
+  width: 38px;
+  height: 32px;
   flex: 0 0 auto;
   place-items: center;
   border-radius: 4px;
   color: #fff;
   background: var(--admin-green);
-  font-size: 8px;
+  font-size: 11px !important;
 }
 
 .admin-confirmed-event article > span {
   display: grid;
   min-width: 0;
+  flex: 1;
   gap: 3px;
 }
 
 .admin-confirmed-event b {
-  overflow: hidden;
   color: #343c37;
-  font-size: 8px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 11px !important;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .admin-confirmed-event small {
-  overflow: hidden;
   color: #8b958e;
-  font-size: 7px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 10px !important;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .admin-alert-card {
@@ -672,16 +660,6 @@
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
-  .admin-request-actions {
-    grid-column: 2;
-    justify-self: end;
-  }
-
-  .admin-request-row > .admin-status {
-    grid-column: 2;
-    grid-row: 1;
-    justify-self: end;
-  }
 }
 
 @media (max-width: 760px) {
@@ -779,10 +757,6 @@
 
   .admin-request-details > span {
     font-size: 7px;
-  }
-
-  .admin-request-actions button {
-    padding: 0 6px;
   }
 
   .admin-overview-aside {

@@ -193,6 +193,7 @@
 :is(.workspace-role-user, .workspace-role-admin, .workspace-role-operator) .workspace-nav-item.is-active > i { color: #86e4b3; }
 :is(.workspace-role-user, .workspace-role-admin, .workspace-role-operator) .workspace-sidebar-bottom { padding-top: 0; }
 .workspace-nav-dot { width: 7px; height: 7px; margin-left: auto; border-radius: 50%; background: #e5b93f; }
+:is(.workspace-role-user, .workspace-role-admin, .workspace-role-operator) .workspace-nav-item > .workspace-nav-dot { width: 7px; height: 7px; flex: 0 0 7px; }
 .workspace-campus-footer { display: grid; gap: 3px; padding: 0 0 16px; }
 .workspace-campus-footer span { display: flex; align-items: center; gap: 6px; color: white; font-size: 14px; font-weight: 600; }
 .workspace-campus-footer span i { width: 7px; height: 7px; border-radius: 50%; background: #e5b93f; }
