@@ -76,19 +76,12 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-if (app.Environment.IsDevelopment())
-{
-    await using var scope = app.Services.CreateAsyncScope();
-    var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
-    await db.Database.MigrateAsync();
-}
-
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
 
 app.MapGet("/api/admin/users", async (AuthDbContext db, CancellationToken ct) =>
     Results.Ok(await db.Users.Include(u => u.Role)
-        .OrderBy(u => u.FullName)
-        .Select(u => new { u.UserId, u.FullName, u.Email, u.AccountType, u.ProgramDepartment, u.AccountStatus, role = u.Role.Name, u.CreatedAtUtc })
+        .OrderBy(u => u.LastName).ThenBy(u => u.FirstName)
+        .Select(u => new { u.UserId, FullName = u.FirstName + " " + u.LastName, u.Email, u.AccountType, u.ProgramDepartment, u.AccountStatus, role = u.Role.Name, u.CreatedAtUtc })
         .ToListAsync(ct)))
     .RequireAuthorization(policy => policy.RequireRole("Admin"));
 
@@ -114,21 +107,28 @@ auth.MapPost("/register", async (RegisterRequest request, AuthDbContext db, IEma
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["contactNumber"] = ["Enter a valid contact number."] });
 
     var normalized = email.ToUpperInvariant();
-    if (await db.Users.AnyAsync(u => u.NormalizedEmail == normalized, ct))
+    var nameParts = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+    if (nameParts.Length < 2)
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["fullName"] = ["Enter both your first and last name."] });
+    if (await db.Users.AnyAsync(u => u.Email.ToUpper() == normalized, ct))
         return Results.Ok(new { message = "If this email can be registered, a verification code will be sent shortly." });
+
+    var memberRole = await db.Roles.SingleOrDefaultAsync(role => role.Name == "Member", ct);
+    if (memberRole is null)
+        return Results.Problem("The Member role is not configured in the database yet.", statusCode: 503);
 
     var user = new User
     {
-        FullName = fullName,
+        FirstName = nameParts[0],
+        LastName = string.Join(' ', nameParts.Skip(1)),
         Email = email,
-        NormalizedEmail = normalized,
         PasswordHash = HashPassword(request.Password),
         AccountType = type,
         ProgramDepartment = string.IsNullOrWhiteSpace(request.ProgramDepartment) ? null : request.ProgramDepartment.Trim(),
         Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim(),
         ContactNumber = string.IsNullOrWhiteSpace(request.ContactNumber) ? null : request.ContactNumber.Trim(),
         AccountStatus = AccountStates.PendingVerification,
-        RoleId = 1,
+        RoleId = memberRole.RoleId,
         TermsAcceptedAtUtc = DateTime.UtcNow
     };
     db.Users.Add(user);
@@ -144,7 +144,7 @@ auth.MapPost("/resend-verification", async (EmailRequest request, AuthDbContext 
     var errors = Validate(request);
     if (errors is not null) return Results.ValidationProblem(errors);
     var normalized = request.Email.Trim().ToUpperInvariant();
-    var user = await db.Users.SingleOrDefaultAsync(u => u.NormalizedEmail == normalized && u.AccountStatus == AccountStates.PendingVerification, ct);
+    var user = await db.Users.SingleOrDefaultAsync(u => u.Email.ToUpper() == normalized && u.AccountStatus == AccountStates.PendingVerification, ct);
     if (user is not null)
     {
         var code = await CreateCodeAsync(db, user, TokenKinds.EmailVerification, ct);
@@ -158,7 +158,7 @@ auth.MapPost("/verify-email", async (VerifyEmailRequest request, AuthDbContext d
 {
     var errors = Validate(request);
     if (errors is not null) return Results.ValidationProblem(errors);
-    var user = await db.Users.SingleOrDefaultAsync(u => u.NormalizedEmail == request.Email.Trim().ToUpperInvariant(), ct);
+    var user = await db.Users.SingleOrDefaultAsync(u => u.Email.ToUpper() == request.Email.Trim().ToUpperInvariant(), ct);
     if (user is null || user.AccountStatus != AccountStates.PendingVerification) return Results.BadRequest(new { message = "That code is invalid or expired. Request a new code and try again." });
     var token = await db.UserTokens.Where(t => t.UserId == user.UserId && t.TokenType == TokenKinds.EmailVerification && t.UsedAtUtc == null)
         .OrderByDescending(t => t.CreatedAtUtc).FirstOrDefaultAsync(ct);
@@ -175,7 +175,7 @@ auth.MapPost("/login", async (LoginRequest request, HttpContext http, AuthDbCont
 {
     var errors = Validate(request);
     if (errors is not null) return Results.ValidationProblem(errors);
-    var user = await db.Users.Include(u => u.Role).SingleOrDefaultAsync(u => u.NormalizedEmail == request.Email.Trim().ToUpperInvariant(), ct);
+    var user = await db.Users.Include(u => u.Role).SingleOrDefaultAsync(u => u.Email.ToUpper() == request.Email.Trim().ToUpperInvariant(), ct);
     var passwordValid = user is not null && VerifyPassword(request.Password, user.PasswordHash);
     if (!passwordValid || user!.AccountStatus != AccountStates.Active)
         return Results.Json(new { message = "Unable to sign in. Check your email, password, and email verification." }, statusCode: 401);
@@ -221,12 +221,50 @@ auth.MapGet("/me", (ClaimsPrincipal principal) =>
     return Results.Ok(new { userId, fullName = principal.FindFirstValue(ClaimTypes.Name), email = principal.FindFirstValue(ClaimTypes.Email), role = principal.FindFirstValue(ClaimTypes.Role) });
 }).RequireAuthorization();
 
+auth.MapPost("/change-password", async (ChangePasswordRequest request, ClaimsPrincipal principal, AuthDbContext db, CancellationToken ct) =>
+{
+    var errors = Validate(request);
+    if (errors is not null) return Results.ValidationProblem(errors);
+    if (!System.Text.RegularExpressions.Regex.IsMatch(request.NewPassword, @"^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,64}$"))
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["newPassword"] = ["Use 8–64 characters with an uppercase letter, a number, and a special character."] });
+    var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (!int.TryParse(userId, out var id)) return Results.Unauthorized();
+    var user = await db.Users.SingleOrDefaultAsync(item => item.UserId == id && item.AccountStatus == AccountStates.Active, ct);
+    if (user is null || !VerifyPassword(request.CurrentPassword, user.PasswordHash)) return Results.BadRequest(new { message = "Your current password is incorrect." });
+    if (request.CurrentPassword == request.NewPassword) return Results.ValidationProblem(new Dictionary<string, string[]> { ["newPassword"] = ["Choose a password different from your current one."] });
+    user.PasswordHash = HashPassword(request.NewPassword);
+    user.UpdatedAtUtc = DateTime.UtcNow;
+    await db.SaveChangesAsync(ct);
+    return Results.Ok(new { message = "Your password has been changed." });
+}).RequireAuthorization();
+
+auth.MapPost("/profile", async (UpdateProfileRequest request, ClaimsPrincipal principal, AuthDbContext db, CancellationToken ct) =>
+{
+    var errors = Validate(request);
+    if (errors is not null) return Results.ValidationProblem(errors);
+    if (!System.Text.RegularExpressions.Regex.IsMatch(request.FullName.Trim(), @"^[\p{L}\p{M}][\p{L}\p{M} .'-]{1,99}$"))
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["fullName"] = ["Enter a valid name using letters and common name punctuation."] });
+    if (!string.IsNullOrWhiteSpace(request.ContactNumber) && !System.Text.RegularExpressions.Regex.IsMatch(request.ContactNumber.Trim(), @"^[+0-9() -]{7,20}$"))
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["contactNumber"] = ["Enter a valid contact number."] });
+    var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (!int.TryParse(userId, out var id)) return Results.Unauthorized();
+    var user = await db.Users.SingleOrDefaultAsync(item => item.UserId == id && item.AccountStatus == AccountStates.Active, ct);
+    if (user is null) return Results.Unauthorized();
+    user.FullName = request.FullName.Trim();
+    user.Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim();
+    user.ContactNumber = string.IsNullOrWhiteSpace(request.ContactNumber) ? null : request.ContactNumber.Trim();
+    if (user.AccountType != "Outsider") user.ProgramDepartment = string.IsNullOrWhiteSpace(request.ProgramDepartment) ? null : request.ProgramDepartment.Trim();
+    user.UpdatedAtUtc = DateTime.UtcNow;
+    await db.SaveChangesAsync(ct);
+    return Results.Ok(new { fullName = user.FullName, address = user.Address, contactNumber = user.ContactNumber, programDepartment = user.ProgramDepartment, updatedAtUtc = user.UpdatedAtUtc });
+}).RequireAuthorization();
+
 auth.MapPost("/forgot-password", async (EmailRequest request, AuthDbContext db, IEmailSender mailer, CancellationToken ct) =>
 {
     var errors = Validate(request);
     if (errors is not null) return Results.ValidationProblem(errors);
     var normalized = request.Email.Trim().ToUpperInvariant();
-    var user = await db.Users.SingleOrDefaultAsync(u => u.NormalizedEmail == normalized && u.AccountStatus == AccountStates.Active, ct);
+    var user = await db.Users.SingleOrDefaultAsync(u => u.Email.ToUpper() == normalized && u.AccountStatus == AccountStates.Active, ct);
     if (user is not null)
     {
         var code = await CreateCodeAsync(db, user, TokenKinds.PasswordReset, ct);
@@ -241,7 +279,7 @@ auth.MapPost("/validate-reset-code", async (VerifyEmailRequest request, AuthDbCo
     var errors = Validate(request);
     if (errors is not null) return Results.ValidationProblem(errors);
     var normalized = request.Email.Trim().ToUpperInvariant();
-    var token = await db.UserTokens.Include(t => t.User).Where(t => t.User.NormalizedEmail == normalized && t.TokenType == TokenKinds.PasswordReset && t.UsedAtUtc == null)
+    var token = await db.UserTokens.Include(t => t.User).Where(t => t.User.Email.ToUpper() == normalized && t.TokenType == TokenKinds.PasswordReset && t.UsedAtUtc == null)
         .OrderByDescending(t => t.CreatedAtUtc).FirstOrDefaultAsync(ct);
     if (token is null || token.ExpiresAtUtc <= DateTime.UtcNow || !await CheckCodeAsync(db, token, request.Code, ct))
         return Results.BadRequest(new { message = "That code is invalid or expired. Request a new code and try again." });
@@ -253,7 +291,7 @@ auth.MapPost("/reset-password", async (ResetPasswordRequest request, AuthDbConte
     var errors = Validate(request);
     if (errors is not null) return Results.ValidationProblem(errors);
     var normalized = request.Email.Trim().ToUpperInvariant();
-    var token = await db.UserTokens.Include(t => t.User).Where(t => t.User.NormalizedEmail == normalized && t.TokenType == TokenKinds.PasswordReset && t.UsedAtUtc == null)
+    var token = await db.UserTokens.Include(t => t.User).Where(t => t.User.Email.ToUpper() == normalized && t.TokenType == TokenKinds.PasswordReset && t.UsedAtUtc == null)
         .OrderByDescending(t => t.CreatedAtUtc).FirstOrDefaultAsync(ct);
     if (token is null || token.ExpiresAtUtc <= DateTime.UtcNow || !await CheckCodeAsync(db, token, request.Code, ct))
         return Results.BadRequest(new { message = "That code is invalid or expired. Request a new code and try again." });
@@ -381,6 +419,6 @@ static void ClearRefreshCookie(HttpContext http) => http.Response.Cookies.Delete
     HttpOnly = true, Secure = http.Request.IsHttps, SameSite = SameSiteMode.Lax, Path = "/api/auth"
 });
 
-static UserResponse ToUserResponse(User user) => new(user.UserId, user.FullName, user.Email, user.AccountType, user.ProgramDepartment, user.Role.Name);
+static UserResponse ToUserResponse(User user) => new(user.UserId, user.FullName, user.Email, user.AccountType, user.ProgramDepartment, user.Role.Name, user.Address, user.ContactNumber, user.CreatedAtUtc, user.UpdatedAtUtc);
 
 

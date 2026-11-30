@@ -1,5 +1,5 @@
 import UserPortal from './UserPortal'
 
-export default function UserDashboard({ user, onLogout, preview = false }) {
-  return <UserPortal user={user} onLogout={onLogout} preview={preview} />
+export default function UserDashboard({ user, onLogout, onUserUpdate, preview = false }) {
+  return <UserPortal user={user} onLogout={onLogout} onUserUpdate={onUserUpdate} preview={preview} />
 }

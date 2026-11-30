@@ -95,7 +95,7 @@ export default function App() {
   else if (page === 'preview' && previewRole === 'User') content = <UserDashboard user={{ fullName: 'Campus User Preview', role: 'Member', accountType: 'Student', organizationRole: 'Leader', organizationName: 'COTE Organization (sample)' }} onLogout={closeRolePreview} preview />
   else if (page === 'account' && user?.role === 'Admin') content = <AdminDashboard user={user} onLogout={logout} />
   else if (page === 'account' && user?.role === 'Operator') content = <OperatorDashboard user={user} onLogout={logout} />
-  else if (page === 'account' && user) content = <UserDashboard user={user} onLogout={logout} />
+  else if (page === 'account' && user) content = <UserDashboard user={user} onLogout={logout} onUserUpdate={updated => setUser(current => ({ ...current, ...updated }))} />
   else if (page === 'account') content = <LoginPage navigate={navigate} onSuccess={finishLogin} />
   else if (page === 'welcome') content = <LandingPage navigate={navigate} onPreview={openRolePreview} />
   else content = <AuthFlowPage page={page} email={email} resetCode={resetCode} setEmail={setEmail} setResetCode={setResetCode} navigate={navigate} />
