@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import DashboardLayout from '../components/DashboardLayout'
+import { authRequest } from '../services/authApi'
 import '../styles/Dashboard.css'
 import '../styles/UserPortal.css'
 
@@ -596,46 +597,174 @@ function NotificationsPage({ notifications, onToggle, onDeleteAll, onMarkAllRead
   </section>
 }
 
-function ProfilePage({ user }) {
+function ProfilePage({ user, onUserUpdate, preview }) {
+  const profileFormRef = useRef(null)
   const [profile, setProfile] = useState({
     fullName: user.fullName || '',
     email: user.email || '',
-    address: user.address || 'Balisong, Argao Cebu',
-    contact: user.phoneNumber || '+63 945 812 3345',
-    language: 'English (United States)',
-    theme: 'System Adaptive (Light Theme)',
+    address: user.address || '',
+    contact: user.contactNumber || user.phoneNumber || '',
+    programDepartment: user.programDepartment || '',
   })
   const [editing, setEditing] = useState(false)
   const [notice, setNotice] = useState('')
+  const [noticeType, setNoticeType] = useState('success')
+  const [saving, setSaving] = useState(false)
   const [passwordOpen, setPasswordOpen] = useState(false)
-  const [preferences, setPreferences] = useState({ school: true, maintenance: true, reminders: false })
+  const [passwordNotice, setPasswordNotice] = useState('')
+  const [preferences, setPreferences] = useState(() => {
+    const defaults = { language: 'English (United States)', theme: 'System Adaptive (Light Theme)', emailUpdates: true, maintenanceAlerts: true, eventReminders: false }
+    try {
+      return { ...defaults, ...JSON.parse(localStorage.getItem(`kalampusan.profile-preferences.${user.userId || user.email}`) || '{}') }
+    } catch {
+      return defaults
+    }
+  })
+  const [photo, setPhoto] = useState(() => {
+    try {
+      return localStorage.getItem(`kalampusan.profile-photo.${user.userId || user.email}`) || ''
+    } catch {
+      return ''
+    }
+  })
   const update = (field, value) => setProfile(current => ({ ...current, [field]: value }))
   const [profileUpdated] = useState(() => dateLabel(new Date().toISOString().slice(0, 10), { month: 'long', day: 'numeric', year: 'numeric' }))
 
+  const saveProfile = async event => {
+    event.preventDefault()
+    setNotice('')
+    setSaving(true)
+    const profileDetails = {
+      fullName: profile.fullName.trim(),
+      address: profile.address.trim(),
+      contactNumber: profile.contact.trim(),
+      programDepartment: profile.programDepartment.trim(),
+    }
+    try {
+      const updated = preview ? profileDetails : await authRequest('/profile', { body: profileDetails })
+      setProfile(current => ({ ...current, ...updated, contact: updated.contactNumber ?? current.contact }))
+      onUserUpdate?.(updated)
+      setEditing(false)
+      setNoticeType('success')
+      setNotice(preview ? 'Profile changes are local to this preview.' : 'Your profile details have been saved.')
+    } catch (error) {
+      setNoticeType('error')
+      setNotice(error.message || 'Could not save your profile. Please try again.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const savePreferences = next => {
+    setPreferences(next)
+    try {
+      localStorage.setItem(`kalampusan.profile-preferences.${user.userId || user.email}`, JSON.stringify(next))
+      setNoticeType('success')
+      setNotice('Preferences saved on this device.')
+    } catch {
+      setNoticeType('error')
+      setNotice('Preferences changed for this visit but could not be saved on this device.')
+    }
+  }
+
+  const handlePhoto = event => {
+    const file = event.target.files?.[0]
+    if (!file) return
+    if (!file.type.startsWith('image/')) {
+      setNoticeType('error')
+      setNotice('Choose an image file to use as your profile picture.')
+      event.target.value = ''
+      return
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setNoticeType('error')
+      setNotice('Please choose an image smaller than 2 MB.')
+      event.target.value = ''
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') {
+        setNoticeType('error')
+        setNotice('Could not read the selected image.')
+        return
+      }
+      try {
+        localStorage.setItem(`kalampusan.profile-photo.${user.userId || user.email}`, reader.result)
+        setPhoto(reader.result)
+        window.dispatchEvent(new CustomEvent('kalampusan:profile-photo', { detail: reader.result }))
+        setNoticeType('success')
+        setNotice('Profile picture saved on this device.')
+      } catch {
+        setNoticeType('error')
+        setNotice('This image could not be saved in this browser. Try a smaller image.')
+      }
+    }
+    reader.onerror = () => {
+      setNoticeType('error')
+      setNotice('Could not read the selected image.')
+    }
+    reader.readAsDataURL(file)
+    event.target.value = ''
+  }
+
+  const changePassword = async event => {
+    event.preventDefault()
+    setPasswordNotice('')
+    const form = new FormData(event.currentTarget)
+    const currentPassword = form.get('currentPassword')
+    const newPassword = form.get('newPassword')
+    const confirmPassword = form.get('confirmPassword')
+    if (newPassword !== confirmPassword) {
+      setPasswordNotice('The new passwords do not match.')
+      return
+    }
+    if (!/^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,64}$/.test(String(newPassword))) {
+      setPasswordNotice('Use 8–64 characters with an uppercase letter, a number, and a special character.')
+      return
+    }
+    setSaving(true)
+    try {
+      if (!preview) await authRequest('/change-password', { body: { currentPassword, newPassword } })
+      setPasswordOpen(false)
+      setPasswordNotice('')
+      setNoticeType(preview ? 'warning' : 'success')
+      setNotice(preview ? 'Password changes are unavailable in preview mode.' : 'Your password has been changed.')
+    } catch (error) {
+      setPasswordNotice(error.message || 'Could not change your password. Please try again.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return <div className="user-profile-page">
-    <section className="workspace-panel user-profile-banner"><span className="user-profile-avatar">{initials(profile.fullName)}</span><div><h2>{profile.fullName}</h2><span className="user-verified-badge"><Icon name="fa-circle-check" /> VERIFIED USER</span><p>{user.userId ? `Student ID: ${user.userId}` : 'Student ID: CTU-ARG-2023-0192'}<br />College of Technology · {user.programDepartment || 'Bachelor of Science in Information Technology (BSIT)'}</p></div></section>
+    <section className="workspace-panel user-profile-banner"><div className="user-profile-avatar-wrap"><span className="user-profile-avatar">{photo ? <img src={photo} alt="Profile" /> : initials(profile.fullName)}</span><label className="user-profile-photo-button" title="Change profile picture"><Icon name="fa-camera" /><input type="file" accept="image/*" onChange={handlePhoto} aria-label="Choose a profile picture" /></label></div><div><h2>{profile.fullName}</h2><span className="user-verified-badge"><Icon name="fa-circle-check" /> VERIFIED USER</span><p>{user.studentId ? `Student ID: ${user.studentId}` : user.userId ? `Student ID: ${user.userId}` : 'Student ID: CTU-ARG-2023-0192'}<br />{profile.programDepartment || 'College of Technology · Bachelor of Science in Information Technology (BSIT)'}</p></div></section>
     <div className="user-profile-grid">
       <section className="workspace-panel user-profile-card"><h2>Account Information</h2>
-        <FormField label="Full Name *"><input value={profile.fullName} onChange={event => update('fullName', event.target.value)} readOnly={!editing} /></FormField>
-        <FormField label="Email Address *"><input type="email" value={profile.email} onChange={event => update('email', event.target.value)} readOnly={!editing} /></FormField>
-        <FormField label="Address *"><input value={profile.address} onChange={event => update('address', event.target.value)} readOnly={!editing} /></FormField>
-        <FormField label="Contact Number *"><input type="tel" value={profile.contact} onChange={event => update('contact', event.target.value)} readOnly={!editing} /></FormField>
-        <small className="user-profile-updated">Last profile update: {profileUpdated}</small>
-        <div className="user-profile-actions"><button className="user-back-button" onClick={() => setPasswordOpen(true)}>Change Password</button><button className="workspace-primary-button" onClick={() => { if (editing) setNotice('Profile updates are not saved because the account API is not connected.'); setEditing(!editing) }}>{editing ? 'Save Details' : 'Change Details'}</button></div>
-        {notice && <p className="user-profile-notice" role="status">{notice}</p>}
+        <form id="user-profile-form" ref={profileFormRef} onSubmit={saveProfile}>
+          <FormField label="Full Name *"><input value={profile.fullName} onChange={event => update('fullName', event.target.value)} disabled={!editing} required minLength="2" maxLength="100" /></FormField>
+          <FormField label="Email Address *"><input type="email" value={profile.email} disabled /></FormField>
+          <FormField label="Address"><input value={profile.address} onChange={event => update('address', event.target.value)} disabled={!editing} maxLength="200" placeholder="Add your address" /></FormField>
+          <FormField label="Contact Number"><input type="tel" value={profile.contact} onChange={event => update('contact', event.target.value)} disabled={!editing} maxLength="20" placeholder="Add your contact number" /></FormField>
+          {editing && <FormField label="Program / Department"><input value={profile.programDepartment} onChange={event => update('programDepartment', event.target.value)} disabled={user.accountType === 'Outsider'} maxLength="120" /></FormField>}
+          <small className="user-profile-updated">Last profile update: {user.updatedAtUtc ? dateLabel(user.updatedAtUtc.slice(0, 10), { month: 'long', day: 'numeric', year: 'numeric' }) : profileUpdated}</small>
+        </form>
+        <div className="user-profile-actions">{editing ? <><button type="button" className="user-back-button" onClick={() => { setEditing(false); setNotice('') }}>Cancel</button><button type="button" className="workspace-primary-button" onClick={() => profileFormRef.current?.requestSubmit()} disabled={saving}>{saving ? 'Saving…' : 'Save Details'}</button></> : <><button type="button" className="user-back-button" onClick={() => { setPasswordNotice(''); setPasswordOpen(true) }}>Change Password</button><button type="button" className="workspace-primary-button" onClick={() => { setNotice(''); setEditing(true) }}>Change Details</button></>}</div>
       </section>
-      <section className="workspace-panel user-profile-card"><h2>System Preferences</h2><p className="user-profile-notice">Preference changes remain in memory for this visit and are not saved to your account.</p>
-        <FormField label="Default Display Language"><select value={profile.language} onChange={event => update('language', event.target.value)}><option>English (United States)</option><option>Filipino</option></select></FormField>
-        <FormField label="Portal Theme Mode"><select value={profile.theme} onChange={event => update('theme', event.target.value)}><option>System Adaptive (Light Theme)</option><option>Dark Theme</option></select></FormField>
+      <section className="workspace-panel user-profile-card"><h2>System Preferences</h2><p className="user-profile-notice">Preferences are saved on this device only.</p>
+        <FormField label="Default Display Language"><select value={preferences.language} onChange={event => savePreferences({ ...preferences, language: event.target.value })}><option>English (United States)</option><option>Filipino</option></select></FormField>
+        <FormField label="Portal Theme Mode"><select value={preferences.theme} onChange={event => savePreferences({ ...preferences, theme: event.target.value })}><option>System Adaptive (Light Theme)</option><option>Dark Theme</option></select></FormField>
         <h3>Notification Rules</h3>
-        {[['school', 'School Email Updates', 'Receive booking approvals and status logs immediately.'], ['maintenance', 'Real-time Maintenance Alerts', 'Get urgent notifications about facility closures.'], ['reminders', 'Event Reminders', 'Receive a reminder email 2 hours before your schedule.']].map(([key, title, detail]) => <label className="user-preference-row" key={key}><span><strong>{title}</strong><small>{detail}</small></span><input type="checkbox" checked={preferences[key]} onChange={() => setPreferences(current => ({ ...current, [key]: !current[key] }))} /><i /></label>)}
+        {[['emailUpdates', 'School Email Updates', 'Receive booking approvals and status logs immediately.'], ['maintenanceAlerts', 'Real-time Maintenance Alerts', 'Get urgent notifications about facility closures.'], ['eventReminders', 'Event Reminders', 'Receive a reminder email 2 hours before your schedule.']].map(([key, title, detail]) => <label className="user-preference-row" key={key}><span><strong>{title}</strong><small>{detail}</small></span><input type="checkbox" checked={preferences[key]} onChange={() => savePreferences({ ...preferences, [key]: !preferences[key] })} /><i /></label>)}
       </section>
     </div>
-    {passwordOpen && <div className="user-modal-backdrop"><form className="user-password-modal" onSubmit={event => { event.preventDefault(); setNotice('Password changes are not saved because the account API is not connected.'); setPasswordOpen(false) }}><h2>Change Password</h2><FormField label="Current Password"><input type="password" autoComplete="current-password" required /></FormField><FormField label="New Password"><input type="password" autoComplete="new-password" minLength="8" required /></FormField><div><button type="button" className="user-back-button" onClick={() => setPasswordOpen(false)}>Cancel</button><button className="workspace-primary-button" type="submit">Update Password</button></div></form></div>}
+    {notice && <p className={`user-profile-notice user-profile-notice-${noticeType}`} role="status">{notice}</p>}
+    {passwordOpen && <div className="user-modal-backdrop"><form className="user-password-modal" onSubmit={changePassword}><h2>Change Password</h2><FormField label="Current Password"><input name="currentPassword" type="password" autoComplete="current-password" required /></FormField><FormField label="New Password"><input name="newPassword" type="password" autoComplete="new-password" minLength="8" maxLength="64" required /></FormField><FormField label="Confirm Password"><input name="confirmPassword" type="password" autoComplete="new-password" minLength="8" maxLength="64" required /></FormField>{passwordNotice && <p className="user-profile-notice user-profile-notice-error" role="alert">{passwordNotice}</p>}<div><button type="button" className="user-back-button" onClick={() => setPasswordOpen(false)}>Cancel</button><button className="workspace-primary-button" type="submit" disabled={saving}>{saving ? 'Updating…' : 'Update Password'}</button></div></form></div>}
   </div>
 }
 
-export default function UserPortal({ user, onLogout, preview = false }) {
+export default function UserPortal({ user, onLogout, onUserUpdate, preview = false }) {
+  const [portalUser, setPortalUser] = useState(user)
   const [activeSection, setActiveSection] = useState('overview')
   const [menuOpen, setMenuOpen] = useState(false)
   const [bookingStep, setBookingStep] = useState(1)
@@ -654,6 +783,9 @@ export default function UserPortal({ user, onLogout, preview = false }) {
   const [currentTime] = useState(() => Date.now())
 
   const unreadCount = notifications.filter(item => item.unread).length
+  const dataNotice = preview
+    ? 'Preview data only. Changes are not sent to account services; profile photos and preferences are saved only on this device.'
+    : 'Booking, feedback, and notification data are samples. Profile details and passwords use account services; photos and preferences stay on this device.'
   const selectedSection = userSections.some(item => item.id === activeSection) ? activeSection : 'overview'
   const selectedBookingIsEligible = selectedBooking
     ? bookingStartTimestamp(selectedBooking) - currentTime >= 48 * 60 * 60 * 1000
@@ -692,7 +824,7 @@ export default function UserPortal({ user, onLogout, preview = false }) {
       title: bookingForm.title,
       date: bookingForm.date,
       time: `${new Date(`1970-01-01T${bookingForm.startTime}`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })} - ${new Date(`1970-01-01T${bookingForm.endTime}`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`,
-      organization: bookingForm.department || user.organizationName || user.fullName,
+      organization: bookingForm.department || portalUser.organizationName || portalUser.fullName,
       status: 'Pending',
       facility: 'Kalampusan Gymnasium',
       court: 'Main Gymnasium',
@@ -736,7 +868,7 @@ export default function UserPortal({ user, onLogout, preview = false }) {
   let pageTitle = 'Dashboard Overview'
   let content
 
-  if (selectedSection === 'overview') content = <UserHome user={user} bookings={bookings} onNavigate={navigate} />
+  if (selectedSection === 'overview') content = <UserHome user={portalUser} bookings={bookings} onNavigate={navigate} />
   else if (selectedSection === 'calendar') {
     pageTitle = 'Gym Scheduling Calendar'
     content = <CalendarPage bookings={bookings} onReserve={beginBookingOnDate} />
@@ -744,7 +876,7 @@ export default function UserPortal({ user, onLogout, preview = false }) {
     pageTitle = bookingScreen === 'submitted' ? 'Booking Specifications' : 'Book Details'
     content = bookingScreen === 'submitted'
       ? <BookingSubmitted booking={selectedBooking} onHome={() => navigate('overview')} onBookings={() => navigate('my-bookings')} />
-      : <BookingWizard step={bookingStep} form={bookingForm} setForm={setBookingForm} user={user} notice={bookingNotice} setNotice={setBookingNotice} onStep={setBookingStep} onExit={() => navigate('overview')} onSubmit={submitBooking} />
+      : <BookingWizard step={bookingStep} form={bookingForm} setForm={setBookingForm} user={portalUser} notice={bookingNotice} setNotice={setBookingNotice} onStep={setBookingStep} onExit={() => navigate('overview')} onSubmit={submitBooking} />
   } else if (selectedSection === 'my-bookings') {
     pageTitle = bookingView === 'list' ? 'My Facility Bookings' : 'Booking Specifications'
     if (bookingView === 'detail') content = <BookingDetails booking={selectedBooking} onBack={() => setBookingView('list')} onCancel={booking => { setSelectedBooking(booking); setBookingView('cancel-review') }} />
@@ -764,8 +896,8 @@ export default function UserPortal({ user, onLogout, preview = false }) {
     content = <NotificationsPage notifications={notifications} onToggle={id => setNotifications(current => current.map(item => item.id === id ? { ...item, unread: false } : item))} onDeleteAll={() => setNotifications([])} onMarkAllRead={() => setNotifications(current => current.map(item => ({ ...item, unread: false })))} />
   } else {
     pageTitle = 'My Profile'
-    content = <ProfilePage user={user} />
+    content = <ProfilePage user={portalUser} onUserUpdate={updated => { setPortalUser(current => ({ ...current, ...updated })); onUserUpdate?.(updated) }} preview={preview} />
   }
 
-  return <DashboardLayout user={user} role="User" sections={userSections} activeSection={selectedSection} onNavigate={navigate} onLogout={onLogout} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(open => !open)} preview={preview} headerTitle={pageTitle} notificationCount={unreadCount}><div className="user-session-notice" role="note"><Icon name="fa-circle-info" /><span>Sample data only. Bookings, feedback, notifications, and profile changes are not synced and may reset when you reload or leave the portal.</span></div>{content}</DashboardLayout>
+  return <DashboardLayout user={portalUser} role="User" sections={userSections} activeSection={selectedSection} onNavigate={navigate} onLogout={onLogout} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(open => !open)} preview={preview} headerTitle={pageTitle} notificationCount={unreadCount}><div className="user-session-notice" role="note"><Icon name="fa-circle-info" /><span>{dataNotice}</span></div>{content}</DashboardLayout>
 }
