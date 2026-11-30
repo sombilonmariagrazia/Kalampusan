@@ -128,10 +128,6 @@
   gap: 10px;
 }
 
-.user-calendar-page *:not(i):not(svg) {
-  font-size: 9px !important;
-}
-
 .user-calendar-toolbar,
 .user-calendar-legend,
 .user-calendar-reminder,
@@ -143,11 +139,11 @@
 
 .user-calendar-toolbar {
   display: flex;
-  min-height: 46px;
+  min-height: 56px;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 7px 10px;
+  padding: 10px 12px;
 }
 
 .user-calendar-month,
@@ -160,14 +156,13 @@
 .user-calendar-month h2 {
   margin: 0;
   color: #28332d;
-  font-size: 14px !important;
   font-weight: 750;
 }
 
 .user-calendar-month > button {
   display: grid;
-  width: 25px;
-  height: 25px;
+  width: 32px;
+  height: 32px;
   place-items: center;
   border: 1px solid #e3e9e4;
   border-radius: 6px;
@@ -185,13 +180,13 @@
 .user-calendar-filter > i,
 .user-calendar-reminder > i,
 .user-calendar-tip > i {
-  font-size: 10px !important;
+  font-size: 14px !important;
 }
 
 .user-calendar-filter {
   position: relative;
   display: flex;
-  height: 29px;
+  height: 36px;
   align-items: center;
   border: 1px solid #e3e9e4;
   border-radius: 6px;
@@ -200,7 +195,7 @@
 }
 
 .user-calendar-filter select {
-  width: 120px;
+  width: 160px;
   height: 100%;
   appearance: none;
   padding: 0 23px 0 9px;
@@ -218,18 +213,17 @@
 }
 
 .user-calendar-page .workspace-primary-button {
-  min-height: 29px;
-  padding: 0 10px;
-  font-size: 9px !important;
+  min-height: 36px;
+  padding: 0 12px;
 }
 
 .user-calendar-page .workspace-primary-button i {
-  font-size: 9px !important;
+  font-size: 14px !important;
 }
 
 .user-calendar-legend {
   display: flex;
-  min-height: 29px;
+  min-height: 40px;
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
@@ -338,7 +332,6 @@
   padding: 3px 5px;
   border-radius: 3px;
   color: #fff;
-  font-size: 8px !important;
   font-weight: 650;
   line-height: 1.2;
   text-overflow: ellipsis;
@@ -390,9 +383,6 @@
     padding: 5px;
   }
 
-  .user-calendar-event {
-    font-size: 7px !important;
-  }
 }
 
 /* Booking assistant chat */
@@ -713,26 +703,6 @@
   .user-campus-photo { height: 215px; flex-basis: min(84%, 360px); }
 }
 
-.workspace-calendar-preview .user-calendar-page *:not(i):not(svg) {
-  font-size: 9px !important;
-}
-
-.workspace-calendar-preview .user-calendar-month h2 {
-  font-size: 14px !important;
-}
-
-.workspace-calendar-preview .user-calendar-month > button i,
-.workspace-calendar-preview .user-calendar-filter > i,
-.workspace-calendar-preview .user-calendar-reminder > i,
-.workspace-calendar-preview .user-calendar-tip > i,
-.workspace-calendar-preview .user-calendar-page .workspace-primary-button i {
-  font-size: 10px !important;
-}
-
-.workspace-calendar-preview .user-calendar-event {
-  font-size: 8px !important;
-}
-
 @media (min-width: 961px) and (max-width: 1100px) {
   .workspace-calendar-preview {
     grid-template-columns: 171px minmax(0, 1fr);
@@ -837,16 +807,6 @@
   }
 }
 
-@media (max-width: 500px) {
-  .workspace-calendar-preview .user-calendar-page *:not(i):not(svg) {
-    font-size: 9px !important;
-  }
-
-  .workspace-calendar-preview .user-calendar-event {
-    font-size: 7px !important;
-  }
-}
-
 .workspace-calendar-preview:not(.workspace-calendar-account) ~ .user-help-chat,
 .workspace-calendar-preview:not(.workspace-calendar-account) ~ .user-help-chat-launcher {
   display: none !important;
@@ -862,10 +822,6 @@
   grid-template-columns: minmax(0, 1.45fr) minmax(270px, .9fr);
   align-items: start;
   gap: 17px;
-}
-
-.user-feedback-layout *:not(i):not(svg) {
-  font-size: 10px !important;
 }
 
 .user-feedback-form,
@@ -888,14 +844,12 @@
 .user-feedback-history > h2 {
   margin: 0;
   color: #28332d;
-  font-size: 13px !important;
   font-weight: 750;
 }
 
 .user-feedback-form > header p {
   margin: 5px 0 0;
   color: #7a857e;
-  font-size: 9px !important;
   line-height: 1.4;
 }
 
@@ -905,13 +859,11 @@
   flex-wrap: wrap;
   gap: 5px;
   color: #303b34;
-  font-size: 9px !important;
   font-weight: 650;
 }
 
 .user-feedback-field > b {
   color: #c83d3d;
-  font-size: 9px !important;
 }
 
 .user-feedback-field > input,
@@ -925,7 +877,6 @@
   color: #37433b;
   background: #fff;
   font: inherit;
-  font-size: 9px !important;
 }
 
 .user-feedback-field > input,
@@ -955,7 +906,6 @@
   display: grid;
   gap: 6px;
   color: #303b34;
-  font-size: 9px !important;
   font-weight: 650;
 }
 
@@ -992,13 +942,11 @@
 }
 
 .user-feedback-upload > strong {
-  font-size: 10px !important;
   font-weight: 700;
 }
 
 .user-feedback-upload > small {
   color: #86928a;
-  font-size: 8px !important;
   font-weight: 400;
 }
 
@@ -1038,7 +986,6 @@
   border-radius: 4px;
   color: #176b4d;
   background: #fff;
-  font-size: 8px !important;
   font-weight: 650;
   cursor: pointer;
 }
@@ -1064,7 +1011,6 @@
   max-width: 310px;
   margin: 0;
   color: #808b83;
-  font-size: 8px !important;
   font-weight: 400;
   line-height: 1.4;
 }
@@ -1079,7 +1025,6 @@
   padding: 0 13px;
   border: 1px solid #176b4d;
   border-radius: 6px;
-  font-size: 9px !important;
   font-weight: 700;
   cursor: pointer;
 }
@@ -1136,7 +1081,6 @@
   display: inline-flex;
   padding: 4px 7px;
   border-radius: 4px;
-  font-size: 8px !important;
   font-weight: 750;
   text-transform: uppercase;
 }
@@ -1158,27 +1102,23 @@
 
 .user-feedback-history time {
   color: #929c95;
-  font-size: 7px !important;
   white-space: nowrap;
 }
 
 .user-feedback-history article > strong {
   color: #303a34;
-  font-size: 9px !important;
   line-height: 1.35;
 }
 
 .user-feedback-history article > p {
   margin: 0;
   color: #7a857e;
-  font-size: 8px !important;
   line-height: 1.4;
 }
 
 .user-feedback-notice {
   margin: 0;
   color: #a34235;
-  font-size: 9px !important;
 }
 
 .user-feedback-success {
@@ -1210,14 +1150,12 @@
 .user-feedback-success > h2 {
   margin: 2px 0 0;
   color: #28332d;
-  font-size: 20px !important;
 }
 
 .user-feedback-success > p {
   max-width: 510px;
   margin: 0;
   color: #748078;
-  font-size: 10px !important;
   line-height: 1.5;
 }
 
@@ -1238,7 +1176,6 @@
   grid-column: 1 / -1;
   margin: 0;
   color: #303b34;
-  font-size: 12px !important;
 }
 
 .user-feedback-summary > div {
@@ -1248,13 +1185,11 @@
 
 .user-feedback-summary small {
   color: #7d8981;
-  font-size: 7px !important;
   font-weight: 700;
 }
 
 .user-feedback-summary strong {
   color: #303b34;
-  font-size: 9px !important;
   overflow-wrap: anywhere;
 }
 
@@ -1301,5 +1236,173 @@
 @media (max-width: 560px) {
   .user-feedback-success-actions {
     flex-direction: column-reverse;
+  }
+}
+
+.profile-photo-editor-backdrop {
+  position: fixed;
+  z-index: 1400;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: rgb(18 30 23 / 62%);
+}
+
+.profile-photo-editor {
+  width: min(100%, 430px);
+  max-height: min(94vh, 700px);
+  overflow-y: auto;
+  padding: 18px;
+  border: 1px solid #e0e7e1;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 20px 60px rgb(0 0 0 / 25%);
+}
+
+.profile-photo-editor > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.profile-photo-editor > header h2 {
+  margin: 0;
+  color: #27332d;
+  font-size: 17px;
+}
+
+.profile-photo-editor > header p {
+  margin: 5px 0 0;
+  color: #748078;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.profile-photo-editor > header button {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  color: #647168;
+  background: #f2f5f2;
+  cursor: pointer;
+}
+
+.profile-photo-crop-viewport {
+  position: relative;
+  width: min(320px, calc(100vw - 64px), calc(100dvh - 230px));
+  min-width: 180px;
+  aspect-ratio: 1;
+  margin: 0 auto;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #27323c;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.profile-photo-crop-viewport:active {
+  cursor: grabbing;
+}
+
+.profile-photo-crop-viewport > img {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+}
+
+.profile-photo-crop-mask,
+.profile-photo-crop-circle,
+.profile-photo-crop-corners {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.profile-photo-crop-mask {
+  background: radial-gradient(circle at center, transparent 0 40.5%, rgb(9 17 24 / 60%) 41% 100%);
+}
+
+.profile-photo-crop-circle {
+  inset: 9%;
+  border: 2px solid rgb(255 255 255 / 92%);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(35 48 59 / 30%);
+}
+
+.profile-photo-crop-corners i {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-color: #fff;
+  border-style: solid;
+}
+
+.profile-photo-crop-corners i:nth-child(1) { top: 0; left: 0; border-width: 3px 0 0 3px; }
+.profile-photo-crop-corners i:nth-child(2) { top: 0; right: 0; border-width: 3px 3px 0 0; }
+.profile-photo-crop-corners i:nth-child(3) { right: 0; bottom: 0; border-width: 0 3px 3px 0; }
+.profile-photo-crop-corners i:nth-child(4) { bottom: 0; left: 0; border-width: 0 0 3px 3px; }
+
+.profile-photo-zoom {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 10px;
+  margin-top: 15px;
+  color: #38443c;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.profile-photo-zoom input {
+  width: 100%;
+  accent-color: #176b4d;
+}
+
+.profile-photo-zoom output {
+  color: #6d7a71;
+  font-size: 11px;
+  text-align: right;
+}
+
+.profile-photo-editor-error {
+  margin: 10px 0 0;
+  color: #a34235;
+  font-size: 11px;
+}
+
+.profile-photo-editor > footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.profile-photo-cancel {
+  min-height: 32px;
+  padding: 0 13px;
+  border: 1px solid #8abca4;
+  border-radius: 5px;
+  color: #176b4d;
+  background: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.profile-photo-cancel:hover {
+  background: #f0f8f3;
+}
+
+@media (max-width: 500px) {
+  .profile-photo-editor {
+    padding: 14px;
   }
 }

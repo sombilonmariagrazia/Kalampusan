@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { authRequest } from '../services/authApi'
 import '../styles/UserDashboard.css'
 
@@ -6,10 +6,118 @@ function Icon({ name }) {
   return <i className={`fa-solid ${name}`} aria-hidden="true" />
 }
 
+function ProfilePhotoEditor({ source, onCancel, onSave }) {
+  const imageRef = useRef(null)
+  const dragRef = useRef(null)
+  const [dimensions, setDimensions] = useState(null)
+  const [zoom, setZoom] = useState(1)
+  const [offset, setOffset] = useState({ x: 0, y: 0 })
+  const [error, setError] = useState('')
+  const [viewportSize, setViewportSize] = useState(320)
+  const viewportRef = useRef(null)
+  useEffect(() => {
+    const updateSize = () => {
+      if (viewportRef.current) setViewportSize(viewportRef.current.clientWidth)
+    }
+    updateSize()
+    window.addEventListener('resize', updateSize)
+    return () => window.removeEventListener('resize', updateSize)
+  }, [])
+  const cropSize = viewportSize * 0.82
+  const cropStart = (viewportSize - cropSize) / 2
+  const scale = dimensions ? Math.max(cropSize / dimensions.width, cropSize / dimensions.height) * zoom : 1
+  const imageWidth = dimensions ? dimensions.width * scale : viewportSize
+  const imageHeight = dimensions ? dimensions.height * scale : viewportSize
+  const imageLeft = (viewportSize - imageWidth) / 2 + offset.x
+  const imageTop = (viewportSize - imageHeight) / 2 + offset.y
+
+  const clampOffset = (next, nextZoom = zoom) => {
+    if (!dimensions) return next
+    const nextScale = Math.max(cropSize / dimensions.width, cropSize / dimensions.height) * nextZoom
+    const nextWidth = dimensions.width * nextScale
+    const nextHeight = dimensions.height * nextScale
+    const baseLeft = (viewportSize - nextWidth) / 2
+    const baseTop = (viewportSize - nextHeight) / 2
+    return {
+      x: Math.max(cropStart + cropSize - nextWidth - baseLeft, Math.min(cropStart - baseLeft, next.x)),
+      y: Math.max(cropStart + cropSize - nextHeight - baseTop, Math.min(cropStart - baseTop, next.y)),
+    }
+  }
+
+  const saveCrop = () => {
+    if (!imageRef.current || !dimensions) return
+    try {
+      const outputSize = 512
+      const canvas = document.createElement('canvas')
+      canvas.width = outputSize
+      canvas.height = outputSize
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error('Photo cropping is not supported in this browser.')
+      const sourceStartX = (cropStart - imageLeft) / scale
+      const sourceStartY = (cropStart - imageTop) / scale
+      const sourceSize = cropSize / scale
+      context.drawImage(imageRef.current, sourceStartX, sourceStartY, sourceSize, sourceSize, 0, 0, outputSize, outputSize)
+      if (onSave(canvas.toDataURL('image/jpeg', 0.88)) === false) setError('This photo could not be saved in your browser. Try a smaller image.')
+    } catch (cropError) {
+      setError(cropError.message || 'Could not save this profile photo.')
+    }
+  }
+
+  const handlePointerDown = event => {
+    event.currentTarget.setPointerCapture(event.pointerId)
+    dragRef.current = { x: event.clientX, y: event.clientY, offset }
+  }
+  const handlePointerMove = event => {
+    if (!dragRef.current) return
+    setOffset(clampOffset({
+      x: dragRef.current.offset.x + event.clientX - dragRef.current.x,
+      y: dragRef.current.offset.y + event.clientY - dragRef.current.y,
+    }))
+  }
+  const stopDragging = () => { dragRef.current = null }
+
+  return <div className="profile-photo-editor-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onCancel() }}>
+    <section className="profile-photo-editor" role="dialog" aria-modal="true" aria-labelledby="profile-photo-editor-title">
+      <header>
+        <div><h2 id="profile-photo-editor-title">Adjust profile photo</h2><p>Drag the photo to reposition it, then adjust the zoom.</p></div>
+        <button type="button" aria-label="Close photo editor" onClick={onCancel}><Icon name="fa-xmark" /></button>
+      </header>
+      <div
+        ref={viewportRef}
+        className="profile-photo-crop-viewport"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={stopDragging}
+        onPointerCancel={stopDragging}
+      >
+        <img
+          ref={imageRef}
+          src={source}
+          alt="Profile photo crop preview"
+          draggable="false"
+          onLoad={event => { setDimensions({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight }); setOffset({ x: 0, y: 0 }) }}
+          onError={() => setError('This image could not be opened. Please choose another photo.')}
+          style={{ width: imageWidth, height: imageHeight, left: imageLeft, top: imageTop }}
+        />
+        <span className="profile-photo-crop-mask" aria-hidden="true" />
+        <span className="profile-photo-crop-circle" aria-hidden="true" />
+        <span className="profile-photo-crop-corners" aria-hidden="true"><i /><i /><i /><i /></span>
+      </div>
+      <label className="profile-photo-zoom">Zoom
+        <input type="range" min="1" max="3" step="0.05" value={zoom} onChange={event => { const nextZoom = Number(event.target.value); setZoom(nextZoom); setOffset(current => clampOffset(current, nextZoom)) }} />
+        <output>{zoom.toFixed(1)}×</output>
+      </label>
+      {error && <p className="profile-photo-editor-error" role="alert">{error}</p>}
+      <footer><button type="button" className="profile-photo-cancel" onClick={onCancel}>Cancel</button><button type="button" className="user-profile-save" onClick={saveCrop} disabled={!dimensions}>Save Photo</button></footer>
+    </section>
+  </div>
+}
+
 export default function Profile({ user, preview, onUserUpdate, view, setView, role = 'User', organizationContent }) {
   const [passwordVisible, setPasswordVisible] = useState({ current: false, next: false, confirm: false })
   const [editing, setEditing] = useState(false)
   const [photo, setPhoto] = useState(() => { try { return localStorage.getItem(`kalampusan.profile-photo.${user.userId || user.email}`) || '' } catch { return '' } })
+  const [pendingPhoto, setPendingPhoto] = useState('')
   const [notice, setNotice] = useState('')
   const [noticeType, setNoticeType] = useState('success')
   const [saving, setSaving] = useState(false)
@@ -30,18 +138,33 @@ export default function Profile({ user, preview, onUserUpdate, view, setView, ro
   }
   const handlePhoto = event => {
     const file = event.target.files?.[0]
+    event.target.value = ''
     if (!file) return
     if (!file.type.startsWith('image/')) { setNoticeType('error'); setNotice('Choose an image file to use as your profile picture.'); return }
     if (file.size > 2 * 1024 * 1024) { setNoticeType('error'); setNotice('Please choose an image smaller than 2 MB.'); return }
     const reader = new FileReader()
     reader.onload = () => {
-      const image = String(reader.result)
-      setPhoto(image)
-      try { localStorage.setItem(`kalampusan.profile-photo.${user.userId || user.email}`, image); window.dispatchEvent(new CustomEvent('kalampusan:profile-photo', { detail: image })); setNoticeType('success'); setNotice('Profile picture updated on this device.') }
-      catch { setNoticeType('error'); setNotice('This image could not be saved in this browser. Try a smaller image.') }
+      if (typeof reader.result !== 'string') { setNoticeType('error'); setNotice('This image could not be read. Please choose another photo.'); return }
+      setPendingPhoto(reader.result)
+      setNotice('')
     }
+    reader.onerror = () => { setNoticeType('error'); setNotice('This image could not be read. Please choose another photo.') }
     reader.readAsDataURL(file)
-    event.target.value = ''
+  }
+  const savePhoto = image => {
+    try {
+      localStorage.setItem(`kalampusan.profile-photo.${user.userId || user.email}`, image)
+      setPhoto(image)
+      window.dispatchEvent(new CustomEvent('kalampusan:profile-photo', { detail: image }))
+      setPendingPhoto('')
+      setNoticeType('success')
+      setNotice('Profile picture updated on this device.')
+      return true
+    } catch {
+      setNoticeType('error')
+      setNotice('This image could not be saved in this browser. Try another photo.')
+      return false
+    }
   }
   const saveDetails = async event => {
     event.preventDefault(); setNotice(''); setSaving(true)
@@ -112,5 +235,6 @@ export default function Profile({ user, preview, onUserUpdate, view, setView, ro
         <button className="user-profile-save" type="submit" disabled={saving}>{saving ? 'Updating…' : 'Update Password'}</button>
       </form>
     </section>}
+    {pendingPhoto && <ProfilePhotoEditor source={pendingPhoto} onCancel={() => { setPendingPhoto(''); setNoticeType('success'); setNotice('Photo change canceled. Your current profile picture is unchanged.') }} onSave={savePhoto} />}
   </section>
 }

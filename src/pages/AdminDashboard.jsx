@@ -109,14 +109,14 @@ function MetricCard({ label, value, note, tone }) {
   </article>
 }
 
-function BookingRequests({ requests, onOpenBookingRequests, compact = false }) {
+function BookingRequests({ requests, onOpenBookingRequests, onViewRequest, compact = false }) {
   return <section className={`admin-card admin-bookings-card ${compact ? 'is-compact' : ''}`}>
     <header className="admin-card-heading">
       <div>
         <h2>Recent Booking Requests</h2>
         <p>Example requests · Booking API not connected</p>
       </div>
-      <button className="admin-link-button" onClick={onOpenBookingRequests}>Manage All</button>
+      <button className="admin-link-button" onClick={onOpenBookingRequests}>View All</button>
     </header>
     <div className="admin-request-list">
       {requests.length ? requests.map(request => (
@@ -125,11 +125,7 @@ function BookingRequests({ requests, onOpenBookingRequests, compact = false }) {
             <strong>{request.title}</strong>
             <span>{request.organization} <i /> {request.detail}</span>
           </div>
-          <span className={`admin-status ${statusClass('Pending')}`}>Pending</span>
-          <div className="admin-request-actions">
-            <button type="button" className="admin-reject-button" onClick={onOpenBookingRequests}>Reject</button>
-            <button type="button" className="admin-approve-button" onClick={onOpenBookingRequests}>Approve</button>
-          </div>
+          <button type="button" className="admin-review-button" onClick={() => onViewRequest(request)}>View</button>
         </article>
       )) : <p className="admin-empty-message">No requests match your search.</p>}
     </div>
@@ -293,11 +289,23 @@ function BookingReviewDetails({ booking, onBack, onDecision }) {
   </section>
 }
 
-function BookingArchive({ query, onNotice }) {
+function BookingArchive({ query, onNotice, selectedRequestCode }) {
   const [activeTab, setActiveTab] = useState('Pending Requests')
   const [paymentFilter, setPaymentFilter] = useState('All payment statuses')
   const [requestDecisions, setRequestDecisions] = useState({})
-  const [selectedBooking, setSelectedBooking] = useState(null)
+  const [selectedBooking, setSelectedBooking] = useState(() => {
+    const request = sampleRequests.find(item => item.code === selectedRequestCode)
+    return request ? {
+      code: request.code,
+      event: request.title,
+      requester: request.organization,
+      facility: 'Kalampusan Gym',
+      schedule: request.detail,
+      booking: 'Pending',
+      payment: 'Not Applicable',
+      requestId: request.id,
+    } : null
+  })
   const pendingRequests = sampleRequests.map(request => ({
     code: request.code,
     event: request.title,
@@ -572,6 +580,7 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
   const [notifications, setNotifications] = useState(initialNotifications)
   const [notice, setNotice] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
+  const [bookingReviewCode, setBookingReviewCode] = useState(null)
 
   useEffect(() => {
     let cancelled = false
@@ -592,8 +601,13 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
     setActiveSection(section)
     setMenuOpen(false)
     setNotice('')
+    setBookingReviewCode(null)
     setSelectedMaintenanceReportId(null)
     setAssignmentReportId(null)
+  }
+  const viewBookingRequest = request => {
+    navigate('bookings')
+    setBookingReviewCode(request.code)
   }
   const handleNotificationRead = id => setNotifications(current => current.map(item => item.id === id ? { ...item, unread: false } : item))
   const saveMaintenanceAssignment = (staff, note) => {
@@ -618,7 +632,7 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
       <MetricCard label="Active Maintenance Issues" value={preview ? '3 Open Issues' : '—'} note={preview ? '1 Critical' : 'Maintenance API not connected'} tone="red" />
     </section>
     <div className="admin-overview-grid">
-      <BookingRequests requests={visibleRequests} onOpenBookingRequests={() => navigate('bookings')} />
+      <BookingRequests requests={visibleRequests} onOpenBookingRequests={() => navigate('bookings')} onViewRequest={viewBookingRequest} />
       <div className="admin-overview-aside">
         <section className="admin-card admin-confirmed-card">
           <header className="admin-card-heading"><div><h2>Confirmed Today</h2>{!preview && <p>Example schedule · Calendar API not connected</p>}</div></header>
@@ -633,7 +647,7 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
       </div>
     </div>
   </>
-  else if (activeSection === 'bookings') sectionContent = <BookingArchive query={searchQuery} onNotice={setNotice} />
+  else if (activeSection === 'bookings') sectionContent = <BookingArchive key={bookingReviewCode || 'all'} query={searchQuery} onNotice={setNotice} selectedRequestCode={bookingReviewCode} />
   else if (activeSection === 'users') sectionContent = <UsersSection users={users} loading={usersLoading} error={usersError} query={searchQuery} onNotice={setNotice} />
   else if (activeSection === 'calendar') sectionContent = <CalendarSection preview={preview} />
   else if (activeSection === 'maintenance' && selectedMaintenanceReport) sectionContent = <MaintenanceReportDetails report={selectedMaintenanceReport} assignment={reportAssignments[selectedMaintenanceReport.id]} onBack={() => setSelectedMaintenanceReportId(null)} onAssign={() => setAssignmentReportId(selectedMaintenanceReport.id)} />
