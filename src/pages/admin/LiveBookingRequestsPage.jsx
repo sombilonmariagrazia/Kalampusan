@@ -34,6 +34,8 @@ export default function LiveBookingRequestsPage({ query = '' }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [decisionNote, setDecisionNote] = useState('')
+  const [operatorNotes, setOperatorNotes] = useState([])
+  const [operatorNotesLoading, setOperatorNotesLoading] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -49,6 +51,17 @@ export default function LiveBookingRequestsPage({ query = '' }) {
   }, [])
 
   useEffect(() => { load() }, [load])
+
+  useEffect(() => {
+    if (selectedId == null) { setOperatorNotes([]); return undefined }
+    let active = true
+    setOperatorNotesLoading(true)
+    apiRequest(`/operator/operations/bookings/${selectedId}/notes`)
+      .then(items => { if (active) setOperatorNotes(Array.isArray(items) ? items : []) })
+      .catch(() => { if (active) setOperatorNotes([]) })
+      .finally(() => { if (active) setOperatorNotesLoading(false) })
+    return () => { active = false }
+  }, [selectedId])
 
   const counts = useMemo(() => Object.fromEntries(Object.entries(tabStatuses).map(([tab, statuses]) => [tab, bookings.filter(item => statuses.includes(item.bookingStatus)).length])), [bookings])
   const filtered = bookings.filter(booking => tabStatuses[activeTab].includes(booking.bookingStatus)
@@ -92,9 +105,10 @@ export default function LiveBookingRequestsPage({ query = '' }) {
         <dt>Schedule</dt><dd>{dateLabel(selected.schedule?.scheduleDate)} · {timeLabel(selected.schedule?.startTime)}–{timeLabel(selected.schedule?.endTime)}</dd>
         <dt>Submitted</dt><dd>{selected.dateSubmitted ? new Date(selected.dateSubmitted).toLocaleString() : '—'}</dd>
       </dl></section>
-      {pendingStatuses.includes(selected.bookingStatus) && <section className="admin-card admin-live-booking-decision"><h3>Review request</h3><p>Approving confirms the request and books the slot. Rejection or a correction request returns the held slot to availability.</p><label className="admin-field"><span>Decision note <small>Required for rejection or corrections</small></span><textarea value={decisionNote} onChange={event => setDecisionNote(event.target.value)} maxLength={500} placeholder="Explain what needs to change, or why the request is rejected" disabled={saving} /></label><div><button type="button" className="admin-reject-button" onClick={() => decide('needs-correction')} disabled={saving}>{saving ? 'Saving…' : 'Request corrections'}</button><button type="button" className="admin-reject-button" onClick={() => decide('reject')} disabled={saving}>{saving ? 'Saving…' : 'Reject'}</button><button type="button" className="admin-approve-button" onClick={() => decide('approve')} disabled={saving}>{saving ? 'Saving…' : 'Approve & reserve slot'}</button></div></section>}
+      {pendingStatuses.includes(selected.bookingStatus) && <section className="admin-card admin-live-booking-decision"><h3>Review request</h3><p>Approval reserves the slot. If a fee applies, payment still needs to be verified before confirmation. A correction request keeps the slot held while the requester replies; rejection releases it.</p><label className="admin-field"><span>Decision note <small>Required for rejection or corrections</small></span><textarea value={decisionNote} onChange={event => setDecisionNote(event.target.value)} maxLength={500} placeholder="Explain what needs to change, or why the request is rejected" disabled={saving} /></label><div><button type="button" className="admin-reject-button" onClick={() => decide('needs-correction')} disabled={saving}>{saving ? 'Saving…' : 'Request corrections'}</button><button type="button" className="admin-reject-button" onClick={() => decide('reject')} disabled={saving}>{saving ? 'Saving…' : 'Reject'}</button><button type="button" className="admin-approve-button" onClick={() => decide('approve')} disabled={saving}>{saving ? 'Saving…' : 'Approve request'}</button></div></section>}
       {!pendingStatuses.includes(selected.bookingStatus) && <section className="admin-card admin-live-booking-decision"><h3>Decision recorded</h3><p>This request has already been reviewed. Current status: <strong>{selected.bookingStatus}</strong>.</p></section>}
     </div>
+    <section className="admin-card admin-operator-notes"><h3>Operator feasibility notes</h3>{operatorNotesLoading ? <p className="admin-empty-message">Loading operations notes…</p> : operatorNotes.length ? <ul>{operatorNotes.map((item, index) => <li key={`${item.changedAt}-${index}`}><p>{item.note}</p><small>{item.author || 'Operations'} · {new Date(item.changedAt).toLocaleString()}</small></li>)}</ul> : <p className="admin-empty-message">No operator notes have been added.</p>}</section>
     {error && <p className="admin-organization-message is-error" role="alert">{error}</p>}
   </section>
 

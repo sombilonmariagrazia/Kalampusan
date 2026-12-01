@@ -23,6 +23,9 @@ public sealed record BookingDecisionRequest(
     [property: Required] string Decision,
     [property: StringLength(500)] string? Note);
 
+public sealed record OperatorBookingNoteRequest(
+    [property: Required, StringLength(450, MinimumLength = 5)] string Note);
+
 public sealed record CreateFacilityRequest(
     [property: Required, StringLength(150, MinimumLength = 2)] string FacilityName,
     [property: Required, StringLength(150, MinimumLength = 2)] string CampusName,

@@ -128,9 +128,169 @@ public static class BookingEndpoints
                         facilityName = booking.Schedule.Facility.FacilityName
                     }
                 })
-                .ToListAsync(ct)));
+                .ToListAsync(ct)))
+            .RequireAuthorization(policy => policy.RequireRole("Admin"));
 
-        operatorBookings.MapPost("/{bookingId:int}/decision", DecideBookingAsync);
+        operatorBookings.MapPost("/{bookingId:int}/decision", DecideBookingAsync)
+            .RequireAuthorization(policy => policy.RequireRole("Admin"));
+
+        var operatorOperations = endpoints.MapGroup("/api/operator/operations")
+            .WithTags("Operator Operations")
+            .RequireAuthorization(policy => policy.RequireRole("Operator", "Admin"));
+
+        operatorOperations.MapGet("/bookings", async (AuthDbContext db, CancellationToken ct) =>
+        {
+            var bookings = await db.Bookings.AsNoTracking()
+                .OrderByDescending(booking => booking.DateSubmitted)
+                .Select(booking => new
+                {
+                    booking.BookingId,
+                    booking.BookingTitle,
+                    booking.BookingFor,
+                    booking.OrganizationDepartment,
+                    booking.Purpose,
+                    booking.NumberOfAttendees,
+                    booking.BookingStatus,
+                    booking.DateSubmitted,
+                    schedule = new
+                    {
+                        booking.Schedule.ScheduleId,
+                        booking.Schedule.ScheduleDate,
+                        booking.Schedule.StartTime,
+                        booking.Schedule.EndTime,
+                        booking.Schedule.AvailabilityStatus,
+                        facilityName = booking.Schedule.Facility.FacilityName,
+                        capacity = booking.Schedule.Facility.Capacity
+                    }
+                })
+                .ToListAsync(ct);
+
+            var bookingIds = bookings.Select(booking => booking.BookingId).ToArray();
+            var facilityRequests = await db.EquipmentRequests.AsNoTracking()
+                .Where(request => bookingIds.Contains(request.BookingId))
+                .Select(request => new { request.BookingId, request.Remarks })
+                .ToListAsync(ct);
+            var equipmentRequests = await (
+                from request in db.EquipmentRequests.AsNoTracking()
+                join detail in db.EquipmentRequestDetails.AsNoTracking() on request.RequestId equals detail.RequestId
+                join equipment in db.Equipment.AsNoTracking() on detail.EquipmentId equals equipment.EquipmentId
+                where bookingIds.Contains(request.BookingId)
+                select new { request.BookingId, equipment.EquipmentName, detail.QuantityRequested }
+            ).ToListAsync(ct);
+            var facilityNotesByBooking = facilityRequests.GroupBy(item => item.BookingId).ToDictionary(group => group.Key, group => group.First().Remarks);
+            var requestsByBooking = equipmentRequests.GroupBy(item => item.BookingId).ToDictionary(group => group.Key, group => group.ToArray());
+
+            return Results.Ok(bookings.Select(booking =>
+            {
+                var requestedItems = requestsByBooking.GetValueOrDefault(booking.BookingId) ?? [];
+                return new
+                {
+                    booking.BookingId,
+                    booking.BookingTitle,
+                    booking.BookingFor,
+                    booking.OrganizationDepartment,
+                    booking.Purpose,
+                    booking.NumberOfAttendees,
+                    booking.BookingStatus,
+                    booking.DateSubmitted,
+                    booking.Schedule,
+                    facilityAndEquipmentNotes = facilityNotesByBooking.GetValueOrDefault(booking.BookingId),
+                    requestedEquipment = requestedItems.Select(item => new { item.EquipmentName, item.QuantityRequested })
+                };
+            }));
+        });
+
+        operatorOperations.MapGet("/equipment", async (AuthDbContext db, CancellationToken ct) =>
+        {
+            var inventory = await db.Equipment.AsNoTracking()
+                .OrderBy(item => item.EquipmentName)
+                .Select(item => new { item.EquipmentId, item.EquipmentName, item.Description, item.TotalQuantity, item.Condition, item.EquipmentStatus, item.DateAdded })
+                .ToListAsync(ct);
+            var requests = await (
+                from request in db.EquipmentRequests.AsNoTracking()
+                join detail in db.EquipmentRequestDetails.AsNoTracking() on request.RequestId equals detail.RequestId
+                join equipment in db.Equipment.AsNoTracking() on detail.EquipmentId equals equipment.EquipmentId
+                join booking in db.Bookings.AsNoTracking() on request.BookingId equals booking.BookingId
+                select new
+                {
+                    request.RequestId,
+                    booking.BookingId,
+                    booking.BookingTitle,
+                    booking.BookingStatus,
+                    request.RequestStatus,
+                    scheduleDate = booking.Schedule.ScheduleDate,
+                    equipment.EquipmentName,
+                    detail.QuantityRequested,
+                    detail.QuantityApproved,
+                    detail.QuantityIssued,
+                    detail.QuantityReturned
+                }
+            ).OrderBy(item => item.scheduleDate).ToListAsync(ct);
+
+            return Results.Ok(new
+            {
+                inventory = inventory.Select(item => new { item.EquipmentId, item.EquipmentName, item.Description, item.TotalQuantity, item.Condition, item.EquipmentStatus, item.DateAdded }),
+                requests = requests.Select(item => new
+                {
+                    item.RequestId,
+                    item.BookingId,
+                    item.BookingTitle,
+                    item.BookingStatus,
+                    item.RequestStatus,
+                    date = item.scheduleDate.ToString("yyyy-MM-dd"),
+                    item.EquipmentName,
+                    item.QuantityRequested,
+                    item.QuantityApproved,
+                    item.QuantityIssued,
+                    item.QuantityReturned
+                })
+            });
+        });
+
+        operatorOperations.MapGet("/bookings/{bookingId:int}/notes", async (int bookingId, AuthDbContext db, CancellationToken ct) =>
+        {
+            if (!await db.Bookings.AnyAsync(booking => booking.BookingId == bookingId, ct))
+                return Results.NotFound(new { message = "Booking request not found." });
+
+            const string notePrefix = "Operator feasibility note: ";
+            var notes = await db.BookingStatusHistory.AsNoTracking()
+                .Where(history => history.BookingId == bookingId && history.Note != null && history.Note.StartsWith(notePrefix))
+                .OrderBy(history => history.ChangedAt)
+                .Select(history => new
+                {
+                    note = history.Note!.Substring(notePrefix.Length),
+                    history.ChangedAt,
+                    author = history.ChangedByUserId == null ? "Operations" : db.Users.Where(user => user.UserId == history.ChangedByUserId).Select(user => user.FullName).FirstOrDefault()
+                })
+                .ToListAsync(ct);
+            return Results.Ok(notes);
+        });
+
+        operatorOperations.MapPost("/bookings/{bookingId:int}/notes", async (int bookingId, OperatorBookingNoteRequest request, ClaimsPrincipal principal, AuthDbContext db, CancellationToken ct) =>
+        {
+            var errors = Validate(request);
+            if (errors is not null) return Results.ValidationProblem(errors);
+            if (!TryGetUserId(principal, out var operatorId)) return Results.Unauthorized();
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            var booking = await db.Bookings.SingleOrDefaultAsync(item => item.BookingId == bookingId, ct);
+            if (booking is null) return Results.NotFound(new { message = "Booking request not found." });
+            if (booking.BookingStatus is not (Submitted or "UnderReview"))
+                return Results.Conflict(new { message = "Feasibility notes can only be added while a request is awaiting Admin review." });
+            var trimmedNote = request.Note.Trim();
+            const string notePrefix = "Operator feasibility note: ";
+            db.BookingStatusHistory.Add(new BookingStatusHistoryRecord
+            {
+                BookingId = bookingId,
+                ChangedByUserId = operatorId,
+                PreviousStatus = booking.BookingStatus,
+                NewStatus = booking.BookingStatus,
+                Note = notePrefix + trimmedNote,
+                ChangedAt = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return Results.Created($"/api/operator/operations/bookings/{bookingId}/notes", new { note = trimmedNote });
+        });
 
         var operatorFacilities = endpoints.MapGroup("/api/operator/facilities")
             .WithTags("Facility Scheduling")
@@ -165,7 +325,7 @@ public static class BookingEndpoints
             db.Facilities.Add(facility);
             await db.SaveChangesAsync(ct);
             return Results.Created($"/api/operator/facilities/{facility.FacilityId}", new { facility.FacilityId, facility.FacilityName, facility.CampusName, facility.BuildingOrArea, facility.Capacity, facility.FacilityStatus });
-        });
+        }).RequireAuthorization(policy => policy.RequireRole("Admin"));
 
         operatorFacilities.MapGet("/{facilityId:int}/schedules", async (int facilityId, AuthDbContext db, CancellationToken ct) =>
         {
@@ -221,7 +381,7 @@ public static class BookingEndpoints
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             return Results.Created($"/api/operator/facilities/{facilityId}/schedules/{schedule.ScheduleId}", new { schedule.ScheduleId, schedule.FacilityId, schedule.ScheduleDate, schedule.StartTime, schedule.EndTime, schedule.AvailabilityStatus });
-        });
+        }).RequireAuthorization(policy => policy.RequireRole("Admin"));
         return endpoints;
     }
 
@@ -423,7 +583,7 @@ public static class BookingEndpoints
         booking.ApprovedByUserId = nextStatus == "Approved" ? reviewerId : null;
         booking.RejectionReason = nextStatus is "Rejected" or "NeedsCorrection" ? request.Note?.Trim() : null;
         if (nextStatus == "Approved") booking.Schedule.AvailabilityStatus = "Booked";
-        else booking.Schedule.AvailabilityStatus = Available;
+        else if (nextStatus == "Rejected") booking.Schedule.AvailabilityStatus = Available;
 
         db.BookingStatusHistory.Add(new BookingStatusHistoryRecord
         {

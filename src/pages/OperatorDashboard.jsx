@@ -3,15 +3,15 @@ import OperationsWorkspace from './OperationsWorkspace'
 import { apiRequest } from '../services/authApi'
 import '../styles/OperatorDashboard.css'
 import '../styles/DashboardTypography.css'
+import '../styles/OperationsPolish.css'
 
 const operatorSections = [
   { id: 'overview', label: 'Overview', icon: 'fa-chart-pie' },
   { id: 'calendar', label: 'Calendar', icon: 'fa-calendar-days' },
-  { id: 'bookings', label: 'Bookings', icon: 'fa-calendar-check', badge: '3' },
+  { id: 'bookings', label: 'Bookings', icon: 'fa-calendar-check' },
   { id: 'facilities', label: 'Facilities & slots', icon: 'fa-building' },
   { id: 'equipment', label: 'Equipment', icon: 'fa-volleyball' },
   { id: 'maintenance', label: 'Maintenance', icon: 'fa-screwdriver-wrench' },
-  { id: 'payments', label: 'Payment review', icon: 'fa-money-check-dollar' },
   { id: 'announcements', label: 'Announcements', icon: 'fa-bullhorn' },
   { id: 'notifications', label: 'Notifications', icon: 'fa-bell' },
   { id: 'reports', label: 'Reports', icon: 'fa-chart-column' },

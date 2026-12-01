@@ -1,0 +1,418 @@
+/* Operations workspace visual cleanup. Header selectors are intentionally untouched. */
+.workspace-shell.workspace-role-operator {
+  min-width: 0;
+  overflow-x: clip;
+}
+
+.workspace-role-operator .workspace-main,
+.workspace-role-operator .workspace-content {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.workspace-role-operator .workspace-content {
+  width: 100%;
+  max-width: 1600px;
+  padding: 24px;
+}
+
+.workspace-role-operator .workspace-panel,
+.workspace-role-operator .workspace-stat-card {
+  min-width: 0;
+  border: 1px solid #e2e9e4;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgb(25 57 38 / 5%);
+}
+
+.workspace-role-operator .workspace-stat-card {
+  padding: 20px;
+}
+
+.workspace-role-operator .workspace-stat-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-role-operator .workspace-stats {
+  gap: 24px;
+  margin-bottom: 24px;
+}
+
+.workspace-role-operator .workspace-preview-notice { margin-bottom: 24px; }
+
+.workspace-role-operator .operations-overview-grid {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: stretch;
+}
+
+.workspace-role-operator .operations-overview-grid > .workspace-panel {
+  height: 100%;
+}
+
+.workspace-role-operator .operations-overview-grid .booking-requests-table-scroll {
+  min-width: 0;
+  padding: 0 20px 20px;
+  overflow: hidden;
+}
+
+.workspace-role-operator .operations-overview-grid .booking-requests-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+
+.workspace-role-operator .operations-overview-grid .booking-requests-table th,
+.workspace-role-operator .operations-overview-grid .booking-requests-table td {
+  padding: 16px 8px;
+}
+
+.workspace-role-operator .operations-overview-grid .booking-requests-table td {
+  height: 64px;
+}
+
+.workspace-role-operator .operations-overview-grid .booking-requests-table th:nth-child(1),
+.workspace-role-operator .operations-overview-grid .booking-requests-table td:nth-child(1) { width: 24%; }
+.workspace-role-operator .operations-overview-grid .booking-requests-table th:nth-child(2),
+.workspace-role-operator .operations-overview-grid .booking-requests-table td:nth-child(2) { width: 19%; }
+.workspace-role-operator .operations-overview-grid .booking-requests-table th:nth-child(3),
+.workspace-role-operator .operations-overview-grid .booking-requests-table td:nth-child(3) { width: 39%; }
+.workspace-role-operator .operations-overview-grid .booking-requests-table th:nth-child(4),
+.workspace-role-operator .operations-overview-grid .booking-requests-table td:nth-child(4) { width: 18%; }
+
+.workspace-role-operator .operations-overview-grid .booking-requests-table .workspace-status {
+  max-width: 100%;
+  justify-content: flex-start;
+  padding: 4px;
+  border-radius: 999px;
+  font-size: 8px;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.workspace-role-operator .operations-overview-grid .upcoming-list {
+  padding: 8px 20px 12px;
+}
+
+.workspace-role-operator .operations-overview-grid .upcoming-event {
+  grid-template-columns: 40px minmax(0, 1fr) 8px;
+  gap: 12px;
+  padding: 12px 0;
+}
+
+.workspace-role-operator .operations-overview-grid .event-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+}
+
+.workspace-role-operator .operations-overview-grid .schedule-footnote {
+  margin: auto 20px 20px;
+  border-radius: 8px;
+}
+
+.workspace-role-operator .workspace-quick-actions {
+  margin-top: 24px;
+}
+
+.workspace-role-operator .quick-action-grid {
+  gap: 16px;
+  align-items: stretch;
+}
+
+.workspace-role-operator .quick-action-grid button {
+  min-width: 0;
+  min-height: 56px;
+  padding: 12px;
+  border-color: #e2e9e4;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgb(25 57 38 / 5%);
+  font-size: 10px;
+}
+
+.workspace-role-operator .workspace-status,
+.workspace-role-operator .workspace-count {
+  border-radius: 999px;
+}
+
+.workspace-role-operator .workspace-table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.workspace-role-operator .workspace-table th {
+  padding: 12px 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.workspace-role-operator .workspace-table td {
+  height: 64px;
+  padding: 16px 8px;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+}
+
+.workspace-role-operator .operator-booking-layout {
+  gap: 24px;
+}
+
+.workspace-role-operator .operator-booking-filters {
+  padding: 12px 20px;
+}
+
+.workspace-role-operator .operator-booking-layout.has-selection {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, .7fr);
+}
+
+.workspace-role-operator .operator-booking-table-scroll {
+  padding: 0 20px 20px;
+  overflow-x: hidden;
+}
+
+.workspace-role-operator .operator-booking-table {
+  min-width: 0;
+}
+
+.workspace-role-operator .operator-booking-table th:nth-child(1),
+.workspace-role-operator .operator-booking-table td:nth-child(1) { width: 34%; }
+.workspace-role-operator .operator-booking-table th:nth-child(2),
+.workspace-role-operator .operator-booking-table td:nth-child(2) { width: 27%; }
+.workspace-role-operator .operator-booking-table th:nth-child(3),
+.workspace-role-operator .operator-booking-table td:nth-child(3) { width: 15%; }
+.workspace-role-operator .operator-booking-table th:nth-child(4),
+.workspace-role-operator .operator-booking-table td:nth-child(4) { width: 24%; }
+
+.workspace-role-operator .operator-booking-select strong,
+.workspace-role-operator .operator-booking-facility,
+.workspace-role-operator .operator-equipment-name,
+.workspace-role-operator .operator-equipment-description {
+  max-width: 100%;
+}
+
+.workspace-role-operator .operator-booking-select strong,
+.workspace-role-operator .operator-equipment-name,
+.workspace-role-operator .operator-equipment-description {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-role-operator .operator-booking-detail {
+  padding: 20px;
+  top: 72px;
+}
+
+.workspace-role-operator .operator-booking-detail > .workspace-status {
+  margin-bottom: 12px;
+}
+
+.workspace-role-operator .operator-booking-detail-header {
+  gap: 12px;
+}
+
+.workspace-role-operator .operator-booking-facts {
+  margin: 4px 0 16px;
+}
+
+.workspace-role-operator .operator-booking-facts > div {
+  gap: 12px;
+  padding: 12px 0;
+}
+
+.workspace-role-operator .operator-feasibility-notes ul {
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.workspace-role-operator .operator-feasibility-notes li {
+  padding: 12px;
+}
+
+.workspace-role-operator .operator-feasibility-notes li small,
+.workspace-role-operator .operator-notes-empty {
+  margin-top: 8px;
+}
+
+.workspace-role-operator .operator-feasibility-notes form {
+  gap: 8px;
+}
+
+.workspace-role-operator .operator-feasibility-notes textarea {
+  padding: 12px;
+}
+
+.workspace-role-operator .operator-feasibility-notes form > div {
+  gap: 8px;
+}
+
+.workspace-role-operator .operator-facility-grid {
+  gap: 24px;
+}
+
+.workspace-role-operator .operator-facility-options {
+  padding: 8px 20px 20px;
+}
+
+.workspace-role-operator .operator-facility-options button {
+  gap: 8px;
+  padding: 12px;
+}
+
+.workspace-role-operator .operator-slot-list {
+  padding: 8px 20px;
+}
+
+.workspace-role-operator .operator-facility-meta > span,
+.workspace-role-operator .operator-slot-list article {
+  gap: 8px;
+}
+
+.workspace-role-operator .operator-slot-list article {
+  padding: 16px 0;
+}
+
+.workspace-role-operator .operator-equipment-panel {
+  margin-bottom: 24px;
+}
+
+.workspace-role-operator .operator-equipment-inventory-table th:nth-child(1),
+.workspace-role-operator .operator-equipment-inventory-table td:nth-child(1) { width: 40%; }
+.workspace-role-operator .operator-equipment-inventory-table th:nth-child(2),
+.workspace-role-operator .operator-equipment-inventory-table td:nth-child(2) { width: 15%; }
+.workspace-role-operator .operator-equipment-inventory-table th:nth-child(3),
+.workspace-role-operator .operator-equipment-inventory-table td:nth-child(3) { width: 20%; }
+.workspace-role-operator .operator-equipment-inventory-table th:nth-child(4),
+.workspace-role-operator .operator-equipment-inventory-table td:nth-child(4) { width: 25%; }
+.workspace-role-operator .operator-equipment-requests-table th:nth-child(1),
+.workspace-role-operator .operator-equipment-requests-table td:nth-child(1) { width: 25%; }
+.workspace-role-operator .operator-equipment-requests-table th:nth-child(2),
+.workspace-role-operator .operator-equipment-requests-table td:nth-child(2) { width: 15%; }
+.workspace-role-operator .operator-equipment-requests-table th:nth-child(3),
+.workspace-role-operator .operator-equipment-requests-table td:nth-child(3) { width: 21%; }
+.workspace-role-operator .operator-equipment-requests-table th:nth-child(4),
+.workspace-role-operator .operator-equipment-requests-table td:nth-child(4) { width: 14%; }
+.workspace-role-operator .operator-equipment-requests-table th:nth-child(5),
+.workspace-role-operator .operator-equipment-requests-table td:nth-child(5) { width: 25%; }
+
+.workspace-role-operator .operator-booking-summary,
+.workspace-role-operator .operator-booking-notice,
+.workspace-role-operator .operator-facility-meta,
+.workspace-role-operator .operator-module-unavailable {
+  border-radius: 12px;
+}
+
+.workspace-role-operator .operator-booking-summary {
+  gap: 12px;
+  margin-bottom: 24px;
+  padding: 16px 20px;
+}
+
+.workspace-role-operator .operator-booking-notice {
+  margin-bottom: 16px;
+  padding: 12px 16px;
+}
+
+.workspace-role-operator .operator-facility-meta {
+  padding: 16px 20px;
+}
+
+.workspace-role-operator .operator-module-unavailable {
+  padding: 32px;
+}
+
+.workspace-role-operator .operator-feasibility-notes textarea {
+  border-radius: 8px;
+}
+
+.workspace-role-operator .operator-feasibility-notes .workspace-primary-button {
+  border-radius: 8px;
+}
+
+@media (min-width: 1280px) {
+  .workspace-role-operator .workspace-content { padding: 32px; }
+}
+
+@media (max-width: 1023px) {
+  .workspace-role-operator .operations-overview-grid,
+  .workspace-role-operator .operator-booking-layout.has-selection {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 501px) and (max-width: 1100px) {
+  .workspace-role-operator .operations-overview-grid .booking-requests-table th:nth-child(1),
+  .workspace-role-operator .operations-overview-grid .booking-requests-table td:nth-child(1) { width: 28%; }
+  .workspace-role-operator .operations-overview-grid .booking-requests-table th:nth-child(2),
+  .workspace-role-operator .operations-overview-grid .booking-requests-table td:nth-child(2) { width: 22%; }
+  .workspace-role-operator .operations-overview-grid .booking-requests-table th:nth-child(3),
+  .workspace-role-operator .operations-overview-grid .booking-requests-table td:nth-child(3) { width: 30%; }
+  .workspace-role-operator .operations-overview-grid .booking-requests-table th:nth-child(4),
+  .workspace-role-operator .operations-overview-grid .booking-requests-table td:nth-child(4) { width: 20%; }
+}
+
+@media (max-width: 760px) {
+  .workspace-role-operator .workspace-content { padding: 24px; }
+  .workspace-role-operator .operator-booking-layout.has-selection { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 500px) {
+  .workspace-role-operator .workspace-stats { gap: 16px; }
+  .workspace-role-operator .operations-overview-grid .booking-requests-table-scroll {
+    padding: 0 16px 16px;
+  }
+  .workspace-role-operator .operations-overview-grid .booking-requests-table,
+  .workspace-role-operator .operations-overview-grid .booking-requests-table tbody {
+    display: block;
+  }
+  .workspace-role-operator .operations-overview-grid .booking-requests-table colgroup,
+  .workspace-role-operator .operations-overview-grid .booking-requests-table thead {
+    display: none;
+  }
+  .workspace-role-operator .operations-overview-grid .booking-requests-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid #e7eeea;
+  }
+  .workspace-role-operator .operations-overview-grid .booking-requests-table tr:last-child { border-bottom: 0; }
+  .workspace-role-operator .operations-overview-grid .booking-requests-table td {
+    display: block;
+    width: auto;
+    height: auto;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+  }
+  .workspace-role-operator .operations-overview-grid .booking-requests-table td::before {
+    display: block;
+    margin-bottom: 4px;
+    color: #98a29b;
+    font-size: 8px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+  }
+  .workspace-role-operator .operations-overview-grid .booking-requests-table td:nth-child(1) { grid-column: 1 / -1; grid-row: 1; }
+  .workspace-role-operator .operations-overview-grid .booking-requests-table td:nth-child(1)::before { content: 'Request'; }
+  .workspace-role-operator .operations-overview-grid .booking-requests-table td:nth-child(2) { grid-column: 1; grid-row: 2; }
+  .workspace-role-operator .operations-overview-grid .booking-requests-table td:nth-child(2)::before { content: 'Booking type'; }
+  .workspace-role-operator .operations-overview-grid .booking-requests-table td:nth-child(3) { grid-column: 1 / -1; grid-row: 3; }
+  .workspace-role-operator .operations-overview-grid .booking-requests-table td:nth-child(3)::before { content: 'Details'; }
+  .workspace-role-operator .operations-overview-grid .booking-requests-table td:nth-child(4) { grid-column: 2; grid-row: 2; justify-self: end; }
+  .workspace-role-operator .operations-overview-grid .booking-requests-table td:nth-child(4)::before { content: 'Status'; text-align: right; }
+  .workspace-role-operator .operations-overview-grid .booking-requests-table .workspace-status { justify-content: center; }
+  .workspace-role-operator .operator-booking-table th:nth-child(3),
+  .workspace-role-operator .operator-booking-table td:nth-child(3) { width: 12%; }
+  .workspace-role-operator .operator-booking-table th:nth-child(4),
+  .workspace-role-operator .operator-booking-table td:nth-child(4) { width: 27%; }
+  .workspace-role-operator .workspace-content { padding: 24px; }
+}
