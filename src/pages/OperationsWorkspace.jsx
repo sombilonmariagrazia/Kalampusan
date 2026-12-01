@@ -1,7 +1,12 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import DashboardLayout from '../components/DashboardLayout'
 import Profile from '../components/Profile'
+import OperatorBookingsPage from './operator/OperatorBookingsPage'
+import OperatorFacilitiesPage from './operator/OperatorFacilitiesPage'
+import OperatorEquipmentPage from './operator/OperatorEquipmentPage'
+import { apiRequest } from '../services/authApi'
 import '../styles/Dashboard.css'
+import '../styles/OperatorFacilitiesPage.css'
 
 const userSections = [
   { id: 'overview', label: 'Home', icon: 'fa-house' },
@@ -102,15 +107,39 @@ function SummaryCard({ icon, label, value, note, tone = 'green' }) {
   return <article className="workspace-stat-card"><span className={`workspace-stat-icon tone-${tone}`}><Icon name={icon} /></span><span className="workspace-stat-label">{label}</span><strong>{value}</strong><small>{note}</small></article>
 }
 
-function Overview({ role, user, users, usersLoading, activeMembers, onNavigate }) {
+function Overview({ role, user, users, usersLoading, activeMembers, onNavigate, preview }) {
   const admin = role === 'Admin'
   const operator = role === 'Operator'
   const campusUser = role === 'User'
   const [todayDate] = useState(() => new Date())
+  const [operatorBookings, setOperatorBookings] = useState([])
+  const [operatorBookingsLoading, setOperatorBookingsLoading] = useState(operator && !preview)
+  const [operatorBookingsError, setOperatorBookingsError] = useState('')
   const today = todayDate.toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
+
+  useEffect(() => {
+    if (!operator || preview) return undefined
+    let active = true
+    apiRequest('/operator/operations/bookings')
+      .then(rows => { if (active) setOperatorBookings(Array.isArray(rows) ? rows : []) })
+      .catch(error => { if (active) setOperatorBookingsError(error.message || 'Could not load booking requests.') })
+      .finally(() => { if (active) setOperatorBookingsLoading(false) })
+    return () => { active = false }
+  }, [operator, preview])
+
+  const openRequests = operatorBookings.filter(booking => ['Submitted', 'UnderReview', 'NeedsCorrection'].includes(booking.bookingStatus))
+  const confirmedToday = operatorBookings.filter(booking => booking.bookingStatus === 'Approved' && booking.schedule?.scheduleDate === new Date().toISOString().slice(0, 10)).length
+  const operatorPreviewRows = openRequests.slice(0, 3).map(booking => ({
+    title: booking.bookingTitle,
+    person: booking.organizationDepartment || booking.bookingFor,
+    detail: `${booking.schedule?.facilityName || 'Facility'} · ${booking.schedule?.scheduleDate || ''}, ${booking.schedule?.startTime?.slice(0, 5) || ''}–${booking.schedule?.endTime?.slice(0, 5) || ''}`,
+    detailPrimary: booking.schedule?.facilityName || 'Facility',
+    detailSecondary: `${booking.schedule?.scheduleDate || ''} · ${booking.schedule?.startTime?.slice(0, 5) || ''}–${booking.schedule?.endTime?.slice(0, 5) || ''}`,
+    status: booking.bookingStatus,
+  }))
   return <>
     <PageHeading title={`Good day, ${user.fullName.split(' ')[0]}`} description={admin ? 'Here’s an overview of your campus facility workspace.' : campusUser ? 'Find a facility, follow your bookings, and stay up to date.' : 'Here’s what needs attention in campus operations today.'} action={<span className="workspace-date"><Icon name="fa-calendar-days" />{today}</span>} eyebrow={admin ? 'ADMINISTRATION' : campusUser ? 'CAMPUS USER' : 'OPERATIONS'} />
-    <PreviewNotice />
+    {preview && <PreviewNotice />}
     <div className="workspace-stats">
       {admin ? <>
         <SummaryCard icon="fa-users" label="Registered accounts" value={usersLoading ? '—' : users.length} note="Live account records" />
@@ -123,38 +152,46 @@ function Overview({ role, user, users, usersLoading, activeMembers, onNavigate }
         <SummaryCard icon="fa-building" label="Available facilities" value="1" note="Argao Campus Gymnasium · preview" tone="blue" />
         <SummaryCard icon="fa-user-shield" label="Booking access" value="Check" note="President/Vice President or staff review" tone="purple" />
       </> : <>
-        <SummaryCard icon="fa-calendar-check" label="Requests to review" value="3" note="Sample preview count" tone="amber" />
-        <SummaryCard icon="fa-calendar-day" label="Today’s bookings" value="4" note="Sample preview count" tone="blue" />
-        <SummaryCard icon="fa-screwdriver-wrench" label="Open maintenance" value="2" note="Sample preview count" tone="red" />
+        <SummaryCard icon="fa-calendar-check" label="Requests to review" value={preview ? '3' : operatorBookingsLoading ? '…' : openRequests.length} note={preview ? 'Sample preview count' : operatorBookingsError || 'Live open requests'} tone="amber" />
+        <SummaryCard icon="fa-calendar-day" label="Today’s bookings" value={preview ? '4' : operatorBookingsLoading ? '…' : confirmedToday} note={preview ? 'Sample preview count' : 'Approved bookings today'} tone="blue" />
+        <SummaryCard icon="fa-screwdriver-wrench" label="Open operations tasks" value="—" note="Task assignment module not connected" tone="red" />
         <SummaryCard icon="fa-user-group" label="Active members" value={activeMembers ?? '—'} note={activeMembers == null ? 'Member API unavailable' : 'Live account count'} tone="purple" />
       </>}
     </div>
     <div className={`workspace-overview-grid ${!campusUser ? 'operations-overview-grid' : ''}`}>
       <section className="workspace-panel">
-        <div className="workspace-panel-heading"><div><h2>{campusUser ? 'My recent bookings' : 'Booking requests'}</h2><p>{admin ? 'A preview of requests awaiting staff review' : campusUser ? 'Follow the status of your facility requests' : 'Requests waiting for your review'}</p></div><button className="workspace-text-button" onClick={() => onNavigate(campusUser ? 'my-bookings' : 'bookings')}>{campusUser ? 'My bookings' : 'Open bookings'} <Icon name="fa-arrow-right" /></button></div>
-        <RowsTable rows={(campusUser ? previewRows['my-bookings'] : previewRows.bookings).slice(0, 3)} bookingRequests={!campusUser} />
+        <div className="workspace-panel-heading"><div><h2>{campusUser ? 'My recent bookings' : 'Booking requests'}</h2><p>{admin ? 'A preview of requests awaiting staff review' : campusUser ? 'Follow the status of your facility requests' : 'Requests awaiting operational notes'}</p></div><button className="workspace-text-button" onClick={() => onNavigate(campusUser ? 'my-bookings' : 'bookings')}>{campusUser ? 'My bookings' : 'Open bookings'} <Icon name="fa-arrow-right" /></button></div>
+        {operator && !preview && operatorBookingsError
+          ? <div className="workspace-empty"><Icon name="fa-circle-exclamation" /><strong>Booking data unavailable</strong><span>{operatorBookingsError}</span></div>
+          : operator && !preview && operatorBookingsLoading
+            ? <div className="workspace-empty"><span className="workspace-spinner" />Loading live booking requests…</div>
+            : operator && !preview && !operatorPreviewRows.length
+              ? <div className="workspace-empty compact-empty"><strong>No requests need operations review</strong><span>New booking requests will appear when submitted.</span></div>
+              : <RowsTable rows={(operator && !preview ? operatorPreviewRows : (campusUser ? previewRows['my-bookings'] : previewRows.bookings).slice(0, 3))} bookingRequests={!campusUser} operatorView={operator} />}
       </section>
       <section className="workspace-panel">
-        <div className="workspace-panel-heading"><div><h2>Upcoming schedule</h2><p>Preview of facility activity</p></div><button className="workspace-icon-button" aria-label="Open calendar" onClick={() => onNavigate('calendar')}><Icon name="fa-arrow-up-right-from-square" /></button></div>
-        <div className="upcoming-list">{previewEvents.slice(0, 4).map(event => {
+        <div className="workspace-panel-heading"><div><h2>Upcoming schedule</h2><p>{operator && !preview ? 'Approved facility bookings' : 'Preview of facility activity'}</p></div><button className="workspace-icon-button" aria-label="Open calendar" onClick={() => onNavigate('calendar')}><Icon name="fa-arrow-up-right-from-square" /></button></div>
+        <div className="upcoming-list">{(operator && !preview
+          ? operatorBookings.filter(booking => booking.bookingStatus === 'Approved' && booking.schedule?.scheduleDate >= new Date().toISOString().slice(0, 10)).slice(0, 4).map(booking => ({ day: booking.schedule.scheduleDate, time: `${booking.schedule.startTime?.slice(0, 5)}–${booking.schedule.endTime?.slice(0, 5)}`, title: booking.bookingTitle, color: 'green', facility: booking.schedule.facilityName }))
+          : previewEvents.slice(0, 4)).map(event => {
           const scheduleStatus = event.color === 'green' ? 'confirmed' : event.color === 'amber' ? 'pending' : 'other'
           return <div className="upcoming-event" key={event.day}>
-            <span className={`event-date event-${event.color}`}><strong>{event.day}</strong><small>{todayDate.toLocaleDateString('en-US', { month: 'short' }).toUpperCase()}</small></span>
+            <span className={`event-date event-${event.color}`}><strong>{operator && !preview ? new Date(`${event.day}T12:00:00`).getDate() : event.day}</strong><small>{(operator && !preview ? new Date(`${event.day}T12:00:00`).toLocaleDateString('en-US', { month: 'short' }) : todayDate.toLocaleDateString('en-US', { month: 'short' })).toUpperCase()}</small></span>
             <span className="upcoming-event-copy">
               <strong title={event.title}>{event.title}</strong>
               <small title={event.time}>{event.time}</small>
-              <small className="upcoming-event-location" title="Argao Campus Gymnasium">Argao Campus Gymnasium</small>
+              <small className="upcoming-event-location" title={event.facility || 'Argao Campus Gymnasium'}>{event.facility || 'Argao Campus Gymnasium'}</small>
             </span>
             <i className={`event-dot event-dot-${scheduleStatus}`} aria-hidden="true" />
           </div>
-        })}</div>
-        <div className="schedule-footnote"><Icon name="fa-circle-info" /><span>Sample schedule — real slots will come from the calendar API.</span></div>
+        })}{operator && !preview && !operatorBookingsLoading && (operatorBookingsError || !operatorBookings.some(booking => booking.bookingStatus === 'Approved' && booking.schedule?.scheduleDate >= new Date().toISOString().slice(0, 10))) && <div className="workspace-empty compact-empty"><strong>{operatorBookingsError ? 'Schedule unavailable' : 'No approved upcoming bookings'}</strong><span>{operatorBookingsError || 'Approved reservations will appear here.'}</span></div>}</div>
+        <div className="schedule-footnote"><Icon name="fa-circle-info" /><span>{operator && !preview ? 'Approved reservations from live booking records.' : 'Sample schedule — real slots will come from the calendar API.'}</span></div>
       </section>
     </div>
     <section className="workspace-quick-actions"><h2>Quick access</h2><div className="quick-action-grid">
       {(admin ? [['calendar','fa-calendar-days','View calendar'],['organizations','fa-people-group','Organizations'],['facilities','fa-building','Facility setup'],['accounts','fa-users','User accounts']] : campusUser ? [['calendar','fa-calendar-days','Find a time'],['my-bookings','fa-calendar-check','My bookings'],['my-organizations','fa-people-group','My organizations'],['notifications','fa-bell','Notifications']] : [['calendar','fa-calendar-days','View calendar'],['bookings','fa-calendar-check','Review bookings'],['equipment','fa-volleyball','Equipment'],['maintenance','fa-screwdriver-wrench','Maintenance']]).map(([id, icon, label]) => <button key={id} onClick={() => onNavigate(id)}><span><Icon name={icon} /></span>{label}<Icon name="fa-arrow-right" /></button>)}
     </div></section>
-    {operator && activeMembers == null && <div className="workspace-inline-error"><Icon name="fa-circle-exclamation" />Could not load live member count. Other dashboard examples are preview data.</div>}
+    {operator && activeMembers == null && <div className="workspace-inline-error"><Icon name="fa-circle-exclamation" />Could not load the live active-member count.</div>}
   </>
 }
 
@@ -336,17 +373,17 @@ function UserBookDetails({ user, preview, onBack, onNavigate }) {
   </div>
 }
 
-function RowsTable({ rows, bookingRequests = false }) {
+function RowsTable({ rows, bookingRequests = false, operatorView = false }) {
   return <div className={`workspace-table-scroll${bookingRequests ? ' booking-requests-table-scroll' : ''}`} tabIndex={bookingRequests ? 0 : undefined} aria-label={bookingRequests ? 'Booking requests table. Scroll horizontally to view all columns.' : undefined}>
     <table className={`workspace-table${bookingRequests ? ' booking-requests-table' : ''}`}>
       {bookingRequests && <colgroup><col style={{ width: '24%' }} /><col style={{ width: '19%' }} /><col style={{ width: '39%' }} /><col style={{ width: '18%' }} /></colgroup>}
-      <thead><tr><th scope="col">REQUEST</th><th scope="col">REQUESTED BY</th><th scope="col">DETAILS</th><th scope="col">STATUS</th></tr></thead>
+      <thead><tr><th scope="col">REQUEST</th><th scope="col">{operatorView ? 'BOOKING TYPE' : 'REQUESTED BY'}</th><th scope="col">DETAILS</th><th scope="col">STATUS</th></tr></thead>
       <tbody>{rows.map((row, index) => {
         return <tr key={`${row.title}-${index}`}>
           <td><strong className="booking-request-title" title={row.title}>{row.title}</strong></td>
           <td title={row.person}><span className="booking-request-person">{row.person}</span></td>
           {bookingRequests
-            ? <><td><span className="booking-request-details" title={row.detail}>{row.detail}</span></td><td><span className={`workspace-status status-${statusClass(row.status)}`} title={row.status}><i />{row.status}</span></td></>
+            ? <><td><span className="booking-request-details" title={row.detail}>{row.detailPrimary ? <><span>{row.detailPrimary}</span><small>{row.detailSecondary}</small></> : <span>{row.detail}</span>}</span></td><td><span className={`workspace-status status-${statusClass(row.status)}`} title={row.status}><i />{row.status}</span></td></>
             : <><td>{row.detail}</td><td><span className={`workspace-status status-${statusClass(row.status)}`}><i />{row.status}</span></td></>}
         </tr>
       })}</tbody>
@@ -354,26 +391,44 @@ function RowsTable({ rows, bookingRequests = false }) {
   </div>
 }
 
-function CalendarPage({ role }) {
+function CalendarPage({ role, preview }) {
   const [month, setMonth] = useState(() => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), 1) })
-  const [selectedDay, setSelectedDay] = useState(12)
+  const [selectedDay, setSelectedDay] = useState(() => new Date().getDate())
+  const [liveBookings, setLiveBookings] = useState([])
+  const [calendarLoading, setCalendarLoading] = useState(role === 'Operator' && !preview)
+  const [calendarError, setCalendarError] = useState('')
   const monthName = month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
   const firstWeekday = new Date(month.getFullYear(), month.getMonth(), 1).getDay()
   const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
-  const events = previewEvents.filter(event => event.day === selectedDay)
+  useEffect(() => {
+    if (role !== 'Operator' || preview) return undefined
+    let active = true
+    apiRequest('/operator/operations/bookings')
+      .then(rows => { if (active) setLiveBookings(Array.isArray(rows) ? rows : []) })
+      .catch(error => { if (active) setCalendarError(error.message || 'Could not load the operations calendar.') })
+      .finally(() => { if (active) setCalendarLoading(false) })
+    return () => { active = false }
+  }, [role, preview])
+  const operatorCalendarEvents = role === 'Operator' && !preview
+    ? liveBookings.filter(booking => booking.bookingStatus === 'Approved' && booking.schedule?.scheduleDate).map(booking => ({ date: booking.schedule.scheduleDate.slice(0, 10), time: `${booking.schedule.startTime?.slice(0, 5)}–${booking.schedule.endTime?.slice(0, 5)}`, title: booking.bookingTitle, color: 'green' }))
+    : []
+  const eventsOnDay = day => role === 'Operator' && !preview
+    ? operatorCalendarEvents.filter(event => event.date === `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`)
+    : previewEvents.filter(event => event.day === day)
+  const events = eventsOnDay(selectedDay)
   const campusUser = role === 'User'
   const shiftMonth = amount => { setMonth(current => new Date(current.getFullYear(), current.getMonth() + amount, 1)); setSelectedDay(1) }
   return <>
-    <PageHeading title={campusUser ? 'Find a facility time' : 'Facility calendar'} description={campusUser ? 'Check the gymnasium schedule before requesting a booking.' : 'Check availability and bookings across your facilities.'} action={<button className="workspace-primary-button" onClick={() => window.alert('Booking requests will be connected to the booking API.') }><Icon name="fa-plus" /> {campusUser ? 'Request booking' : 'New booking'}</button>} />
-    <PreviewNotice />
+    <PageHeading title={campusUser ? 'Find a facility time' : 'Facility calendar'} description={campusUser ? 'Check the gymnasium schedule before requesting a booking.' : 'Review approved reservations and facility activity.'} action={campusUser ? <button className="workspace-primary-button" onClick={() => window.alert('Booking requests will be connected to the booking API.') }><Icon name="fa-plus" /> Request booking</button> : null} />
+    {(preview || campusUser) && <PreviewNotice />}
     <section className="workspace-panel calendar-panel">
       <div className="calendar-toolbar"><div><h2>{monthName}</h2><span>Argao Campus Gymnasium</span></div><div className="calendar-controls"><button className="workspace-icon-button" aria-label="Previous month" onClick={() => shiftMonth(-1)}><Icon name="fa-chevron-left" /></button><button className="calendar-today" onClick={() => { setMonth(new Date()); setSelectedDay(new Date().getDate()) }}>Today</button><button className="workspace-icon-button" aria-label="Next month" onClick={() => shiftMonth(1)}><Icon name="fa-chevron-right" /></button></div></div>
       <div className="calendar-weekdays">{['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(day => <span key={day}>{day}</span>)}</div>
-      <div className="calendar-grid">{Array.from({ length: firstWeekday }, (_, index) => <span className="calendar-blank" key={`blank-${index}`} />)}{Array.from({ length: daysInMonth }, (_, index) => { const day = index + 1; const dayEvents = previewEvents.filter(event => event.day === day); return <button key={day} className={`calendar-day ${selectedDay === day ? 'selected' : ''} ${dayEvents.length ? 'has-events' : ''}`} onClick={() => setSelectedDay(day)}><span>{day}</span>{dayEvents.slice(0, 2).map(event => <small key={event.title} className={`calendar-event-chip event-${event.color}`}>{event.title}</small>)}{dayEvents.length > 2 && <small className="calendar-more">+{dayEvents.length - 2} more</small>}</button> })}</div>
-      <div className="calendar-legend"><span><i className="event-dot event-green" /> Approved / active</span><span><i className="event-dot event-amber" /> Awaiting review</span><span><i className="event-dot event-red" /> Blocked / maintenance</span></div>
+      <div className="calendar-grid">{Array.from({ length: firstWeekday }, (_, index) => <span className="calendar-blank" key={`blank-${index}`} />)}{Array.from({ length: daysInMonth }, (_, index) => { const day = index + 1; const dayEvents = eventsOnDay(day); return <button key={day} className={`calendar-day ${selectedDay === day ? 'selected' : ''} ${dayEvents.length ? 'has-events' : ''}`} onClick={() => setSelectedDay(day)}><span>{day}</span>{dayEvents.slice(0, 2).map(event => <small key={event.title} className={`calendar-event-chip event-${event.color}`}>{event.title}</small>)}{dayEvents.length > 2 && <small className="calendar-more">+{dayEvents.length - 2} more</small>}</button> })}</div>
+      <div className="calendar-legend"><span><i className="event-dot event-green" /> Approved</span>{role !== 'Operator' && <><span><i className="event-dot event-amber" /> Awaiting review</span><span><i className="event-dot event-red" /> Blocked / maintenance</span></>}</div>
     </section>
-    <section className="workspace-panel selected-date-panel"><div className="workspace-panel-heading"><div><h2>{month.toLocaleDateString('en-US', { month: 'long' })} {selectedDay} schedule</h2><p>Items for the selected date</p></div></div>{events.length ? <div className="selected-event-list">{events.map(event => <div key={event.title} className="selected-event"><span className={`event-dot event-${event.color}`} /><strong>{event.time}</strong><span>{event.title}</span><span className="workspace-status status-warning"><i />Preview</span></div>)}</div> : <div className="workspace-empty compact-empty"><span className="empty-state-icon"><Icon name="fa-calendar-day" /></span><strong>No preview events on this date</strong><span>Live facility slots will appear when the calendar API is connected.</span></div>}</section>
-    <p className="calendar-role-note">{role === 'Admin' ? 'Admin view: manage the campus-wide facility schedule.' : role === 'Operator' ? 'Operator view: review schedules and booking requests assigned to your operations team.' : 'Availability shown is a preview. Booking requests will be checked by the system before submission.'}</p>
+    <section className="workspace-panel selected-date-panel"><div className="workspace-panel-heading"><div><h2>{month.toLocaleDateString('en-US', { month: 'long' })} {selectedDay} schedule</h2><p>Items for the selected date</p></div></div>{events.length ? <div className="selected-event-list">{events.map(event => <div key={event.title} className="selected-event"><span className={`event-dot event-${event.color}`} /><strong>{event.time}</strong><span>{event.title}</span><span className={`workspace-status status-${role === 'Operator' && !preview ? 'success' : 'warning'}`}><i />{role === 'Operator' && !preview ? 'Approved' : 'Preview'}</span></div>)}</div> : <div className="workspace-empty compact-empty"><span className="empty-state-icon"><Icon name="fa-calendar-day" /></span><strong>{role === 'Operator' && !preview ? calendarError ? 'Calendar unavailable' : calendarLoading ? 'Loading bookings…' : 'No confirmed bookings on this date' : 'No preview events on this date'}</strong><span>{calendarError || (role === 'Operator' && !preview ? 'Approved reservations appear here. Requests awaiting Admin review are not confirmed.' : 'Live facility slots will appear when the calendar API is connected.')}</span></div>}</section>
+    <p className="calendar-role-note">{role === 'Admin' ? 'Admin view: manage the campus-wide facility schedule.' : role === 'Operator' ? 'Approved bookings are shown here. Payment verification and facility blocks are not connected yet.' : 'Availability shown is a preview. Booking requests will be checked by the system before submission.'}</p>
   </>
 }
 
@@ -394,6 +449,12 @@ function DataPage({ section, role }) {
   const rows = previewRows[section] || []
   const filteredRows = rows.filter(row => `${row.title} ${row.person} ${row.detail} ${row.status}`.toLowerCase().includes(query.toLowerCase()))
   const emptyNote = rowsForEmpty[section]
+  if (role === 'Operator' && ['maintenance', 'payments', 'announcements', 'notifications', 'reports'].includes(section)) {
+    return <>
+      <PageHeading title={details[0]} description={details[1]} />
+      <section className="workspace-panel operator-module-unavailable"><span className="empty-state-icon"><Icon name={sectionsIcon(section)} /></span><h2>{details[0]} workflow not connected</h2><p>This section does not have a live operations workflow in the current app yet. It needs supporting records and API actions before it can show or update real information.</p></section>
+    </>
+  }
   return <>
     <PageHeading title={details[0]} description={details[1]} action={['bookings','facilities','equipment','maintenance','announcements'].includes(section) ? <button className="workspace-primary-button" onClick={() => window.alert('This action will be connected to the API after the backend module is ready.')}><Icon name="fa-plus" /> Add new</button> : null} />
     <PreviewNotice />
@@ -424,8 +485,11 @@ export default function OperationsWorkspace({ role, user, onLogout, preview = fa
   let page
   if (selectedSection === 'overview' && role === 'User') page = <UserOverview user={user} preview={preview} onNavigate={navigate} />
   else if (selectedSection === 'book' && role === 'User') page = <UserBookDetails user={user} preview={preview} onBack={() => navigate('overview')} onNavigate={navigate} />
-  else if (selectedSection === 'overview') page = <Overview role={role} user={workspaceUser} users={adminUsers} usersLoading={adminUsersLoading} activeMembers={activeMembers} onNavigate={navigate} />
-  else if (selectedSection === 'calendar') page = <CalendarPage role={role} />
+  else if (selectedSection === 'overview') page = <Overview role={role} user={workspaceUser} users={adminUsers} usersLoading={adminUsersLoading} activeMembers={activeMembers} onNavigate={navigate} preview={preview} />
+  else if (selectedSection === 'bookings' && role === 'Operator') page = <OperatorBookingsPage preview={preview} />
+  else if (selectedSection === 'calendar') page = <CalendarPage role={role} preview={preview} />
+  else if (selectedSection === 'facilities' && role === 'Operator') page = <OperatorFacilitiesPage preview={preview} />
+  else if (selectedSection === 'equipment' && role === 'Operator') page = <OperatorEquipmentPage preview={preview} />
   else if (selectedSection === 'accounts' && role === 'Admin') page = <AccountsPage users={adminUsers} loading={adminUsersLoading} error={adminUsersError} query={userQuery} onQuery={setUserQuery} preview={preview} />
   else if (selectedSection === 'profile') page = <Profile user={workspaceUser} preview={preview} onUserUpdate={updated => setWorkspaceUser(current => ({ ...current, ...updated }))} view={profileView} setView={setProfileView} role={role} />
   else page = <DataPage section={selectedSection} role={role} />

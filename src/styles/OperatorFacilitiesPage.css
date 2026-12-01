@@ -1,0 +1,28 @@
+.operator-facility-grid { display: grid; grid-template-columns: minmax(230px, .7fr) minmax(0, 1.3fr); gap: 14px; align-items: start; }
+.operator-facility-summary, .operator-facility-slots { min-width: 0; overflow: hidden; }
+.operator-facility-options { display: grid; padding: 6px 12px 12px; }
+.operator-facility-options button { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 9px; padding: 12px 9px; border: 0; border-bottom: 1px solid #eef1ee; border-radius: 6px; color: #718076; background: transparent; text-align: left; }
+.operator-facility-options button:last-child { border-bottom: 0; }
+.operator-facility-options button:hover, .operator-facility-options button.is-active { color: #176b4d; background: #f2f8f3; }
+.operator-facility-options button > span { display: grid; min-width: 0; gap: 4px; }
+.operator-facility-options strong { overflow: hidden; color: #39463e; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.operator-facility-options small { color: #929d95; font-size: 8px; }
+.operator-facility-options > button > i { font-size: 9px; }
+.operator-facility-meta { display: grid; gap: 8px; padding: 13px 16px; border-bottom: 1px solid #eef1ee; }
+.operator-facility-meta > span { display: flex; align-items: center; gap: 7px; color: #839087; font-size: 9px; }
+.operator-facility-meta > span > i { color: #528569; }
+.operator-facility-meta strong { color: #344239; }
+.operator-facility-meta p { margin: 0; color: #68766d; font-size: 9px; line-height: 1.5; }
+.operator-slot-list { padding: 2px 15px; }
+.operator-slot-list article { display: flex; min-height: 54px; align-items: center; justify-content: space-between; gap: 9px; border-bottom: 1px solid #eef1ee; }
+.operator-slot-list article:last-child { border-bottom: 0; }
+.operator-slot-list article > span:first-child { display: grid; gap: 4px; }
+.operator-slot-list strong { color: #46544b; font-size: 9px; }
+.operator-slot-list small { color: #929d95; font-size: 8px; }
+.operator-module-unavailable { display: flex; min-height: 230px; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 28px; text-align: center; }
+.operator-module-unavailable h2 { margin: 0; color: #344239; font-size: 15px; }
+.operator-module-unavailable p { max-width: 510px; margin: 0; color: #86938a; font-size: 10px; line-height: 1.6; }
+.operator-equipment-panel { min-width: 0; margin-bottom: 14px; overflow: hidden; }
+.operator-equipment-name { display: block; max-width: 280px; overflow: hidden; color: #39463e; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.operator-equipment-description { display: block; max-width: 280px; margin-top: 4px; overflow: hidden; color: #929d95; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 820px) { .operator-facility-grid { grid-template-columns: minmax(0, 1fr); } }
