@@ -31,12 +31,14 @@ export default function DashboardLayout({ user, role, sections, activeSection, o
     <section className="workspace-main">
       <header className="workspace-topbar">
         <button className="workspace-menu-button" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={onToggleMenu}><Icon name="fa-bars" /></button>
-        {role === 'User' ? <>
-          <h1 className="workspace-user-header-title">{userPageTitle}</h1>
+        {role === 'User' || role === 'Operator' ? <>
+          {role === 'User'
+            ? <h1 className="workspace-user-header-title">{userPageTitle}</h1>
+            : <div className="workspace-breadcrumb"><span>Workspace</span><Icon name="fa-chevron-right" /><strong>{current?.label || 'Overview'}</strong></div>}
           <div className="workspace-user-header-actions">
             <label className="workspace-global-search"><Icon name="fa-magnifying-glass" /><input aria-label={searchPlaceholder} placeholder={searchPlaceholder} /></label>
             <button className="workspace-notification-button" aria-label={`Open notifications${notificationCount ? `, ${notificationCount} unread` : ''}`} onClick={() => onNavigate('notifications')}><Icon name="fa-bell" />{notificationCount > 0 && <span>{notificationCount}</span>}</button>
-            <div className="workspace-user"><span className="workspace-avatar">{photo ? <img src={photo} alt="" /> : initials(user.fullName)}</span><div><strong>{user.fullName}</strong><small>{preview ? 'Frontend preview' : profileLine}</small></div></div>
+            <div className="workspace-user"><span className="workspace-avatar">{photo ? <img src={photo} alt="" /> : initials(user.fullName)}</span><div><strong>{user.fullName}</strong><small>{preview ? 'Frontend preview' : role === 'User' ? profileLine : 'Operations staff'}</small></div></div>
           </div>
         </> : <>
           <div className="workspace-breadcrumb"><span>Workspace</span><Icon name="fa-chevron-right" /><strong>{current?.label || 'Overview'}</strong></div>
