@@ -1,0 +1,164 @@
+.admin-role-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  border-radius: 999px;
+  background: #eaf5ef;
+  color: #126b4b;
+  padding: 4px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.admin-operator-modal-backdrop {
+  position: fixed;
+  z-index: 1200;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  background: rgb(18 35 27 / 58%);
+  padding: 24px;
+}
+
+.admin-operator-modal {
+  width: min(100%, 560px);
+  border: 1px solid #dbe7e0;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgb(15 45 32 / 24%);
+  color: #24372e;
+}
+
+.admin-operator-modal > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid #e7eeea;
+  padding: 24px;
+}
+
+.admin-operator-modal > header p {
+  margin: 0 0 6px;
+  color: #16724f;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .08em;
+}
+
+.admin-operator-modal > header h2 {
+  margin: 0 0 6px;
+  font-size: 22px;
+}
+
+.admin-operator-modal > header span {
+  color: #6c7c73;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.admin-operator-modal > header button {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #dce8e1;
+  border-radius: 50%;
+  background: #fff;
+  color: #486056;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.admin-operator-modal form {
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+}
+
+.admin-operator-modal form > label {
+  display: grid;
+  gap: 7px;
+  color: #34483e;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.admin-operator-modal input {
+  min-height: 44px;
+  width: 100%;
+  border: 1px solid #cfded5;
+  border-radius: 9px;
+  background: #fff;
+  color: #263a30;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 15px;
+}
+
+.admin-operator-modal input:focus {
+  border-color: #16805b;
+  outline: 3px solid rgb(22 128 91 / 14%);
+}
+
+.admin-operator-modal-note {
+  margin: 0;
+  border-radius: 10px;
+  background: #f2f7f4;
+  color: #586a60;
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.admin-operator-modal form footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.admin-operator-modal form footer button {
+  min-height: 42px;
+  border-radius: 9px;
+  padding: 9px 16px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.admin-operator-cancel {
+  border: 1px solid #d3e0d8;
+  background: #fff;
+  color: #52645a;
+}
+
+.admin-operator-modal form footer button:disabled,
+.admin-operator-modal > header button:disabled {
+  cursor: wait;
+  opacity: .6;
+}
+
+.admin-operator-form-message {
+  margin: 0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.admin-operator-form-message.is-success { background: #eaf5ee; color: #176443; }
+.admin-operator-form-message.is-error { background: #fff0ef; color: #a23934; }
+
+@media (max-width: 560px) {
+  .admin-operator-modal-backdrop { padding: 12px; }
+  .admin-operator-modal > header,
+  .admin-operator-modal form { padding: 18px; }
+  .admin-operator-modal form footer { flex-direction: column-reverse; }
+  .admin-operator-modal form footer button { width: 100%; }
+}

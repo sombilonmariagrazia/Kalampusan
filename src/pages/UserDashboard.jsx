@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import DashboardLayout from '../components/DashboardLayout'
 import Profile from '../components/Profile'
+import NotificationsPage, { previewNotifications } from './user/NotificationsPage'
+import BookingDetailsPage from './user/BookingDetailsPage'
+import MyBookingsPage from './user/MyBookingsPage'
 import { apiRequest } from '../services/authApi'
 import '../styles/Dashboard.css'
 import '../styles/UserDashboard.css'
@@ -15,8 +18,6 @@ const userSections = [
   { id: 'about', label: 'About', icon: 'fa-circle-info' },
   { id: 'profile', label: 'Profile', icon: 'fa-user' },
 ]
-
-const officialOrganizations = ['PARSERS', 'Technocrats', 'The Equationers']
 
 function Icon({ name }) {
   return <i className={`fa-solid ${name}`} aria-hidden="true" />
@@ -60,16 +61,26 @@ const previewCalendarEvents = [
   { date: '2026-12-08', title: 'Badminton Tryouts', type: 'pending', detail: 'Pending request · Athletics Office' },
 ]
 
-const equipmentRequisitionItems = [
-  { key: 'chairs', label: 'Monoblocks / Plastic chair', icon: 'fa-chair', inventory: 500, unit: '' },
-  { key: 'microphones', label: 'Wireless Microphones', icon: 'fa-microphone', inventory: 4, unit: 'units' },
-  { key: 'fans', label: 'Industrial Floor Fans', icon: 'fa-fan', inventory: 4, unit: 'units' },
-  { key: 'airConditioners', label: 'Air Conditioners', icon: 'fa-snowflake', inventory: 4, unit: 'units' },
-]
+
 
 function UserOverview({ user, preview, onNavigate }) {
   const [monthName] = useState(() => new Date().toLocaleDateString('en-US', { month: 'long' }))
+  const [liveBookings, setLiveBookings] = useState([])
+  const [bookingsLoading, setBookingsLoading] = useState(!preview)
+  const [bookingsError, setBookingsError] = useState('')
   const campusGalleryRef = useRef(null)
+  useEffect(() => {
+    if (preview) return
+    let active = true
+    apiRequest('/bookings/mine')
+      .then(items => { if (active) setLiveBookings(Array.isArray(items) ? items : []) })
+      .catch(error => { if (active) setBookingsError(error.message || 'Could not load booking information.') })
+      .finally(() => { if (active) setBookingsLoading(false) })
+    return () => { active = false }
+  }, [preview])
+  const pendingCount = liveBookings.filter(booking => ['Submitted', 'UnderReview', 'NeedsCorrection'].includes(booking.bookingStatus)).length
+  const upcomingCount = liveBookings.filter(booking => booking.bookingStatus === 'Approved' && booking.schedule?.scheduleDate >= new Date().toISOString().slice(0, 10)).length
+  const monthlyCount = liveBookings.filter(booking => booking.schedule?.scheduleDate?.slice(0, 7) === new Date().toISOString().slice(0, 7)).length
   const scrollCampusGallery = direction => campusGalleryRef.current?.scrollBy({ left: direction * 420, behavior: 'smooth' })
   return <div className="user-home-content">
     <section className="user-welcome-card">
@@ -103,9 +114,9 @@ function UserOverview({ user, preview, onNavigate }) {
     </section>
 
     <section className="user-stat-grid" aria-label="Booking summary">
-      <article className="user-stat-card"><p>Upcoming Bookings</p><strong className="user-stat-green">{preview ? '1 Active' : '—'}</strong><small>{preview ? 'Next event: Dec 2' : 'Booking data will appear here'}</small></article>
-      <article className="user-stat-card"><p>Pending Requests</p><strong className="user-stat-gold">{preview ? '2 Requests' : '—'}</strong><small>{preview ? 'Awaiting staff review' : 'No connected booking data yet'}</small></article>
-      <article className="user-stat-card"><p>Total Monthly Bookings</p><strong className="user-stat-blue">{preview ? '14 Bookings' : '—'}</strong><small>{preview ? `Student & organization events · ${monthName}` : 'Monthly total will appear here'}</small></article>
+      <article className="user-stat-card"><p>Upcoming Bookings</p><strong className="user-stat-green">{preview ? '1 Active' : bookingsLoading ? '…' : `${upcomingCount} Active`}</strong><small>{preview ? 'Next event: Dec 2' : bookingsError || 'Approved future reservations'}</small></article>
+      <article className="user-stat-card"><p>Pending Requests</p><strong className="user-stat-gold">{preview ? '2 Requests' : bookingsLoading ? '…' : `${pendingCount} Requests`}</strong><small>{preview ? 'Awaiting staff review' : 'Awaiting staff review'}</small></article>
+      <article className="user-stat-card"><p>Total Monthly Bookings</p><strong className="user-stat-blue">{preview ? '14 Bookings' : bookingsLoading ? '…' : `${monthlyCount} Bookings`}</strong><small>{preview ? `Student & organization events · ${monthName}` : `Gym bookings · ${monthName}`}</small></article>
     </section>
 
     <section className="user-home-lower-grid">
@@ -114,7 +125,7 @@ function UserOverview({ user, preview, onNavigate }) {
         {preview ? <div className="user-booking-list">{sampleBookings.map(booking => <div className="user-booking-item" key={booking.title}>
           <div className="user-booking-info"><strong>{booking.title}</strong><span><span>{booking.date}</span><i /> <b>{booking.organization}</b></span></div>
           <span className={`user-booking-status user-status-${statusClass(booking.status)}`}>{booking.status}</span>
-        </div>)}</div> : <div className="user-home-empty"><Icon name="fa-calendar-check" /><strong>Your bookings will show here</strong><span>Once bookings are connected, you can track their status from this section.</span></div>}
+        </div>)}</div> : bookingsLoading ? <div className="user-home-empty" role="status"><Icon name="fa-spinner fa-spin" /><strong>Loading bookings…</strong></div> : liveBookings.length ? <div className="user-booking-list">{liveBookings.slice(0, 3).map(booking => <div className="user-booking-item" key={booking.bookingId}><div className="user-booking-info"><strong>{booking.bookingTitle}</strong><span><span>{booking.schedule?.scheduleDate}</span><i /> <b>{booking.organizationDepartment || booking.bookingFor}</b></span></div><span className={`user-booking-status user-status-${statusClass(booking.bookingStatus)}`}>{booking.bookingStatus}</span></div>)}</div> : <div className="user-home-empty"><Icon name="fa-calendar-check" /><strong>{bookingsError ? 'Bookings unavailable' : 'No bookings yet'}</strong><span>{bookingsError || 'Your submitted booking requests will show here.'}</span></div>}
       </article>
 
       <article className="workspace-panel user-announcements-panel">
@@ -128,258 +139,12 @@ function UserOverview({ user, preview, onNavigate }) {
   </div>
 }
 
-function UserBookDetails({ user, preview, onBack, onSubmitted, bookingDraft }) {
-  const accountType = user.accountType === 'FacultyStaff' ? 'Faculty / Staff' : user.accountType
-  const organizationRole = user.organizationRole || user.membershipRole
-  const [memberships, setMemberships] = useState(() => Array.isArray(user.organizations) ? user.organizations : user.organizationName ? [{ organizationName: user.organizationName, role: organizationRole, adviserApproved: preview }] : [])
-  useEffect(() => {
-    if (preview || accountType !== 'Student') return
-    let cancelled = false
-    apiRequest('/organizations/mine').then(items => {
-      if (!cancelled) setMemberships(Array.isArray(items) ? items : [])
-    }).catch(() => { if (!cancelled) setMemberships([]) })
-    return () => { cancelled = true }
-  }, [accountType, preview, user.userId])
-  const eligibleOrganizationChoices = memberships.flatMap(membership => {
-    const status = String(membership.status || membership.membershipStatus || 'Active').toLowerCase()
-    const role = String(membership.role || membership.requestedRole || membership.membershipRole || membership.organizationRole || organizationRole || '').toLowerCase()
-    const name = membership.organizationName || membership.name || membership.organization?.name || membership.orgName
-    const adviserApproved = membership.adviserApproved === true || String(membership.approvedByRole || '').toLowerCase() === 'faculty adviser' || String(membership.approvedByRole || '').toLowerCase() === 'org adviser'
-    const eligible = accountType === 'Faculty / Staff' || (['leader', 'assistant', 'president', 'vice president'].includes(role) && membership.isActive !== false && ['active', 'approved'].includes(status) && adviserApproved)
-    return eligible && name ? [{ name, role }] : []
-  })
-  const organizationChoices = accountType === 'Student' ? eligibleOrganizationChoices.slice(0, 1) : eligibleOrganizationChoices
-  if (accountType === 'Faculty / Staff' && user.programDepartment && !organizationChoices.some(option => option.name === user.programDepartment)) {
-    organizationChoices.push({ name: user.programDepartment, role: 'Faculty / Staff' })
-  }
-  const canBookForOrganization = accountType === 'Faculty / Staff' || organizationChoices.length > 0
-  const bookingTypes = accountType === 'Outsider'
-    ? ['Outsider']
-    : ['Personal Use', 'Organization / Department']
-  const [form, setForm] = useState(() => ({
-    title: bookingDraft?.title || (preview ? 'COTE Academic Convocation 2026' : ''),
-    bookingFor: preview && accountType === 'Student' && canBookForOrganization ? 'Organization / Department' : bookingTypes[0],
-    purpose: bookingDraft?.purpose || (preview ? 'To reserve the gymnasium for an academic activity that brings students, faculty, and university officials together.' : ''),
-    date: bookingDraft?.date || (preview ? '2026-12-02' : ''),
-    startTime: bookingDraft?.startTime || (preview ? '08:00' : ''),
-    endTime: bookingDraft?.endTime || (preview ? '12:00' : ''),
-    attendees: bookingDraft?.attendees ? String(bookingDraft.attendees) : (preview ? '100' : ''),
-  }))
-  const [step, setStep] = useState(1)
-  const [equipment, setEquipment] = useState(() => preview ? { chairs: '100', microphones: '2', fans: '4', airConditioners: '2', soundSystem: true } : {})
-  const [requester, setRequester] = useState(() => ({
-    classification: accountType === 'Outsider' ? 'Campus outsider / external organization' : 'Internal / campus requester',
-    organization: form.bookingFor === 'Organization / Department' ? organizationChoices[0]?.name || '' : 'Regular',
-    name: user.fullName || '',
-    contactNumber: user.contactNumber || (preview ? '09123456789' : ''),
-    address: user.address || (preview ? 'Argao, Cebu' : ''),
-  }))
-  const [organizationOther, setOrganizationOther] = useState('')
-  const [requestTypes, setRequestTypes] = useState(() => preview ? ['Kalampusan Gymnasium with air-conditioning and sound system'] : [])
-  const [otherRequest, setOtherRequest] = useState('')
-  const [acceptedRules, setAcceptedRules] = useState(false)
-  const [showDisclosure, setShowDisclosure] = useState(false)
-  const [submitted, setSubmitted] = useState(false)
-  const [notice, setNotice] = useState('')
-  const [earliestBookingDate] = useState(() => {
-    const earliest = new Date()
-    earliest.setDate(earliest.getDate() + 2)
-    return `${earliest.getFullYear()}-${String(earliest.getMonth() + 1).padStart(2, '0')}-${String(earliest.getDate()).padStart(2, '0')}`
-  })
-  const update = (name, value) => setForm(current => ({ ...current, [name]: value }))
-  const duration = form.startTime && form.endTime
-    ? Math.max(0, (new Date(`1970-01-01T${form.endTime}`).getTime() - new Date(`1970-01-01T${form.startTime}`).getTime()) / 3600000)
-    : 0
-  const facultyPersonalUse = accountType === 'Faculty / Staff' && form.bookingFor === 'Personal Use'
-  const outsiderRateApplies = accountType === 'Outsider' || facultyPersonalUse
-  const dateLabel = form.date ? new Date(`${form.date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) : ''
-  const formatTime = value => value ? new Date(`1970-01-01T${value}`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '—'
-
-  const continueBooking = event => {
-    event.preventDefault()
-    if (step === 1) {
-      if (!form.title.trim() || !form.purpose.trim() || !form.date || !form.startTime || !form.endTime || !form.attendees) return setNotice('Fill in each required field before continuing.')
-      if (form.date < earliestBookingDate) return setNotice('Submit booking requests at least 2 days before the activity date.')
-      if (duration <= 0) return setNotice('Expected end time must be later than start time.')
-      if (duration > 4) return setNotice('A booking request can be up to 4 hours long. Adjust the requested times to continue.')
-      if (Number(form.attendees) < 1) return setNotice('Enter at least one participant.')
-      if (form.bookingFor === 'Organization / Department' && !canBookForOrganization) return setNotice('Organization / Department booking requires an active President or Vice President membership approved by that organization’s faculty adviser, or a faculty / staff requester.')
-    }
-    if (step === 2) {
-      if (!requester.classification || !requester.name.trim() || !requester.contactNumber.trim() || !requester.address.trim()) return setNotice('Complete all requester information before continuing.')
-      if (form.bookingFor === 'Organization / Department' && (!requester.organization || requester.organization === 'Regular' || (requester.organization === 'Other' && !organizationOther.trim()))) return setNotice('Choose or enter the organization or department for this booking.')
-      if (/\d/.test(requester.name)) return setNotice('Enter the requester name using letters only.')
-      if (requester.contactNumber.replace(/\D/g, '').length < 7) return setNotice('Enter a valid contact number.')
-      if (!requestTypes.length) return setNotice('Select at least one type of facility request.')
-      if (requestTypes.includes('Others') && !otherRequest.trim()) return setNotice('Describe the other facility request.')
-    }
-    if (step === 3) {
-      const overLimit = equipmentRequisitionItems.find(item => Number(equipment[item.key] || 0) > item.inventory)
-      if (overLimit) return setNotice(`The requested ${overLimit.label.toLowerCase()} exceed available inventory (${overLimit.inventory}).`)
-    }
-    if (step === 4 && !showDisclosure) {
-      setNotice('')
-      setShowDisclosure(true)
-      return
-    }
-    if (step === 4 && showDisclosure && !acceptedRules) return setNotice('Read and accept the facility rules before submitting this request.')
-    setNotice('')
-    if (step < 4) setStep(current => current + 1)
-    else { setSubmitted(true); onSubmitted() }
-  }
-  const editBookingStep = targetStep => { setNotice(''); setAcceptedRules(false); setShowDisclosure(false); setStep(targetStep) }
-  const goBack = () => {
-    setNotice('')
-    if (step === 1) onBack()
-    else if (step === 4 && showDisclosure) setShowDisclosure(false)
-    else setStep(current => current - 1)
-  }
-
-  if (submitted) {
-    const facilityOptions = [
-      requestTypes.some(type => type.toLowerCase().includes('air-conditioning')) && 'Air-conditioning',
-      equipment.soundSystem ? 'Sound system' : requestTypes.some(type => type.toLowerCase().includes('sound system')) && 'Sound system',
-      ...requestTypes.filter(type => type === 'Others').map(() => otherRequest),
-    ].filter(Boolean)
-    const equipmentSummary = [
-      ...equipmentRequisitionItems.filter(item => Number(equipment[item.key] || 0) > 0).map(item => `${equipment[item.key]} ${item.key === 'chairs' ? 'plastic chairs' : item.label.toLowerCase()}`),
-      ...(equipment.soundSystem ? ['Full sound system'] : []),
-    ]
-    return <section className="user-booking-submitted">
-      <header><h2>Booking request prepared</h2><p>Your details passed the form checks. They have not been sent to staff because the booking API is not connected yet.</p></header>
-      <div className="user-booking-submitted-grid">
-        <article className="user-booking-submitted-card">
-          <h3>Booking summary</h3>
-          <section><strong>EVENT</strong><p>{form.title}</p>{requester.organization && <p>{requester.organization}</p>}</section>
-          <section><strong>SCHEDULE</strong><p>{form.date ? `${new Date(`${form.date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · ${formatTime(form.startTime)}–${formatTime(form.endTime)} (${duration} hours)` : 'No schedule selected'}</p></section>
-          <section><strong>FACILITY & OPTIONS</strong><p>Kalampusan Gymnasium</p><p>{facilityOptions.length ? `${facilityOptions.join(' + ')} requested` : 'Gymnasium only'}</p>{equipmentSummary.length > 0 && <p>{equipmentSummary.join(', ')}</p>}</section>
-          <section><strong>BOOKING STATUS</strong><p>Disclosure agreement accepted</p><span className="user-pending-review">Preview only · not submitted</span></section>
-        </article>
-        <article className="user-booking-submitted-card user-booking-next-card">
-          <h3>What happens next</h3>
-          <section><strong>1. Connect the booking service</strong><p>The request form and validation are ready, but this project does not yet have an API endpoint to save booking requests.</p></section>
-          <section><strong>2. Then staff can review requests</strong><p>Once the booking API and database tables are connected, submitted requests can appear in My Bookings for status tracking.</p></section>
-          <section><strong>3. Payment follows approval</strong><p>Any applicable fee should be paid only after staff approval and verified through the campus cashier.</p></section>
-          <p className="user-booking-payment-reminder">This preview has not created a booking record.</p>
-        </article>
-      </div>
-      <div className="user-booking-submitted-actions"><button type="button" className="user-back-button" onClick={onBack}>Back to Dashboard</button><span className="user-booking-local-note">Local preview only · not saved as a booking</span></div>
-    </section>
-  }
-
-  return <div className="user-booking-flow">
-    <div className="user-booking-stepper" aria-label="Booking progress">
-      {['Event Details', 'Information', 'Equipment', 'Review & Submit'].map((label, index) => <div className={`user-booking-step ${step === index + 1 ? 'step-current' : ''} ${step > index + 1 ? 'step-done' : ''}`} key={label}>
-        <span>{step > index + 1 ? <Icon name="fa-check" /> : index + 1}</span><div><small>STEP {index + 1}</small><strong>{label}</strong></div>{index < 3 && <i />}
-      </div>)}
-    </div>
-    <form onSubmit={continueBooking}>
-      {step === 1 && <div className="user-booking-form-grid">
-        <section className="user-booking-form-card">
-          <header><h2>Event & Organizer Information</h2><p>Provide the core details of your organization or personal sports activity booking.</p></header>
-          <div className="user-booking-fields">
-            <label className="user-form-field"><span>Event / Activity Name</span><input value={form.title} onChange={event => update('title', event.target.value)} placeholder="Enter your event name" required /></label>
-            <fieldset className="user-form-field user-booking-type-field"><legend>Booking For</legend><div className="user-booking-type-selector">
-              {bookingTypes.map(type => {
-                const disabled = type === 'Organization / Department' && !canBookForOrganization
-                return <button type="button" key={type} disabled={disabled} aria-disabled={disabled} className={`${form.bookingFor === type ? 'selected' : ''} ${disabled ? 'user-type-unavailable' : ''}`} onClick={() => { update('bookingFor', type); setRequester(current => ({ ...current, organization: type === 'Organization / Department' ? current.organization && current.organization !== 'Regular' ? current.organization : organizationChoices[0]?.name || '' : 'Regular' })); setNotice('') }}>{type}</button>
-              })}
-            </div>{form.bookingFor === 'Organization / Department' && accountType === 'Student' && <small className="user-field-help">Choose an organization where you have an adviser-approved President or Vice President membership. Applying for a role does not grant booking access.</small>}{accountType === 'Faculty / Staff' && form.bookingFor === 'Personal Use' && <small className="user-field-help">Faculty / staff personal-use bookings are charged at the outsider rate: ₱15,000 per 4-hour block.</small>}{form.bookingFor === 'Organization / Department' && accountType !== 'Outsider' && <small className="user-field-help">Recognized school organization / academic program bookings are free and prioritized. Only students with an active President or Vice President membership approved by that organization’s faculty adviser may book for it. Faculty / staff may submit organization / department requests.</small>}{accountType === 'Student' && !canBookForOrganization && <small className="user-field-help">Organization booking is available after the organization’s faculty adviser approves your President or Vice President membership. Ask the adviser assigned to that organization about joining or checking your request.</small>}</fieldset>
-            <label className="user-form-field"><span>Purpose of Booking</span><textarea value={form.purpose} onChange={event => update('purpose', event.target.value)} placeholder="Explain the purpose of your booking" required /></label>
-          </div>
-        </section>
-        <section className="user-booking-form-card user-schedule-form-card">
-          <header><h2>Schedule</h2><p>Choose your requested date and time. Final availability is checked before submission.</p></header>
-          <div className="user-booking-fields">
-            <label className="user-form-field"><span>Date & Day to be Used</span><input type="date" min={earliestBookingDate} value={form.date} onChange={event => update('date', event.target.value)} required /><small className="user-field-help">{dateLabel}</small></label>
-            <div className="user-form-two-col">
-              <label className="user-form-field"><span>Start Time</span><input type="time" value={form.startTime} onChange={event => update('startTime', event.target.value)} required /></label>
-              <label className="user-form-field"><span>Expected End Time</span><input type="time" value={form.endTime} onChange={event => update('endTime', event.target.value)} required /></label>
-              <label className="user-form-field"><span>Duration</span><input value={duration > 0 ? `${duration} ${duration === 1 ? 'hour' : 'hours'}` : 'Set times above'} readOnly /></label>
-              <label className="user-form-field"><span>Expected Number of Participants</span><input type="number" min="1" value={form.attendees} onChange={event => update('attendees', event.target.value)} placeholder="e.g. 50" required /></label>
-            </div>
-          </div>
-        </section>
-      </div>}
-
-      {step === 2 && <section className="user-booking-step-panel user-booking-step-two">
-        <div className="user-booking-information-grid">
-          <section className="user-booking-form-card user-booking-information-card">
-            <header><h2>Information</h2><p>Please fill up completely and submit at least 2 days before the date of activity.</p></header>
-            <div className="user-booking-fields">
-              <label className="user-form-field"><span>Applicant Classification</span><input value={requester.classification} readOnly aria-readonly="true" /><small className="user-field-help">Set from your account type.</small></label>
-              <label className="user-form-field"><span>Dept. / Organization</span><select required={form.bookingFor === 'Organization / Department'} value={requester.organization} onChange={event => setRequester(current => ({ ...current, organization: event.target.value }))}>{form.bookingFor !== 'Organization / Department' && <option value="Regular">Regular / Personal booking</option>}<option value="">Select organization / department</option>{organizationChoices.map(option => <option key={option.name} value={option.name}>{option.name}{accountType === 'Student' ? ` · ${displayOrganizationRole(option.role)}` : ''}</option>)}{accountType === 'Faculty / Staff' && <option value="Other">Other school program / department</option>}</select>{requester.organization === 'Other' && accountType === 'Faculty / Staff' && <input aria-label="Enter school program or department name" required={form.bookingFor === 'Organization / Department'} value={organizationOther} onChange={event => setOrganizationOther(event.target.value)} placeholder="Enter school program or department" />}{form.bookingFor === 'Organization / Department' && accountType === 'Student' && organizationChoices.length === 0 && <small className="user-field-help">No adviser-approved President or Vice President membership is linked to your account yet. Contact the organization’s faculty adviser to request membership or check its status.</small>}</label>
-              <label className="user-form-field"><span>Name of Requester</span><input value={requester.name} onChange={event => setRequester(current => ({ ...current, name: event.target.value }))} placeholder="Enter requester name" required /></label>
-              <label className="user-form-field"><span>Contact Number</span><input type="tel" value={requester.contactNumber} onChange={event => setRequester(current => ({ ...current, contactNumber: event.target.value }))} placeholder="09XXXXXXXXX" required /></label>
-              <label className="user-form-field"><span>Address</span><input value={requester.address} onChange={event => setRequester(current => ({ ...current, address: event.target.value }))} placeholder="Enter address" required /></label>
-            </div>
-          </section>
-          <div className="user-booking-request-column">
-            <section className="user-booking-form-card user-booking-request-card">
-              <header><h2>Type of Request</h2></header>
-              <div className="user-request-type-list">{[
-                'Kalampusan Gymnasium with air-conditioning and sound system',
-                'Kalampusan Gymnasium with air-conditioning only',
-                'Kalampusan Gymnasium with sound system only',
-                'Kalampusan Gymnasium only',
-                'Others',
-              ].map(type => <label key={type} className="user-request-type-option"><input type="checkbox" checked={requestTypes.includes(type)} onChange={event => setRequestTypes(current => event.target.checked ? [...current, type] : current.filter(item => item !== type))} /><span>{type === 'Others' ? 'Others (Please specify):' : type}</span>{type === 'Others' && requestTypes.includes('Others') && <input className="user-request-other-input" value={otherRequest} onChange={event => setOtherRequest(event.target.value)} aria-label="Specify other facility request" />}</label>)}</div>
-              <div className="user-booking-facility-note"><strong>Facility selection note</strong><span>Requested facility options and equipment are confirmed by staff during review.</span></div>
-            </section>
-            <section className="user-booking-schedule-summary"><strong>{form.date ? `${new Date(`${form.date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · ${formatTime(form.startTime)}–${formatTime(form.endTime)} · ${duration} hours` : 'Date and time not selected'}</strong><span>Kalampusan Gymnasium · {requestTypes.some(type => type.toLowerCase().includes('air-conditioning')) ? 'Air-conditioning' : 'Facility'} + {requestTypes.some(type => type.toLowerCase().includes('sound system')) ? 'sound requested' : 'request'}</span>{form.bookingFor === 'Organization / Department' && accountType !== 'Outsider' && <b>Recognized school organization / program bookings are free and prioritized.</b>}{outsiderRateApplies && <b>₱15,000 per 4-hour block · Pay at the campus cashier only after staff approval.</b>}<small>Requests are confirmed only after staff approval. The form currently allows a maximum of 4 hours per request.</small></section>
-          </div>
-        </div>
-      </section>}
-
-      {step === 3 && <section className="user-booking-step-panel user-equipment-requisition-panel">
-        <header><h2>Gymnasium Equipment Requisition</h2><p>Specify requests needed. Damage or loss triggers accountability against the requesting organization.</p></header>
-        <div className="user-equipment-table-wrap"><table className="user-equipment-table"><thead><tr><th>Equipment Item</th><th>Available Inventory</th><th>Quantity Requested</th></tr></thead><tbody>
-          {equipmentRequisitionItems.map(item => <tr key={item.key}>
-            <td><span className="user-equipment-table-item"><span className="user-equipment-table-icon"><Icon name={item.icon} /></span><strong>{item.label}</strong></span></td>
-            <td>{item.inventory}{item.unit ? ` ${item.unit}` : ''}</td>
-            <td><input type="number" min="0" max={item.inventory} value={equipment[item.key] || ''} placeholder="0" onChange={event => setEquipment(current => ({ ...current, [item.key]: event.target.value }))} aria-label={`Quantity requested for ${item.label}`} /></td>
-          </tr>)}
-          <tr>
-            <td><span className="user-equipment-table-item"><span className="user-equipment-table-icon"><Icon name="fa-music" /></span><span><strong>Integrated Sound System</strong><small>Requires facility tech supervisor oversight</small></span></span></td>
-            <td>Standard Rig</td>
-            <td><button type="button" className={`user-audio-setup-button ${equipment.soundSystem ? 'selected' : ''}`} aria-pressed={Boolean(equipment.soundSystem)} onClick={() => setEquipment(current => ({ ...current, soundSystem: !current.soundSystem }))}>{equipment.soundSystem ? 'Selected' : 'Full Audio Setup'}</button></td>
-          </tr>
-        </tbody></table></div>
-      </section>}
-
-      {step === 4 && !showDisclosure && <section className="user-booking-step-panel user-booking-review-panel user-booking-final-review">
-        <header><h2>Review your booking request</h2><p>Check the details before accepting the disclosure.</p></header>
-        <div className="user-final-review-grid">
-          <article className="user-final-review-section"><h3>EVENT & ORGANIZATION <button type="button" onClick={() => editBookingStep(1)}>Edit</button></h3><p>{form.title}</p><p>Booking for: {form.bookingFor}</p><p>{requester.organization === 'Other' ? organizationOther : requester.organization || 'Organization to be provided'}</p></article>
-          <article className="user-final-review-section"><h3>SCHEDULE & FACILITY <button type="button" onClick={() => editBookingStep(1)}>Edit</button></h3><p>{form.date ? `${new Date(`${form.date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · ${formatTime(form.startTime)}–${formatTime(form.endTime)} (${duration} hours)` : 'No date selected'}</p><p>Kalampusan Gymnasium</p><p>{requestTypes.some(type => type.toLowerCase().includes('air-conditioning')) ? 'Air-conditioning: Requested' : 'Air-conditioning: Not requested'} · {equipment.soundSystem ? 'Sound: Full Audio Setup' : requestTypes.some(type => type.toLowerCase().includes('sound system')) ? 'Sound: Requested' : 'Sound: Not requested'}</p></article>
-          <article className="user-final-review-section"><h3>REQUESTER <button type="button" onClick={() => editBookingStep(2)}>Edit</button></h3><p>{requester.name} · {requester.classification}</p><p>Dept./Organization: {requester.organization === 'Other' ? organizationOther : requester.organization}</p><p>{requester.contactNumber} · {requester.address}</p></article>
-          <article className="user-final-review-section"><h3>EQUIPMENT <button type="button" onClick={() => editBookingStep(3)}>Edit</button></h3><p>{equipmentRequisitionItems.filter(item => Number(equipment[item.key] || 0) > 0).map(item => `${equipment[item.key]} ${item.key === 'chairs' ? 'plastic chairs' : item.label.toLowerCase()}`).join(' · ') || 'No equipment requested'}</p>{equipment.soundSystem && <p>1 sound system · full sound system</p>}</article>
-        </div>
-        <aside className="user-fee-review"><strong>{form.bookingFor === 'Organization / Department' && accountType !== 'Outsider' ? 'School organization / program booking' : outsiderRateApplies ? facultyPersonalUse ? 'Faculty / staff personal-use fee' : 'Outsider fee' : 'Fee review'}</strong><p>{form.bookingFor === 'Organization / Department' && accountType !== 'Outsider' ? 'Recognized school organization and academic program bookings are free and receive scheduling priority.' : outsiderRateApplies ? '₱15,000 per 4-hour block, payable at the campus cashier only after staff approval.' : 'Ask campus staff whether any fee applies to this personal-use request.'}</p><small>{duration > 4 ? 'Requests over 4 hours are not allowed by the current form.' : 'The current form allows a maximum of 4 hours per request. No payment is due before approval.'}</small></aside>
-      </section>}
-
-      {step === 4 && showDisclosure && <section className="user-booking-step-panel user-booking-disclosure-panel">
-        <header><h2>Disclosure agreement</h2><p>Read and accept before submitting this request.</p></header>
-        <div className="user-booking-disclosure-rules">
-          <section><h3>Facility rules</h3><p>Use the approved schedule and facilities. Food and beverages are allowed inside the gymnasium. Keep the area clean, dispose of waste properly, and follow campus safety rules.</p></section>
-          <section><h3>Requester responsibilities</h3><p>Supervise attendees, care for facilities and equipment, report damage or incidents, and return equipment as arranged.</p></section>
-          <section><h3>Cancellation terms</h3><p>Contact the admin to request cancellation. Cancellation and refund terms follow confirmed campus policy; no refund is guaranteed by this form.</p></section>
-          <section><h3>School and personal booking fees</h3><p>Recognized school organization and academic program bookings are free and receive scheduling priority. The ₱15,000 per 4-hour block rate applies to outsider requests and faculty / staff personal-use requests. Pay at the campus cashier only after staff approval. Booking confirmation is not a receipt; staff issue a receipt after verifying payment.</p></section>
-        </div>
-        <label className="user-booking-accept"><input type="checkbox" checked={acceptedRules} onChange={event => setAcceptedRules(event.target.checked)} /><span>I have read and accept the facility rules, responsibilities, and applicable cancellation and payment terms.</span></label>
-        <p className={`user-booking-disclosure-hint ${acceptedRules ? 'accepted' : ''}`}>{acceptedRules ? 'Disclosure accepted. You can submit this request.' : 'Accept the disclosure to enable submission.'}</p>
-      </section>}
-
-      {notice && <p className="user-booking-notice" role="status">{notice}</p>}
-      <div className="user-booking-actions"><button type="button" className="user-back-button" onClick={goBack}>Back</button><button type="submit" className="user-next-button" disabled={step === 4 && showDisclosure && !acceptedRules}>{step === 4 && showDisclosure ? 'Finish Preview' : 'Next'} <Icon name={step === 4 && showDisclosure ? 'fa-check' : 'fa-arrow-right'} /></button></div>
-    </form>
-  </div>
-}
 
 function UserOrganizations({ user, preview, embedded = false }) {
   const [memberships, setMemberships] = useState([])
+  const [organizations, setOrganizations] = useState([])
   const [adviserRequests, setAdviserRequests] = useState([])
-  const [organizationName, setOrganizationName] = useState('')
+  const [organizationId, setOrganizationId] = useState('')
   const [requestedRole, setRequestedRole] = useState('Vice President')
   const [loading, setLoading] = useState(!preview)
   const [saving, setSaving] = useState(false)
@@ -388,7 +153,7 @@ function UserOrganizations({ user, preview, embedded = false }) {
   const isFaculty = ['FacultyStaff', 'Faculty / Staff'].includes(user.accountType)
 
   const fetchOrganizationData = useCallback(async () => {
-    const myMemberships = await apiRequest('/organizations/mine')
+    const [myMemberships, catalog] = await Promise.all([apiRequest('/organizations/mine'), apiRequest('/organizations')])
     let requests = []
     let adviserError = ''
     if (isFaculty) {
@@ -401,6 +166,7 @@ function UserOrganizations({ user, preview, embedded = false }) {
     }
     return {
       memberships: Array.isArray(myMemberships) ? myMemberships : [],
+      organizations: Array.isArray(catalog) ? catalog : [],
       adviserRequests: requests,
       adviserError,
     }
@@ -408,6 +174,7 @@ function UserOrganizations({ user, preview, embedded = false }) {
 
   const applyOrganizationData = data => {
     setMemberships(data.memberships)
+    setOrganizations(data.organizations)
     setAdviserRequests(data.adviserRequests)
     if (data.adviserError) setError(data.adviserError)
   }
@@ -432,7 +199,7 @@ function UserOrganizations({ user, preview, embedded = false }) {
   const submitMembership = async event => {
     event.preventDefault(); setSaving(true); setNotice(''); setError('')
     try {
-      await apiRequest('/organizations/membership-requests', { method: 'POST', body: { organizationName, requestedRole } })
+      await apiRequest(`/organizations/${organizationId}/membership-requests`, { method: 'POST', body: { requestedRole } })
       setNotice('Request sent. It will remain pending until a faculty adviser reviews it.')
       await load(true)
     } catch (requestError) { setError(requestError.message || 'Could not submit membership request.') }
@@ -450,18 +217,18 @@ function UserOrganizations({ user, preview, embedded = false }) {
   }
 
   return <>
-    {!embedded && <div className="workspace-page-heading"><div><p className="workspace-eyebrow">MY ACCOUNT</p><h1>My Organization</h1><p>Students can belong to one COTE organization and request one role: President or Vice President.</p></div><button className="workspace-secondary-button" type="button" onClick={() => load(true)} disabled={loading}><Icon name="fa-arrows-rotate" /> Refresh</button></div>}
+    {!embedded && <div className="workspace-page-heading"><div><p className="workspace-eyebrow">MY ACCOUNT</p><h1>My Organization</h1><p>Students may belong to one listed organization and request one role: President or Vice President.</p></div><button className="workspace-secondary-button" type="button" onClick={() => load(true)} disabled={loading}><Icon name="fa-arrows-rotate" /> Refresh</button></div>}
     {embedded && <div className="user-profile-organization-heading"><div><h3>Organization Access</h3><p>Student membership and gym booking eligibility</p></div><button className="workspace-secondary-button" type="button" onClick={() => load(true)} disabled={loading}><Icon name="fa-arrows-rotate" /> Refresh</button></div>}
-    {preview ? <div className="user-home-empty"><strong>One organization at a time</strong><span>Students may request President or Vice President for one organization. Its faculty adviser approves the role before organization booking is enabled.</span></div> : <>
+    {preview ? <div className="user-home-empty"><strong>One organization at a time</strong><span>Students may request President or Vice President for a listed organization. Its faculty adviser approves the role before organization booking is enabled.</span></div> : <>
       {notice && <p className="user-membership-notice success" role="status">{notice}</p>}{error && <p className="user-membership-notice error" role="alert">{error}</p>}
       {loading ? <div className="user-home-empty"><span>Loading membership information…</span></div> : <>
-        {!isFaculty && !memberships.some(item => ['pending', 'active'].includes(String(item.status || '').toLowerCase())) && <section className="workspace-panel user-membership-panel"><header><h2>Request an organization role</h2><p>Choose one COTE organization and apply as its President or Vice President. Your faculty adviser must approve the request before you can book the gym for it.</p></header>
+        {!isFaculty && !memberships.some(item => ['pending', 'active'].includes(String(item.status || '').toLowerCase())) && <section className="workspace-panel user-membership-panel"><header><h2>Request an organization role</h2><p>Choose a listed organization and apply as its President or Vice President. Its active faculty adviser must approve your request before you can book the gym for it.</p></header>
           <form className="user-membership-request-form" onSubmit={submitMembership}>
-            <label className="user-form-field"><span>Organization</span><select value={organizationName} onChange={event => setOrganizationName(event.target.value)} required><option value="">Choose an organization</option>{officialOrganizations.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
+            <label className="user-form-field"><span>Organization</span><select value={organizationId} onChange={event => setOrganizationId(event.target.value)} required><option value="">Choose an organization</option>{organizations.filter(item => item.hasAdviser).map(item => <option key={item.organizationId} value={item.organizationId}>{item.organizationName}</option>)}</select>{!organizations.some(item => item.hasAdviser) && <small className="user-field-help">No organization with an active adviser is available yet. Ask an admin to add your organization and assign its adviser.</small>}</label>
             <label className="user-form-field"><span>Applying as</span><select value={requestedRole} onChange={event => setRequestedRole(event.target.value)}><option>President</option><option>Vice President</option></select></label>
-            <button className="workspace-primary-button" type="submit" disabled={saving || !organizationName}><Icon name="fa-paper-plane" /> Send request</button>
+            <button className="workspace-primary-button" type="submit" disabled={saving || !organizationId || !organizations.some(item => String(item.organizationId) === String(organizationId) && item.hasAdviser)}><Icon name="fa-paper-plane" /> Send request</button>
           </form>
-          <small className="user-field-help">Your request will stay pending until an active faculty adviser is assigned and reviews it.</small>
+          <small className="user-field-help">Students may have one pending request or one active organization membership at a time. Each organization can have one active President and one active Vice President.</small>
         </section>}
 
         <section className="workspace-panel user-membership-panel"><header><h2>{isFaculty ? 'My adviser assignments' : 'My organization membership'}</h2><p>{isFaculty ? 'Requests for organizations assigned to you appear here.' : 'Only one organization membership is allowed. Active, adviser-approved President or Vice President status enables gym booking for that organization.'}</p></header>
@@ -699,10 +466,6 @@ function UserFeedback({ onNavigate, preview }) {
 function UserPlaceholder({ section, user, preview, onNavigate, onUserUpdate, profileView, setProfileView }) {
   if (section === 'calendar') return <UserCalendar onNavigate={onNavigate} preview={preview} />
   if (section === 'feedback') return <UserFeedback onNavigate={onNavigate} preview={preview} />
-  if (section === 'my-bookings') return <>
-    <div className="workspace-page-heading"><div><p className="workspace-eyebrow">MY ACCOUNT</p><h1>My bookings</h1><p>Track your booking requests, decisions, and upcoming reservations.</p></div></div>
-    {preview ? <div className="user-booking-list">{sampleBookings.map(booking => <article className="user-booking-item" key={booking.title}><div className="user-booking-info"><strong>{booking.title}</strong><span><span>{booking.date}</span><i /><b>{booking.organization}</b></span></div><span className={`user-booking-status user-status-${statusClass(booking.status)}`}>{booking.status}</span></article>)}</div> : <div className="user-home-empty"><Icon name="fa-calendar-check" /><strong>No bookings to show</strong><span>Your requests will appear here once the booking service is connected.</span></div>}
-  </>
   const meta = {
     calendar: ['Calendar', 'Check the campus facility schedule before requesting a booking.', 'fa-calendar-days'],
     feedback: ['Review & Feedback', 'Share feedback about your facility experience.', 'fa-toolbox'],
@@ -786,6 +549,7 @@ export default function UserDashboard({ user, onLogout, onUserUpdate, preview = 
   const [menuOpen, setMenuOpen] = useState(false)
   const [bookingSubmitted, setBookingSubmitted] = useState(false)
   const [profileView, setProfileView] = useState('overview')
+  const [notifications, setNotifications] = useState(() => preview ? previewNotifications : [])
   const [bookingDraft, setBookingDraft] = useState(null)
   const [draftVersion, setDraftVersion] = useState(0)
   const navigate = section => { setActiveSection(section); setMenuOpen(false); if (section === 'book') { setBookingSubmitted(false); setBookingDraft(null); setDraftVersion(version => version + 1) } }
@@ -800,11 +564,21 @@ export default function UserDashboard({ user, onLogout, onUserUpdate, preview = 
   const searchPlaceholder = selectedSection === 'feedback' ? 'Search feedback, sessions, users...' : 'Search bookings, codes...'
   let page
   if (selectedSection === 'overview') page = <UserOverview user={user} preview={preview} onNavigate={navigate} />
-  else if (selectedSection === 'book') page = <UserBookDetails key={draftVersion} user={user} preview={preview} onBack={() => navigate('overview')} onSubmitted={() => setBookingSubmitted(true)} bookingDraft={bookingDraft} />
+  else if (selectedSection === 'book') page = <BookingDetailsPage key={draftVersion} user={user} preview={preview} onBack={() => navigate('overview')} onSubmitted={() => setBookingSubmitted(true)} bookingDraft={bookingDraft} />
+  else if (selectedSection === 'my-bookings') page = <MyBookingsPage preview={preview} sampleBookings={sampleBookings} />
+  else if (selectedSection === 'notifications') page = <NotificationsPage
+    preview={preview}
+    notifications={notifications}
+    onRead={id => setNotifications(current => current.map(item => item.id === id ? { ...item, unread: false } : item))}
+    onMarkAllRead={() => setNotifications(current => current.map(item => ({ ...item, unread: false })))}
+    onClear={() => setNotifications([])}
+  />
   else page = <UserPlaceholder section={selectedSection} user={user} preview={preview} onNavigate={navigate} onUserUpdate={onUserUpdate} profileView={profileView} setProfileView={setProfileView} />
 
+  const unreadNotificationCount = preview ? notifications.filter(item => item.unread).length : 0
+
   return <>
-    <DashboardLayout user={user} role="User" sections={userSections} activeSection={selectedSection} onNavigate={navigate} onLogout={onLogout} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(open => !open)} preview={preview} layoutClassName={calendarPage ? `workspace-calendar-preview ${preview ? '' : 'workspace-calendar-account'}` : ''} pageTitleOverride={pageTitleOverride} searchPlaceholder={searchPlaceholder}>{page}</DashboardLayout>
+    <DashboardLayout user={user} role="User" sections={userSections} activeSection={selectedSection} onNavigate={navigate} onLogout={onLogout} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(open => !open)} preview={preview} notificationCount={unreadNotificationCount} layoutClassName={calendarPage ? `workspace-calendar-preview ${preview ? '' : 'workspace-calendar-account'}` : ''} pageTitleOverride={pageTitleOverride} searchPlaceholder={searchPlaceholder}>{page}</DashboardLayout>
     <UserHelpChat onNavigate={navigate} onUseDraft={useBookingDraft} preview={preview} />
   </>
 }

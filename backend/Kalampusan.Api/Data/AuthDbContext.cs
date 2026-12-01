@@ -11,6 +11,13 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : DbC
     public DbSet<UserSession> UserSessions => Set<UserSession>();
     public DbSet<OrganizationRecord> Organizations => Set<OrganizationRecord>();
     public DbSet<OrganizationMembershipApproval> OrganizationMembershipApprovals => Set<OrganizationMembershipApproval>();
+    public DbSet<FacilityRecord> Facilities => Set<FacilityRecord>();
+    public DbSet<BookingScheduleRecord> BookingSchedules => Set<BookingScheduleRecord>();
+    public DbSet<BookingRecord> Bookings => Set<BookingRecord>();
+    public DbSet<BookingStatusHistoryRecord> BookingStatusHistory => Set<BookingStatusHistoryRecord>();
+    public DbSet<EquipmentRecord> Equipment => Set<EquipmentRecord>();
+    public DbSet<EquipmentRequestRecord> EquipmentRequests => Set<EquipmentRequestRecord>();
+    public DbSet<EquipmentRequestDetailRecord> EquipmentRequestDetails => Set<EquipmentRequestDetailRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -24,9 +31,7 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : DbC
         modelBuilder.Entity<User>(entity =>
         {
             entity.ToTable("User");
-            entity.Property(user => user.FirstName).HasMaxLength(100).IsRequired();
-            entity.Property(user => user.LastName).HasMaxLength(100).IsRequired();
-            entity.Property(user => user.StoredFullName).HasColumnName("FullName").HasMaxLength(100);
+            entity.Property(user => user.FullName).HasColumnName("FullName").HasMaxLength(100).IsRequired();
             entity.Property(user => user.Email).HasMaxLength(255).IsRequired();
             entity.Property(user => user.PasswordHash).HasMaxLength(255).IsRequired();
             entity.Property(user => user.AccountType).HasMaxLength(30).IsRequired();
@@ -94,6 +99,67 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : DbC
             entity.HasOne(membership => membership.Organization).WithMany().HasForeignKey(membership => membership.OrganizationId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(membership => membership.Student).WithMany().HasForeignKey(membership => membership.StudentUserId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(membership => membership.ReviewedBy).WithMany().HasForeignKey(membership => membership.ReviewedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<FacilityRecord>(entity =>
+        {
+            entity.ToTable("Facility");
+            entity.HasKey(facility => facility.FacilityId);
+        });
+
+        modelBuilder.Entity<BookingScheduleRecord>(entity =>
+        {
+            entity.ToTable("BookingSchedule");
+            entity.HasKey(schedule => schedule.ScheduleId);
+            entity.Property(schedule => schedule.ScheduleDate).HasColumnType("date");
+            entity.Property(schedule => schedule.StartTime).HasColumnType("time");
+            entity.Property(schedule => schedule.EndTime).HasColumnType("time");
+            entity.HasOne(schedule => schedule.Facility).WithMany().HasForeignKey(schedule => schedule.FacilityId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<BookingRecord>(entity =>
+        {
+            entity.ToTable("Booking");
+            entity.HasKey(booking => booking.BookingId);
+            entity.Property(booking => booking.DateSubmitted).HasColumnType("datetime2");
+            entity.Property(booking => booking.DecisionDate).HasColumnType("datetime2");
+            entity.HasOne(booking => booking.User).WithMany().HasForeignKey(booking => booking.UserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(booking => booking.Schedule).WithMany().HasForeignKey(booking => booking.ScheduleId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<OrganizationRecord>().WithMany().HasForeignKey(booking => booking.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<BookingStatusHistoryRecord>(entity =>
+        {
+            entity.ToTable("BookingStatusHistory");
+            entity.HasKey(history => history.StatusHistoryId);
+            entity.Property(history => history.ChangedAt).HasColumnType("datetime2");
+            entity.HasOne<BookingRecord>().WithMany().HasForeignKey(history => history.BookingId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<User>().WithMany().HasForeignKey(history => history.ChangedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<EquipmentRecord>(entity =>
+        {
+            entity.ToTable("Equipment");
+            entity.HasKey(item => item.EquipmentId);
+            entity.Property(item => item.DateAdded).HasColumnType("datetime2");
+        });
+
+        modelBuilder.Entity<EquipmentRequestRecord>(entity =>
+        {
+            entity.ToTable("EquipmentRequest");
+            entity.HasKey(request => request.RequestId);
+            entity.Property(request => request.RequestDate).HasColumnType("datetime2");
+            entity.Property(request => request.ReviewedAt).HasColumnType("datetime2");
+            entity.HasOne<BookingRecord>().WithMany().HasForeignKey(request => request.BookingId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<User>().WithMany().HasForeignKey(request => request.ReviewedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<EquipmentRequestDetailRecord>(entity =>
+        {
+            entity.ToTable("EquipmentRequestDetail");
+            entity.HasKey(detail => detail.RequestDetailId);
+            entity.HasOne<EquipmentRequestRecord>().WithMany().HasForeignKey(detail => detail.RequestId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<EquipmentRecord>().WithMany().HasForeignKey(detail => detail.EquipmentId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

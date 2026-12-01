@@ -2,15 +2,24 @@ import { useEffect, useState } from 'react'
 import { apiRequest } from '../services/authApi'
 import DashboardSidebar from '../components/DashboardSidebar'
 import Profile from '../components/Profile'
+import OrganizationsPage from './admin/OrganizationsPage'
+import FacilitySchedulingPage from './admin/FacilitySchedulingPage'
+import LiveBookingRequestsPage from './admin/LiveBookingRequestsPage'
 import '../styles/Dashboard.css'
 import '../styles/AdminDashboard.css'
 import '../styles/DashboardTypography.css'
+import '../styles/AdminOrganizations.css'
+import '../styles/AdminFacilities.css'
+import '../styles/AdminLiveBookings.css'
+import '../styles/AdminOperators.css'
 
 const navigation = [
   { id: 'overview', label: 'Overview', icon: 'fa-house' },
   { id: 'calendar', label: 'Calendar', icon: 'fa-calendar-days' },
   { id: 'bookings', label: 'Booking Requests', icon: 'fa-clipboard-list' },
   { id: 'users', label: 'Users', icon: 'fa-users' },
+  { id: 'organizations', label: 'Organizations', icon: 'fa-people-group' },
+  { id: 'facilities', label: 'Facilities & Slots', icon: 'fa-building' },
   { id: 'maintenance', label: 'Maintenance Reports', icon: 'fa-screwdriver-wrench' },
   { id: 'analytics', label: 'Analytics', icon: 'fa-chart-column' },
   { id: 'notifications', label: 'Notifications', icon: 'fa-bell' },
@@ -71,6 +80,8 @@ const pageTitles = {
   calendar: 'Gymnasium Calendar & Slot Blocking',
   bookings: 'Booking Requests & Archives',
   users: 'User Account Management',
+  organizations: 'Organizations & Advisers',
+  facilities: 'Facilities & Available Slots',
   maintenance: 'Maintenance & Facility Issues',
   analytics: 'Reports & Analytics',
   notifications: 'Administrative Notifications',
@@ -109,32 +120,50 @@ function MetricCard({ label, value, note, tone }) {
   </article>
 }
 
-function BookingRequests({ requests, onOpenBookingRequests, onViewRequest, compact = false }) {
+function BookingRequests({ requests, onOpenBookingRequests, onViewRequest, compact = false, preview, query }) {
+  const [liveRequests, setLiveRequests] = useState([])
+  const [loading, setLoading] = useState(!preview)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    if (preview) return
+    let active = true
+    apiRequest('/operator/bookings')
+      .then(items => { if (active) setLiveRequests(Array.isArray(items) ? items.slice(0, 4) : []) })
+      .catch(problem => { if (active) setError(problem.message || 'Could not load booking requests.') })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [preview])
+  const shownRequests = preview ? requests : liveRequests
   return <section className={`admin-card admin-bookings-card ${compact ? 'is-compact' : ''}`}>
     <header className="admin-card-heading">
       <div>
         <h2>Recent Booking Requests</h2>
-        <p>Example requests · Booking API not connected</p>
+        <p>{preview ? 'Example requests · preview only' : 'Live requests · organization and department requests first'}</p>
       </div>
       <button className="admin-link-button" onClick={onOpenBookingRequests}>View All</button>
     </header>
     <div className="admin-request-list">
-      {requests.length ? requests.map(request => (
+      {error ? <p className="admin-empty-message" role="alert">{error}</p> : loading ? <p className="admin-empty-message">Loading requests…</p> : shownRequests.length ? shownRequests.filter(request => preview || `${request.bookingTitle} ${request.requester} ${request.organizationDepartment || ''}`.toLowerCase().includes(query.toLowerCase())).map(request => (
         <article className="admin-request-row" key={request.id}>
           <div className="admin-request-details">
-            <strong>{request.title}</strong>
-            <span>{request.organization} <i /> {request.detail}</span>
+            <strong>{preview ? request.title : request.bookingTitle}</strong>
+            <span>{preview ? request.organization : `${request.requester} · ${request.organizationDepartment || request.bookingFor} · ${request.schedule?.facilityName}`} <i /> {preview ? request.detail : `${request.schedule?.scheduleDate} · ${request.bookingStatus}`}</span>
           </div>
-          <button type="button" className="admin-review-button" onClick={() => onViewRequest(request)}>View</button>
+          <button type="button" className="admin-review-button" onClick={() => preview ? onViewRequest(request) : onOpenBookingRequests()}>View</button>
         </article>
-      )) : <p className="admin-empty-message">No requests match your search.</p>}
+      )) : <p className="admin-empty-message">{query ? 'No requests match your search.' : 'No booking requests yet.'}</p>}
     </div>
   </section>
 }
 
-function UsersSection({ users, loading, error, query, onNotice }) {
+function UsersSection({ users, loading, error, query, onNotice, onRefresh, preview }) {
   const [filter, setFilter] = useState('All Accounts')
-  const filters = ['All Accounts', 'Students', 'Faculty', 'Admin', 'Outsider']
+  const [showOperatorForm, setShowOperatorForm] = useState(false)
+  const [operatorForm, setOperatorForm] = useState({ fullName: '', email: '', programDepartment: '' })
+  const [operatorFormError, setOperatorFormError] = useState('')
+  const [operatorFormNotice, setOperatorFormNotice] = useState('')
+  const [creatingOperator, setCreatingOperator] = useState(false)
+  const filters = ['All Accounts', 'Students', 'Faculty', 'Admin', 'Operators', 'Outsider']
   const students = users.filter(account => account.accountType?.toLowerCase() === 'student').length
   const faculty = users.filter(account => ['facultystaff', 'faculty / staff', 'faculty'].includes(account.accountType?.toLowerCase())).length
   const admins = users.filter(account => account.role?.toLowerCase() === 'admin').length
@@ -146,9 +175,28 @@ function UsersSection({ users, loading, error, query, onNotice }) {
       || (filter === 'Students' && type === 'student')
       || (filter === 'Faculty' && ['facultystaff', 'faculty / staff', 'faculty'].includes(type))
       || (filter === 'Admin' && role === 'admin')
+      || (filter === 'Operators' && role === 'operator')
       || (filter === 'Outsider' && type === 'outsider')
     return matchesQuery && matchesFilter
   })
+
+  const createOperator = async event => {
+    event.preventDefault()
+    setOperatorFormError('')
+    setOperatorFormNotice('')
+    setCreatingOperator(true)
+    try {
+      const result = await apiRequest('/admin/operators', { method: 'POST', body: operatorForm })
+      setOperatorFormNotice(result.message || 'Operator account created.')
+      setOperatorForm({ fullName: '', email: '', programDepartment: '' })
+      await onRefresh()
+      onNotice('Operator created. Ask them to use Forgot Password on the shared login page with their email to set a private password.')
+    } catch (problem) {
+      setOperatorFormError(problem.message || 'Could not create the Operator account.')
+    } finally {
+      setCreatingOperator(false)
+    }
+  }
 
   return <>
     <section className="admin-user-metrics">
@@ -160,15 +208,16 @@ function UsersSection({ users, loading, error, query, onNotice }) {
     <section className="admin-card admin-table-card admin-users-card">
       <div className="admin-user-toolbar">
         <div className="admin-user-filters">{filters.map(item => <button key={item} className={filter === item ? 'is-active' : ''} onClick={() => setFilter(item)}>{item}</button>)}</div>
-        <button className="admin-primary-button" onClick={() => onNotice('Account creation is not connected yet. Use the registration flow to create accounts.')}>＋ Add Account</button>
+        <button className="admin-primary-button" disabled={preview} onClick={() => { if (preview) return onNotice('Preview only. Operator accounts can be created from the live Admin workspace.'); setShowOperatorForm(true); setOperatorFormError(''); setOperatorFormNotice('') }}>{preview ? 'Preview only' : '＋ Add Operator'}</button>
       </div>
       {error ? <p className="admin-empty-message" role="alert">{error}</p> : loading ? <p className="admin-empty-message">Loading users…</p> : filteredUsers.length ? <div className="admin-table-scroll">
         <table className="admin-users-table">
-          <thead><tr><th>User / Student Name</th><th>Email Address</th><th>Account Type</th><th>Department / Affiliation</th><th>Status</th><th>Date Joined</th><th>Actions</th></tr></thead>
+          <thead><tr><th>User Name</th><th>Email Address</th><th>Account Type</th><th>Access Role</th><th>Department / Affiliation</th><th>Status</th><th>Date Joined</th><th>Actions</th></tr></thead>
           <tbody>{filteredUsers.map(account => <tr key={account.userId}>
             <td><span className="admin-user-cell"><span className="admin-user-avatar">{initials(account.fullName)}</span><strong>{account.fullName}</strong></span></td>
             <td>{account.email}</td>
             <td><span className={`admin-type-badge type-${account.accountType?.toLowerCase().replace(/[^a-z]+/g, '-')}`}>{account.accountType === 'FacultyStaff' ? 'Faculty' : account.accountType}</span></td>
+            <td><span className="admin-role-badge">{account.role}</span></td>
             <td>{account.programDepartment || '—'}</td>
             <td><span className={`admin-status ${statusClass(account.accountStatus)}`}>{account.accountStatus}</span></td>
             <td>{account.createdAtUtc?.slice(0, 10) || '—'}</td>
@@ -177,6 +226,20 @@ function UsersSection({ users, loading, error, query, onNotice }) {
         </table>
       </div> : <p className="admin-empty-message">No users match this filter.</p>}
     </section>
+    {showOperatorForm && <div className="admin-operator-modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !creatingOperator) setShowOperatorForm(false) }}>
+      <section className="admin-operator-modal" role="dialog" aria-modal="true" aria-labelledby="admin-operator-title">
+        <header><div><p>ROLE-BASED ACCESS</p><h2 id="admin-operator-title">Create Operator account</h2><span>This account will use the same login page and open the Operator workspace.</span></div><button type="button" aria-label="Close" onClick={() => setShowOperatorForm(false)} disabled={creatingOperator}>×</button></header>
+        <form onSubmit={createOperator}>
+          <label>Full name<input required maxLength={100} value={operatorForm.fullName} onChange={event => setOperatorForm(current => ({ ...current, fullName: event.target.value }))} placeholder="Operator name" disabled={creatingOperator} /></label>
+          <label>Email address<input required type="email" maxLength={254} value={operatorForm.email} onChange={event => setOperatorForm(current => ({ ...current, email: event.target.value }))} placeholder="operator@school.edu" disabled={creatingOperator} /></label>
+          <label>Department / Office<input required maxLength={150} value={operatorForm.programDepartment} onChange={event => setOperatorForm(current => ({ ...current, programDepartment: event.target.value }))} placeholder="Gym Operations" disabled={creatingOperator} /></label>
+          <p className="admin-operator-modal-note">The account is created with the Operator role and Faculty / Staff account type. For security, no password is shown or shared. The operator sets their own password with <strong>Forgot Password</strong> on the login page.</p>
+          {operatorFormNotice && <p className="admin-operator-form-message is-success" role="status">{operatorFormNotice}</p>}
+          {operatorFormError && <p className="admin-operator-form-message is-error" role="alert">{operatorFormError}</p>}
+          <footer><button type="button" className="admin-operator-cancel" onClick={() => setShowOperatorForm(false)} disabled={creatingOperator}>Cancel</button><button type="submit" className="admin-primary-button" disabled={creatingOperator}>{creatingOperator ? 'Creating…' : 'Create Operator'}</button></footer>
+        </form>
+      </section>
+    </div>}
   </>
 }
 
@@ -610,6 +673,18 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
     setBookingReviewCode(request.code)
   }
   const handleNotificationRead = id => setNotifications(current => current.map(item => item.id === id ? { ...item, unread: false } : item))
+  const refreshUsers = async () => {
+    setUsersLoading(true)
+    setUsersError('')
+    try {
+      const data = await apiRequest('/admin/users')
+      setUsers(Array.isArray(data) ? data : [])
+    } catch (error) {
+      setUsersError(error.message || 'Could not load accounts.')
+    } finally {
+      setUsersLoading(false)
+    }
+  }
   const saveMaintenanceAssignment = (staff, note) => {
     if (!assignmentReport || !staff) return
     const assignedAt = 'Just now'
@@ -632,7 +707,7 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
       <MetricCard label="Active Maintenance Issues" value={preview ? '3 Open Issues' : '—'} note={preview ? '1 Critical' : 'Maintenance API not connected'} tone="red" />
     </section>
     <div className="admin-overview-grid">
-      <BookingRequests requests={visibleRequests} onOpenBookingRequests={() => navigate('bookings')} onViewRequest={viewBookingRequest} />
+      <BookingRequests requests={visibleRequests} onOpenBookingRequests={() => navigate('bookings')} onViewRequest={viewBookingRequest} preview={preview} query={searchQuery} />
       <div className="admin-overview-aside">
         <section className="admin-card admin-confirmed-card">
           <header className="admin-card-heading"><div><h2>Confirmed Today</h2>{!preview && <p>Example schedule · Calendar API not connected</p>}</div></header>
@@ -647,8 +722,12 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
       </div>
     </div>
   </>
-  else if (activeSection === 'bookings') sectionContent = <BookingArchive key={bookingReviewCode || 'all'} query={searchQuery} onNotice={setNotice} selectedRequestCode={bookingReviewCode} />
-  else if (activeSection === 'users') sectionContent = <UsersSection users={users} loading={usersLoading} error={usersError} query={searchQuery} onNotice={setNotice} />
+  else if (activeSection === 'bookings') sectionContent = preview
+    ? <BookingArchive key={bookingReviewCode || 'all'} query={searchQuery} onNotice={setNotice} selectedRequestCode={bookingReviewCode} />
+    : <LiveBookingRequestsPage query={searchQuery} />
+  else if (activeSection === 'users') sectionContent = <UsersSection users={users} loading={usersLoading} error={usersError} query={searchQuery} onNotice={setNotice} onRefresh={refreshUsers} preview={preview} />
+  else if (activeSection === 'organizations') sectionContent = <OrganizationsPage preview={preview} />
+  else if (activeSection === 'facilities') sectionContent = <FacilitySchedulingPage preview={preview} />
   else if (activeSection === 'calendar') sectionContent = <CalendarSection preview={preview} />
   else if (activeSection === 'maintenance' && selectedMaintenanceReport) sectionContent = <MaintenanceReportDetails report={selectedMaintenanceReport} assignment={reportAssignments[selectedMaintenanceReport.id]} onBack={() => setSelectedMaintenanceReportId(null)} onAssign={() => setAssignmentReportId(selectedMaintenanceReport.id)} />
   else if (activeSection === 'maintenance') sectionContent = <MaintenanceSection reports={reports} query={searchQuery} onView={report => setSelectedMaintenanceReportId(report.id)} onAssign={report => setAssignmentReportId(report.id)} onNotice={setNotice} />

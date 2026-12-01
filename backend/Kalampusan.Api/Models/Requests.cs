@@ -28,3 +28,8 @@ public sealed record OrganizationMembershipApplicationRequest([property: Require
 public sealed record OrganizationMembershipByNameApplicationRequest([property: Required, StringLength(150)] string OrganizationName, [property: Required] string RequestedRole);
 public sealed record OrganizationMembershipDecisionRequest([property: Required] string Decision, [property: StringLength(500)] string? Note);
 public sealed record AssignOrganizationAdviserRequest([property: Required] int AdviserUserId);
+public sealed record CreateOrganizationRequest([property: Required, StringLength(150, MinimumLength = 2)] string OrganizationName);
+public sealed record CreateOperatorRequest(
+    [property: Required, StringLength(100, MinimumLength = 1)] string FullName,
+    [property: Required, EmailAddress, StringLength(254)] string Email,
+    [property: Required, StringLength(150, MinimumLength = 2)] string ProgramDepartment);

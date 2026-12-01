@@ -1,0 +1,43 @@
+.admin-organizations-page { display: grid; gap: 14px; }
+.admin-organizations-intro { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 4px 0; }
+.admin-organizations-intro h2 { margin: 3px 0 4px; color: #26332b; font-size: 21px; }
+.admin-organizations-intro p:not(.workspace-eyebrow) { margin: 0; color: #78857d; font-size: 13px; }
+.admin-organizations-count { display: grid; min-width: 92px; justify-items: center; padding: 10px 16px; border: 1px solid #cfe1d6; border-radius: 12px; color: #166b4c; background: #f2f8f4; }
+.admin-organizations-count strong { font-size: 21px; line-height: 1.1; }
+.admin-organizations-count small { margin-top: 3px; color: #718078; font-size: 11px; }
+.admin-organization-message { margin: 0; padding: 10px 12px; border: 1px solid; border-radius: 8px; font-size: 13px; }
+.admin-organization-message.is-success { border-color: #b5dbc5; color: #176343; background: #eff9f2; }
+.admin-organization-message.is-error { border-color: #e9c4c1; color: #9b3029; background: #fff5f4; }
+.admin-organization-add-card { display: grid; grid-template-columns: minmax(0, .9fr) minmax(340px, 1.1fr); align-items: center; gap: 22px; padding: 18px; }
+.admin-organization-add-card h3 { margin: 0 0 5px; color: #28342d; font-size: 16px; }
+.admin-organization-add-card p { margin: 0; color: #77847c; font-size: 12px; line-height: 1.5; }
+.admin-organization-add-card form { display: flex; align-items: end; gap: 10px; }
+.admin-organization-add-card .admin-field { flex: 1; margin: 0; }
+.admin-organization-add-card .admin-field input { min-height: 40px; }
+.admin-organization-add-card .admin-primary-button { min-height: 40px; white-space: nowrap; }
+.admin-organization-list-card { overflow: hidden; }
+.admin-organization-list { display: grid; padding: 0 16px 12px; }
+.admin-organization-row { display: grid; grid-template-columns: 38px minmax(160px, 1fr) minmax(220px, .9fr) auto; align-items: center; gap: 13px; min-height: 74px; border-top: 1px solid #edf1ee; }
+.admin-organization-icon { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 10px; color: #176b4d; background: #e9f5ee; }
+.admin-organization-name { display: grid; gap: 5px; min-width: 0; }
+.admin-organization-name strong { overflow: hidden; color: #303b34; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.admin-organization-name small { color: #7d8a82; font-size: 11px; }
+.admin-organization-row .admin-field { display: grid; gap: 5px; margin: 0; color: #6f7c74; font-size: 10px; }
+.admin-organization-row .admin-field select { min-height: 36px; padding: 0 9px; border: 1px solid #dbe5df; border-radius: 7px; color: #3c4941; background: #fff; font-size: 12px; }
+.admin-organization-status { padding: 5px 8px; border-radius: 99px; color: #93651a; background: #fff6e4; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.admin-organization-status.has-adviser { color: #176343; background: #eaf6ee; }
+.admin-organization-rules { display: grid; gap: 4px; padding: 13px 15px; border: 1px solid #d8e5dc; border-radius: 9px; color: #6f7c74; background: #f8fbf9; font-size: 12px; line-height: 1.5; }
+.admin-organization-rules strong { color: #34433a; font-size: 12px; }
+@media (max-width: 760px) {
+  .admin-organization-add-card { grid-template-columns: 1fr; }
+  .admin-organization-row { grid-template-columns: 36px minmax(0, 1fr) auto; padding: 12px 0; }
+  .admin-organization-row .admin-field { grid-column: 2 / -1; }
+  .admin-organization-status { grid-column: 2 / -1; justify-self: start; }
+}
+@media (max-width: 480px) {
+  .admin-organizations-intro { align-items: start; }
+  .admin-organizations-intro h2 { font-size: 18px; }
+  .admin-organizations-intro p:not(.workspace-eyebrow) { max-width: 240px; font-size: 12px; }
+  .admin-organization-add-card form { align-items: stretch; flex-direction: column; }
+  .admin-organization-add-card form > button { width: 100%; }
+}

@@ -1406,3 +1406,206 @@
     padding: 14px;
   }
 }
+
+/* User notifications are a standalone page; preview actions never affect account data. */
+.user-notifications-page {
+  overflow: hidden;
+  border: 1px solid #e1e9e4;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 8px 22px rgb(21 61 43 / 5%);
+}
+
+.user-notifications-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 24px;
+  border-bottom: 1px solid #e8ede9;
+}
+
+.user-notifications-heading h2 {
+  margin: 0;
+  color: #26362e;
+  font-size: 20px;
+}
+
+.user-notifications-heading > div:first-child > p:last-child {
+  margin: 8px 0 0;
+  color: #66756d;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.user-notifications-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.user-notifications-actions button {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid #bfd4c8;
+  border-radius: 8px;
+  color: #176b4d;
+  background: #fff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.user-notifications-actions button:hover:not(:disabled) {
+  background: #f1f8f4;
+}
+
+.user-notifications-actions button:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+
+.user-notifications-actions button.is-danger {
+  border-color: #ead2cf;
+  color: #9d4339;
+}
+
+.user-notification-row {
+  position: relative;
+  display: grid;
+  min-height: 112px;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 24px;
+  border-bottom: 1px solid #e8ede9;
+}
+
+.user-notification-row:last-child {
+  border-bottom: 0;
+}
+
+.user-notification-row.is-unread {
+  background: #f6faf7;
+}
+
+.user-notification-icon,
+.user-notifications-unavailable > span,
+.user-notifications-empty > span {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 12px;
+  font-size: 20px;
+}
+
+.user-notification-icon.tone-success { color: #176b4d; background: #e7f3ec; }
+.user-notification-icon.tone-warning { color: #a97516; background: #fff4dc; }
+.user-notification-icon.tone-info { color: #387ea3; background: #eaf3f8; }
+.user-notification-icon.tone-danger { color: #b3483e; background: #faeeeb; }
+
+.user-notification-row > button {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.user-notification-row > button strong {
+  color: #293930;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.user-notification-row > button span {
+  color: #66756d;
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.user-notification-row time {
+  align-self: start;
+  margin-top: 6px;
+  color: #75827b;
+  font-size: 16px;
+  white-space: nowrap;
+}
+
+.user-notification-unread-label {
+  position: absolute;
+  right: 24px;
+  bottom: 16px;
+  color: #176b4d;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.user-notifications-unavailable,
+.user-notifications-empty {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 24px;
+  padding: 20px;
+  border: 1px solid #e1e9e4;
+  border-radius: 12px;
+  background: #f7faf8;
+}
+
+.user-notifications-unavailable > span,
+.user-notifications-empty > span {
+  color: #176b4d;
+  background: #e7f3ec;
+}
+
+.user-notifications-unavailable strong,
+.user-notifications-empty strong {
+  color: #293930;
+  font-size: 16px;
+}
+
+.user-notifications-unavailable p,
+.user-notifications-empty p {
+  margin: 5px 0 0;
+  color: #66756d;
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+@media (max-width: 720px) {
+  .user-notifications-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 20px;
+  }
+
+  .user-notifications-actions {
+    justify-content: flex-start;
+  }
+
+  .user-notification-row {
+    grid-template-columns: 42px minmax(0, 1fr);
+    padding: 18px;
+  }
+
+  .user-notification-row time {
+    grid-column: 2;
+    grid-row: 2;
+    margin: -4px 0 0;
+  }
+
+  .user-notification-unread-label {
+    right: 18px;
+    bottom: 16px;
+  }
+}

@@ -1,0 +1,163 @@
+.admin-live-bookings-page,
+.admin-live-booking-detail {
+  display: grid;
+  gap: 16px;
+}
+
+.admin-live-bookings-page > .admin-card-heading {
+  align-items: flex-start;
+}
+
+.admin-live-booking-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-bottom: 1px solid #d9e6df;
+  padding-bottom: 10px;
+}
+
+.admin-live-booking-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #dce8e1;
+  border-radius: 999px;
+  background: #fff;
+  color: #43554c;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.admin-live-booking-tabs button.is-active {
+  border-color: #137452;
+  background: #eaf5ef;
+  color: #0d6245;
+  font-weight: 700;
+}
+
+.admin-live-booking-tabs button span {
+  min-width: 22px;
+  border-radius: 999px;
+  background: #edf2ef;
+  padding: 2px 6px;
+  text-align: center;
+  font-size: 12px;
+}
+
+.admin-live-booking-table-card {
+  overflow: hidden;
+  padding: 0;
+}
+
+.admin-live-booking-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.admin-live-booking-table th,
+.admin-live-booking-table td {
+  border-bottom: 1px solid #e7eeea;
+  padding: 13px 14px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.admin-live-booking-table th {
+  background: #f6f9f7;
+  color: #68786f;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .045em;
+  text-transform: uppercase;
+}
+
+.admin-live-booking-table td strong,
+.admin-live-booking-table td small {
+  display: block;
+}
+
+.admin-live-booking-table td small {
+  margin-top: 4px;
+  color: #75847c;
+  font-size: 12px;
+}
+
+.admin-live-booking-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.admin-live-booking-table .admin-review-button,
+.admin-live-booking-detail .admin-back-link {
+  border: 0;
+  background: transparent;
+  color: #08724e;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.admin-live-booking-detail .admin-back-link {
+  justify-self: start;
+  padding: 4px 0;
+}
+
+.admin-live-booking-title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  border: 1px solid #dce8e1;
+  border-radius: 12px;
+  background: #fff;
+  padding: 18px;
+}
+
+.admin-live-booking-title p,
+.admin-live-booking-title span {
+  color: #718078;
+  font-size: 13px;
+}
+
+.admin-live-booking-title p { margin: 0 0 5px; }
+.admin-live-booking-title h2 { margin: 0 0 5px; color: #25362d; font-size: 22px; }
+
+.admin-live-booking-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(300px, .85fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.admin-live-booking-info h3,
+.admin-live-booking-decision h3 { margin: 0 0 14px; color: #2c3d34; font-size: 17px; }
+
+.admin-live-booking-info dl {
+  display: grid;
+  grid-template-columns: minmax(115px, .45fr) minmax(0, 1fr);
+  gap: 10px 14px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.admin-live-booking-info dt { color: #718078; }
+.admin-live-booking-info dd { margin: 0; color: #2c3d34; font-weight: 600; overflow-wrap: anywhere; }
+.admin-live-booking-decision > p { color: #718078; font-size: 14px; line-height: 1.5; }
+.admin-live-booking-decision > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.admin-live-booking-decision button { min-height: 40px; border-radius: 8px; padding: 8px 14px; font: inherit; font-weight: 700; cursor: pointer; }
+.admin-live-booking-decision button:disabled { opacity: .6; cursor: wait; }
+.admin-live-booking-decision .admin-reject-button { border: 1px solid #c94a43; background: #fff; color: #a93630; }
+.admin-live-booking-decision .admin-approve-button { border: 1px solid #0d704c; background: #0d704c; color: #fff; }
+
+@media (max-width: 900px) {
+  .admin-live-booking-detail-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 680px) {
+  .admin-live-booking-table { min-width: 780px; }
+  .admin-live-booking-title { flex-direction: column; }
+  .admin-live-booking-info dl { grid-template-columns: 1fr; gap: 4px; }
+  .admin-live-booking-info dd { margin-bottom: 8px; }
+}

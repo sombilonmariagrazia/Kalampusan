@@ -25,25 +25,7 @@ public sealed class Role
 public sealed class User
 {
     public int UserId { get; set; }
-    [MaxLength(100)] public string FirstName { get; set; } = "";
-    [MaxLength(100)] public string LastName { get; set; } = "";
-    [MaxLength(100)] public string? StoredFullName { get; set; }
-    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
-    public string FullName
-    {
-        get => string.IsNullOrWhiteSpace(StoredFullName)
-            ? string.Join(' ', new[] { FirstName, LastName }.Where(part => !string.IsNullOrWhiteSpace(part)))
-            : StoredFullName.Trim();
-        set
-        {
-            var name = (value ?? "").Trim();
-            StoredFullName = name;
-            // Keep the legacy columns populated for older parts of the project,
-            // but do not guess which part is a given name or surname.
-            FirstName = name;
-            LastName = "";
-        }
-    }
+    [MaxLength(100)] public string FullName { get; set; } = "";
     [MaxLength(255)] public string Email { get; set; } = "";
     [MaxLength(255)] public string PasswordHash { get; set; } = "";
     [MaxLength(30)] public string AccountType { get; set; } = "Student";
@@ -94,7 +76,7 @@ public static class OrganizationMembershipStates
     public const string Revoked = "Revoked";
 }
 
-// Maps the official organization catalog created by the database setup script.
+// Maps an organization maintained from the Admin workspace.
 public sealed class OrganizationRecord
 {
     public int OrganizationId { get; set; }
@@ -117,4 +99,94 @@ public sealed class OrganizationMembershipApproval
     public User? ReviewedBy { get; set; }
     public DateTime? ReviewedAtUtc { get; set; }
     [MaxLength(500)] public string? AdviserNote { get; set; }
+}
+
+public sealed class FacilityRecord
+{
+    public int FacilityId { get; set; }
+    public string FacilityName { get; set; } = "";
+    public string CampusName { get; set; } = "";
+    public string BuildingOrArea { get; set; } = "";
+    public string? LocationNotes { get; set; }
+    public int Capacity { get; set; }
+    public string? Description { get; set; }
+    public string FacilityStatus { get; set; } = "Active";
+}
+
+public sealed class BookingScheduleRecord
+{
+    public int ScheduleId { get; set; }
+    public int FacilityId { get; set; }
+    public FacilityRecord Facility { get; set; } = null!;
+    public DateOnly ScheduleDate { get; set; }
+    public TimeOnly StartTime { get; set; }
+    public TimeOnly EndTime { get; set; }
+    public string AvailabilityStatus { get; set; } = "Available";
+    public string? Remarks { get; set; }
+}
+
+public sealed class BookingRecord
+{
+    public int BookingId { get; set; }
+    public int UserId { get; set; }
+    public User User { get; set; } = null!;
+    public int ScheduleId { get; set; }
+    public BookingScheduleRecord Schedule { get; set; } = null!;
+    public int? ApprovedByUserId { get; set; }
+    public int? OrganizationId { get; set; }
+    public string BookingTitle { get; set; } = "";
+    public string BookingFor { get; set; } = "";
+    public string? OrganizationDepartment { get; set; }
+    public string Purpose { get; set; } = "";
+    public int NumberOfAttendees { get; set; }
+    public string BookingStatus { get; set; } = "Submitted";
+    public DateTime DateSubmitted { get; set; }
+    public DateTime? DecisionDate { get; set; }
+    public string? RejectionReason { get; set; }
+}
+
+public sealed class BookingStatusHistoryRecord
+{
+    public int StatusHistoryId { get; set; }
+    public int BookingId { get; set; }
+    public int? ChangedByUserId { get; set; }
+    public string? PreviousStatus { get; set; }
+    public string NewStatus { get; set; } = "";
+    public string? Note { get; set; }
+    public DateTime ChangedAt { get; set; }
+}
+
+public sealed class EquipmentRecord
+{
+    public int EquipmentId { get; set; }
+    public string EquipmentName { get; set; } = "";
+    public string? Description { get; set; }
+    public int TotalQuantity { get; set; }
+    public string? Condition { get; set; }
+    public string EquipmentStatus { get; set; } = "";
+    public DateTime DateAdded { get; set; }
+}
+
+public sealed class EquipmentRequestRecord
+{
+    public int RequestId { get; set; }
+    public int BookingId { get; set; }
+    public int? ReviewedByUserId { get; set; }
+    public DateTime RequestDate { get; set; }
+    public string RequestStatus { get; set; } = "Pending";
+    public DateTime? ReviewedAt { get; set; }
+    public string? Remarks { get; set; }
+}
+
+public sealed class EquipmentRequestDetailRecord
+{
+    public int RequestDetailId { get; set; }
+    public int RequestId { get; set; }
+    public int EquipmentId { get; set; }
+    public int QuantityRequested { get; set; }
+    public int? QuantityApproved { get; set; }
+    public int QuantityIssued { get; set; }
+    public int QuantityReturned { get; set; }
+    public string? ReturnCondition { get; set; }
+    public string? Remarks { get; set; }
 }
