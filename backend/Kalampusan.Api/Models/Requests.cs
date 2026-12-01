@@ -7,6 +7,8 @@ public sealed record RegisterRequest(
     [property: Required, EmailAddress, StringLength(254)] string Email,
     [property: Required, StringLength(64, MinimumLength = 8), RegularExpression("^(?=.*[A-Z])(?=.*\\d)(?=.*[^A-Za-z0-9]).{8,64}$", ErrorMessage = "Use 8–64 characters with an uppercase letter, a number, and a special character.")] string Password,
     [property: Required] string AccountType,
+    [property: StringLength(50)] string? StudentId,
+    [property: StringLength(50)] string? FacultyStaffId,
     [property: StringLength(120)] string? ProgramDepartment,
     [property: StringLength(200)] string? Address,
     [property: StringLength(20)] string? ContactNumber,
@@ -28,7 +30,8 @@ public sealed record OrganizationMembershipApplicationRequest([property: Require
 public sealed record OrganizationMembershipByNameApplicationRequest([property: Required, StringLength(150)] string OrganizationName, [property: Required] string RequestedRole);
 public sealed record OrganizationMembershipDecisionRequest([property: Required] string Decision, [property: StringLength(500)] string? Note);
 public sealed record AssignOrganizationAdviserRequest([property: Required] int AdviserUserId);
-public sealed record CreateOrganizationRequest([property: Required, StringLength(150, MinimumLength = 2)] string OrganizationName);
+public sealed record CreateOrganizationRequest([property: Required, StringLength(150, MinimumLength = 2)] string OrganizationName, [property: Range(1, int.MaxValue)] int CollegeId);
+public sealed record CreateCollegeRequest([property: Required, StringLength(150, MinimumLength = 2)] string CollegeName);
 public sealed record CreateOperatorRequest(
     [property: Required, StringLength(100, MinimumLength = 1)] string FullName,
     [property: Required, EmailAddress, StringLength(254)] string Email,

@@ -8,10 +8,6 @@
 .primary-btn { color: white; background: #176b4d; }
 .secondary-btn { color: #176b4d; background: white; }
 .primary-btn:hover, .secondary-btn:hover { filter: brightness(.95); }
-.workspace-preview-entry { display: grid; gap: 7px; margin-top: 24px; color: #61766a; font-size: 10px; }
-.workspace-preview-entry > div { display: flex; justify-content: center; gap: 8px; }
-.workspace-preview-entry button { padding: 6px 10px; border: 1px solid #cbded1; border-radius: 5px; color: #176b4d; background: rgb(255 255 255 / 80%); font-size: 10px; font-weight: 600; }
-.workspace-preview-entry button:hover { background: white; }
 
 @media (max-width: 850px) {
   .welcome-card { width: min(94%, 760px); min-height: 65vh; }

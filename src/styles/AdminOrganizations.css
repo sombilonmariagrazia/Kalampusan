@@ -8,13 +8,21 @@
 .admin-organization-message { margin: 0; padding: 10px 12px; border: 1px solid; border-radius: 8px; font-size: 13px; }
 .admin-organization-message.is-success { border-color: #b5dbc5; color: #176343; background: #eff9f2; }
 .admin-organization-message.is-error { border-color: #e9c4c1; color: #9b3029; background: #fff5f4; }
-.admin-organization-add-card { display: grid; grid-template-columns: minmax(0, .9fr) minmax(340px, 1.1fr); align-items: center; gap: 22px; padding: 18px; }
+.admin-organization-add-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(270px, .9fr); align-items: stretch; gap: 14px; }
+.admin-organization-add-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) auto; align-content: start; align-items: end; gap: 12px; padding: 18px; }
+.admin-college-add-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; align-items: end; gap: 12px; padding: 18px; }
+.admin-organization-add-card > div,
+.admin-college-add-card > div { grid-column: 1 / -1; }
 .admin-organization-add-card h3 { margin: 0 0 5px; color: #28342d; font-size: 16px; }
-.admin-organization-add-card p { margin: 0; color: #77847c; font-size: 12px; line-height: 1.5; }
-.admin-organization-add-card form { display: flex; align-items: end; gap: 10px; }
-.admin-organization-add-card .admin-field { flex: 1; margin: 0; }
-.admin-organization-add-card .admin-field input { min-height: 40px; }
-.admin-organization-add-card .admin-primary-button { min-height: 40px; white-space: nowrap; }
+.admin-organization-add-card p,
+.admin-college-add-card p { margin: 0; color: #77847c; font-size: 12px; line-height: 1.5; }
+.admin-organization-add-card .admin-field,
+.admin-college-add-card .admin-field { display: grid; gap: 5px; min-width: 0; margin: 0; color: #65736a; font-size: 11px; font-weight: 650; }
+.admin-organization-add-card .admin-field input,
+.admin-organization-add-card .admin-field select,
+.admin-college-add-card .admin-field input { min-height: 40px; padding: 8px 10px; border: 1px solid #dbe5df; border-radius: 7px; background: #fff; color: #35433a; font: inherit; font-size: 12px; }
+.admin-organization-add-card .admin-primary-button,
+.admin-college-add-card .admin-primary-button { min-height: 40px; white-space: nowrap; }
 .admin-organization-list-card { overflow: hidden; }
 .admin-organization-list { display: grid; padding: 0 16px 12px; }
 .admin-organization-row { display: grid; grid-template-columns: 38px minmax(160px, 1fr) minmax(220px, .9fr) auto; align-items: center; gap: 13px; min-height: 74px; border-top: 1px solid #edf1ee; }
@@ -29,7 +37,11 @@
 .admin-organization-rules { display: grid; gap: 4px; padding: 13px 15px; border: 1px solid #d8e5dc; border-radius: 9px; color: #6f7c74; background: #f8fbf9; font-size: 12px; line-height: 1.5; }
 .admin-organization-rules strong { color: #34433a; font-size: 12px; }
 @media (max-width: 760px) {
-  .admin-organization-add-card { grid-template-columns: 1fr; }
+  .admin-organization-add-grid { grid-template-columns: 1fr; }
+  .admin-organization-add-card,
+  .admin-college-add-card { grid-template-columns: 1fr; }
+  .admin-organization-add-card > div,
+  .admin-college-add-card > div { grid-column: 1; }
   .admin-organization-row { grid-template-columns: 36px minmax(0, 1fr) auto; padding: 12px 0; }
   .admin-organization-row .admin-field { grid-column: 2 / -1; }
   .admin-organization-status { grid-column: 2 / -1; justify-self: start; }
@@ -38,6 +50,6 @@
   .admin-organizations-intro { align-items: start; }
   .admin-organizations-intro h2 { font-size: 18px; }
   .admin-organizations-intro p:not(.workspace-eyebrow) { max-width: 240px; font-size: 12px; }
-  .admin-organization-add-card form { align-items: stretch; flex-direction: column; }
-  .admin-organization-add-card form > button { width: 100%; }
+  .admin-organization-add-card .admin-primary-button,
+  .admin-college-add-card .admin-primary-button { width: 100%; }
 }

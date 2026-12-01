@@ -52,7 +52,7 @@ function LegalInfoModal({ view, onClose, onChangeView }) {
 
 export default function RegisterPage({ navigate, onRegistered }) {
   const [accountType, setAccountType] = useState('Student')
-  const [data, setData] = useState({ fullName: '', email: '', programDepartment: 'BSIT', address: '', contactNumber: '', password: '', confirmPassword: '', acceptedTerms: false })
+  const [data, setData] = useState({ fullName: '', email: '', studentId: '', facultyStaffId: '', programDepartment: 'BSIT', address: '', contactNumber: '', password: '', confirmPassword: '', acceptedTerms: false })
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [legalView, setLegalView] = useState(null)
@@ -91,6 +91,8 @@ export default function RegisterPage({ navigate, onRegistered }) {
           email: data.email.trim(),
           password: data.password,
           accountType,
+          studentId: accountType === 'Student' ? data.studentId.trim() : null,
+          facultyStaffId: accountType === 'Faculty / Staff' ? data.facultyStaffId.trim() || null : null,
           programDepartment: data.programDepartment.trim() || null,
           address: data.address.trim() || null,
           contactNumber: data.contactNumber.trim() || null,
@@ -107,20 +109,22 @@ export default function RegisterPage({ navigate, onRegistered }) {
 
   return <AuthLayout isRegister title="Create an Account" description="Fill out the information below to create an account." onBack={() => navigate('welcome')}>
     <form onSubmit={submit} className="auth-form register-form">
-      <TextField label="Full Name" name="fullName" placeholder="Enter your full name" autoComplete="name" value={data.fullName} onChange={update} maxLength={100} />
-      <TextField label="Email Address" name="email" type="email" placeholder="Enter your email address" autoComplete="email" value={data.email} onChange={update} maxLength={254} />
+      <TextField className="register-name" label="Full Name" name="fullName" placeholder="Enter your full name" autoComplete="name" value={data.fullName} onChange={update} maxLength={100} />
+      <TextField className="register-email" label="Email Address" name="email" type="email" placeholder="Enter your email address" autoComplete="email" value={data.email} onChange={update} maxLength={254} />
       <fieldset className="field account-type-field">
         <legend className="field-label">Account Type *</legend>
         <div className="type-tabs" role="group" aria-label="Account Type">
           {ACCOUNT_TYPES.map(type => <button key={type.value} type="button" className={`type-tab ${accountType === type.value ? 'active' : ''}`} aria-pressed={accountType === type.value} onClick={() => chooseType(type.value)}>{type.label}</button>)}
         </div>
       </fieldset>
-      <div className="program-field">
+      {accountType === 'Student' && <TextField className="register-id" label="Student ID" name="studentId" placeholder="Enter your school student ID" value={data.studentId} onChange={update} required maxLength={50} />}
+      {accountType === 'Faculty / Staff' && <TextField className="register-id" label="Faculty / Staff ID (optional)" name="facultyStaffId" placeholder="Enter your staff ID if available" value={data.facultyStaffId} onChange={update} required={false} maxLength={50} />}
+      <div className={`program-field ${accountType === 'Outsider' ? 'register-id' : 'register-program'}`}>
         <TextField label={programLabel} name="programDepartment" placeholder={accountType === 'Student' ? 'Enter your program' : 'Enter department or affiliation'} value={data.programDepartment} onChange={update} required={programRequired} maxLength={120} />
         {accountType === 'Student' && <small className="field-hint">Use your enrolled program; you can add an organization when booking.</small>}
       </div>
-      <TextField label="Address (optional)" name="address" placeholder="Enter your address" autoComplete="street-address" value={data.address} onChange={update} required={false} maxLength={200} />
-      <TextField label="Contact Number (optional)" name="contactNumber" type="tel" placeholder="Enter contact number" autoComplete="tel" value={data.contactNumber} onChange={update} required={false} maxLength={20} />
+      <TextField className="register-address" label="Address (optional)" name="address" placeholder="Enter your address" autoComplete="street-address" value={data.address} onChange={update} required={false} maxLength={200} />
+      <TextField className="register-contact" label="Contact Number (optional)" name="contactNumber" type="tel" placeholder="Enter contact number" autoComplete="tel" value={data.contactNumber} onChange={update} required={false} maxLength={20} />
       <div className="password-row">
         <PasswordField label="Password" name="password" autoComplete="new-password" value={data.password} onChange={update} minLength={8} maxLength={64} />
         <PasswordField label="Confirm Password" name="confirmPassword" placeholder="Confirm password" autoComplete="new-password" value={data.confirmPassword} onChange={update} minLength={8} maxLength={64} />

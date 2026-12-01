@@ -4,6 +4,8 @@ import Profile from '../components/Profile'
 import OperatorBookingsPage from './operator/OperatorBookingsPage'
 import OperatorFacilitiesPage from './operator/OperatorFacilitiesPage'
 import OperatorEquipmentPage from './operator/OperatorEquipmentPage'
+import OperatorMaintenancePage from './operator/OperatorMaintenancePage'
+import NotificationsPage from './user/NotificationsPage'
 import { apiRequest } from '../services/authApi'
 import '../styles/Dashboard.css'
 import '../styles/OperatorFacilitiesPage.css'
@@ -490,6 +492,8 @@ export default function OperationsWorkspace({ role, user, onLogout, preview = fa
   else if (selectedSection === 'calendar') page = <CalendarPage role={role} preview={preview} />
   else if (selectedSection === 'facilities' && role === 'Operator') page = <OperatorFacilitiesPage preview={preview} />
   else if (selectedSection === 'equipment' && role === 'Operator') page = <OperatorEquipmentPage preview={preview} />
+  else if (selectedSection === 'maintenance' && role === 'Operator' && !preview) page = <OperatorMaintenancePage />
+  else if (selectedSection === 'notifications' && role === 'Operator' && !preview) page = <NotificationsPage preview={false} notifications={[]} />
   else if (selectedSection === 'accounts' && role === 'Admin') page = <AccountsPage users={adminUsers} loading={adminUsersLoading} error={adminUsersError} query={userQuery} onQuery={setUserQuery} preview={preview} />
   else if (selectedSection === 'profile') page = <Profile user={workspaceUser} preview={preview} onUserUpdate={updated => setWorkspaceUser(current => ({ ...current, ...updated }))} view={profileView} setView={setProfileView} role={role} />
   else page = <DataPage section={selectedSection} role={role} />

@@ -27,7 +27,15 @@ if (Encoding.UTF8.GetByteCount(signingKey) < 32)
     throw new InvalidOperationException("Jwt:SigningKey must contain at least 32 bytes.");
 
 var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey));
-builder.Services.AddDbContext<AuthDbContext>(options => options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+if (string.IsNullOrWhiteSpace(connectionString))
+    throw new InvalidOperationException("ConnectionStrings:DefaultConnection must point to the KalampusanDB database. No temporary or fallback database is configured.");
+
+var sqlConnection = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(connectionString);
+if (!string.Equals(sqlConnection.InitialCatalog, "KalampusanDB", StringComparison.OrdinalIgnoreCase))
+    throw new InvalidOperationException($"The API received database target '{sqlConnection.InitialCatalog}', but must connect to 'KalampusanDB'. Update ConnectionStrings:DefaultConnection; temporary databases are not supported.");
+
+builder.Services.AddDbContext<KalampusanDbContext>(options => options.UseSqlServer(connectionString));
 builder.Services.AddSingleton<DevelopmentMailbox>();
 builder.Services.AddScoped<IEmailSender, EmailSender>();
 builder.Services.AddHttpClient<GeminiAssistantService>(client => client.Timeout = TimeSpan.FromSeconds(25));
@@ -96,6 +104,7 @@ if (app.Environment.IsDevelopment())
 
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
 app.MapBookingEndpoints();
+app.MapAdminEndpoints();
 
 app.MapPost("/api/assistant/chat", async (AssistantChatRequest request, GeminiAssistantService assistant, CancellationToken ct) =>
 {
@@ -129,15 +138,16 @@ app.MapPost("/api/assistant/chat", async (AssistantChatRequest request, GeminiAs
     .RequireAuthorization(policy => policy.RequireRole("Member"))
     .RequireRateLimiting("assistant");
 
-app.MapGet("/api/admin/users", async (AuthDbContext db, CancellationToken ct) =>
+app.MapGet("/api/admin/users", async (KalampusanDbContext db, CancellationToken ct) =>
     Results.Ok(await db.Users.Include(u => u.Role)
         .OrderBy(u => u.FullName)
         .Select(u => new { u.UserId, u.FullName, u.Email, u.AccountType, u.ProgramDepartment, u.AccountStatus, role = u.Role.Name, u.CreatedAtUtc })
         .ToListAsync(ct)))
     .RequireAuthorization(policy => policy.RequireRole("Admin"));
 
-app.MapPost("/api/admin/operators", async (CreateOperatorRequest request, AuthDbContext db, CancellationToken ct) =>
+app.MapPost("/api/admin/operators", async (CreateOperatorRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
 {
+    if (!TryGetUserId(principal, out var adminId)) return Results.Unauthorized();
     var errors = Validate(request);
     if (errors is not null) return Results.ValidationProblem(errors);
     var fullName = request.FullName.Trim();
@@ -168,6 +178,7 @@ app.MapPost("/api/admin/operators", async (CreateOperatorRequest request, AuthDb
         RoleId = operatorRole.RoleId
     };
     db.Users.Add(account);
+    db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = "OperatorCreated", EntityName = "User", ActionDescription = $"Created operator account for {fullName} ({email})." });
     try { await db.SaveChangesAsync(ct); }
     catch (DbUpdateException) { return Results.Conflict(new { message = "An account was created for that email at the same time. Refresh the user list and try another address if needed." }); }
 
@@ -184,29 +195,29 @@ app.MapPost("/api/admin/operators", async (CreateOperatorRequest request, AuthDb
     });
 }).RequireAuthorization(policy => policy.RequireRole("Admin"));
 
-app.MapGet("/api/operator/active-member-count", async (AuthDbContext db, CancellationToken ct) =>
+app.MapGet("/api/operator/active-member-count", async (KalampusanDbContext db, CancellationToken ct) =>
     Results.Ok(new { activeMembers = await db.Users.CountAsync(u => u.Role.Name == "Member" && u.AccountStatus == AccountStates.Active, ct) }))
     .RequireAuthorization(policy => policy.RequireRole("Operator", "Admin"));
 
 var organizations = app.MapGroup("/api/organizations").WithTags("Organizations and Memberships")
     .RequireAuthorization(policy => policy.RequireRole("Member"));
 
-organizations.MapGet("", async (AuthDbContext db, CancellationToken ct) =>
+organizations.MapGet("", async (KalampusanDbContext db, CancellationToken ct) =>
     Results.Ok(await db.Organizations.AsNoTracking().OrderBy(item => item.OrganizationName)
-        .Select(item => new { organizationId = item.OrganizationId, organizationName = item.OrganizationName, hasAdviser = item.Adviser != null && item.Adviser.AccountType == "FacultyStaff" && item.Adviser.AccountStatus == AccountStates.Active })
+        .Select(item => new { organizationId = item.OrganizationId, organizationName = item.OrganizationName, hasAdviser = item.Adviser != null && item.Adviser.Role.Name == "Member" && item.Adviser.AccountType == "FacultyStaff" && item.Adviser.AccountStatus == AccountStates.Active })
         .ToListAsync(ct)));
 
-organizations.MapGet("/mine", async (ClaimsPrincipal principal, AuthDbContext db, CancellationToken ct) =>
+organizations.MapGet("/mine", async (ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
 {
     if (!TryGetUserId(principal, out var userId)) return Results.Unauthorized();
-    return Results.Ok(await db.OrganizationMembershipApprovals.AsNoTracking()
+    return Results.Ok(await db.OrganizationMemberships.AsNoTracking()
         .Where(item => item.StudentUserId == userId)
         .OrderByDescending(item => item.RequestedAtUtc)
         .Select(item => new { item.MembershipRequestId, item.OrganizationId, organizationName = item.Organization.OrganizationName, requestedRole = item.RequestedRole, role = item.RequestedRole, status = item.Status, adviserApproved = item.Status == OrganizationMembershipStates.Active, item.RequestedAtUtc, item.ReviewedAtUtc, adviserNote = item.AdviserNote })
         .ToListAsync(ct));
 });
 
-organizations.MapPost("/{organizationId:int}/membership-requests", async (int organizationId, OrganizationMembershipApplicationRequest request, ClaimsPrincipal principal, AuthDbContext db, CancellationToken ct) =>
+organizations.MapPost("/{organizationId:int}/membership-requests", async (int organizationId, OrganizationMembershipApplicationRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
 {
     if (!TryGetUserId(principal, out var userId)) return Results.Unauthorized();
     var requestedRole = request.RequestedRole?.Trim().ToLowerInvariant() switch
@@ -231,10 +242,10 @@ organizations.MapPost("/{organizationId:int}/membership-requests", async (int or
         return Results.Conflict(new { message = "This organization needs an active faculty adviser before students can request a leadership role." });
 
     await using var membershipTransaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
-    var existing = await db.OrganizationMembershipApprovals.AnyAsync(item => item.StudentUserId == userId && (item.Status == OrganizationMembershipStates.Pending || item.Status == OrganizationMembershipStates.Active), ct);
+    var existing = await db.OrganizationMemberships.AnyAsync(item => item.StudentUserId == userId && (item.Status == OrganizationMembershipStates.Pending || item.Status == OrganizationMembershipStates.Active), ct);
     if (existing) return Results.Conflict(new { message = "Students may have one pending organization request or one active organization membership at a time. Resolve your current request or membership first." });
 
-    var membership = new OrganizationMembershipApproval
+    var membership = new OrganizationMembershipRecord
     {
         OrganizationId = organizationId,
         StudentUserId = userId,
@@ -242,13 +253,13 @@ organizations.MapPost("/{organizationId:int}/membership-requests", async (int or
         Status = OrganizationMembershipStates.Pending,
         RequestedAtUtc = DateTime.UtcNow
     };
-    db.OrganizationMembershipApprovals.Add(membership);
+    db.OrganizationMemberships.Add(membership);
     try { await db.SaveChangesAsync(ct); await membershipTransaction.CommitAsync(ct); }
     catch (DbUpdateException) { return Results.Conflict(new { message = "A pending organization request or active membership already exists for this student." }); }
     return Results.Created($"/api/organizations/mine", new { membership.MembershipRequestId, membership.OrganizationId, organizationName = organization.OrganizationName, membership.RequestedRole, membership.Status, membership.RequestedAtUtc });
 });
 
-organizations.MapPost("/membership-requests", async (OrganizationMembershipByNameApplicationRequest request, ClaimsPrincipal principal, AuthDbContext db, CancellationToken ct) =>
+organizations.MapPost("/membership-requests", async (OrganizationMembershipByNameApplicationRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
 {
     if (!TryGetUserId(principal, out var userId)) return Results.Unauthorized();
     var organizationName = request.OrganizationName?.Trim();
@@ -275,28 +286,28 @@ organizations.MapPost("/membership-requests", async (OrganizationMembershipByNam
     if (!adviserAvailable) return Results.Conflict(new { message = "This organization needs an active faculty adviser before students can request a leadership role." });
 
     await using var membershipTransaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
-    var existing = await db.OrganizationMembershipApprovals.AnyAsync(item => item.StudentUserId == userId && (item.Status == OrganizationMembershipStates.Pending || item.Status == OrganizationMembershipStates.Active), ct);
+    var existing = await db.OrganizationMemberships.AnyAsync(item => item.StudentUserId == userId && (item.Status == OrganizationMembershipStates.Pending || item.Status == OrganizationMembershipStates.Active), ct);
     if (existing) return Results.Conflict(new { message = "Students may have one pending organization request or one active organization membership at a time. Resolve your current request or membership first." });
 
-    var membership = new OrganizationMembershipApproval { OrganizationId = organization.OrganizationId, StudentUserId = userId, RequestedRole = requestedRole, Status = OrganizationMembershipStates.Pending, RequestedAtUtc = DateTime.UtcNow };
-    db.OrganizationMembershipApprovals.Add(membership);
+    var membership = new OrganizationMembershipRecord { OrganizationId = organization.OrganizationId, StudentUserId = userId, RequestedRole = requestedRole, Status = OrganizationMembershipStates.Pending, RequestedAtUtc = DateTime.UtcNow };
+    db.OrganizationMemberships.Add(membership);
     try { await db.SaveChangesAsync(ct); await membershipTransaction.CommitAsync(ct); }
     catch (DbUpdateException) { return Results.Conflict(new { message = "A pending organization request or active membership already exists for this student." }); }
     return Results.Created("/api/organizations/mine", new { membership.MembershipRequestId, membership.OrganizationId, organizationName = organization.OrganizationName, membership.RequestedRole, membership.Status, membership.RequestedAtUtc });
 });
 
-organizations.MapGet("/adviser/requests", async (ClaimsPrincipal principal, AuthDbContext db, CancellationToken ct) =>
+organizations.MapGet("/adviser/requests", async (ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
 {
     if (!TryGetUserId(principal, out var adviserId)) return Results.Unauthorized();
     if (!await IsActiveFacultyAsync(db, adviserId, ct)) return Results.Forbid();
-    return Results.Ok(await db.OrganizationMembershipApprovals.AsNoTracking()
+    return Results.Ok(await db.OrganizationMemberships.AsNoTracking()
         .Where(item => item.Organization.AdviserUserId == adviserId && item.Status == OrganizationMembershipStates.Pending)
         .OrderBy(item => item.RequestedAtUtc)
         .Select(item => new { item.MembershipRequestId, item.OrganizationId, organizationName = item.Organization.OrganizationName, studentUserId = item.StudentUserId, studentName = item.Student.FullName, item.Student.Email, item.Student.ProgramDepartment, requestedRole = item.RequestedRole, item.RequestedAtUtc })
         .ToListAsync(ct));
 });
 
-organizations.MapPost("/adviser/requests/{requestId:int}/decision", async (int requestId, OrganizationMembershipDecisionRequest request, ClaimsPrincipal principal, AuthDbContext db, CancellationToken ct) =>
+organizations.MapPost("/adviser/requests/{requestId:int}/decision", async (int requestId, OrganizationMembershipDecisionRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
 {
     if (!TryGetUserId(principal, out var adviserId)) return Results.Unauthorized();
     if (!await IsActiveFacultyAsync(db, adviserId, ct)) return Results.Forbid();
@@ -305,7 +316,7 @@ organizations.MapPost("/adviser/requests/{requestId:int}/decision", async (int r
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["decision"] = ["Choose approve or reject."] });
 
     await using var membershipTransaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
-    var membership = await db.OrganizationMembershipApprovals.Include(item => item.Organization).Include(item => item.Student)
+    var membership = await db.OrganizationMemberships.Include(item => item.Organization).Include(item => item.Student)
         .SingleOrDefaultAsync(item => item.MembershipRequestId == requestId, ct);
     if (membership is null) return Results.NotFound(new { message = "Membership request not found." });
     if (membership.Organization.AdviserUserId != adviserId) return Results.Forbid();
@@ -314,9 +325,9 @@ organizations.MapPost("/adviser/requests/{requestId:int}/decision", async (int r
     {
         if (membership.Student.AccountStatus != AccountStates.Active || membership.Student.AccountType != "Student")
             return Results.Conflict(new { message = "Only an active student account can be approved." });
-        if (await db.OrganizationMembershipApprovals.AnyAsync(item => item.StudentUserId == membership.StudentUserId && item.MembershipRequestId != membership.MembershipRequestId && item.Status == OrganizationMembershipStates.Active, ct))
+        if (await db.OrganizationMemberships.AnyAsync(item => item.StudentUserId == membership.StudentUserId && item.MembershipRequestId != membership.MembershipRequestId && item.Status == OrganizationMembershipStates.Active, ct))
             return Results.Conflict(new { message = "This student already has an active membership in another organization. Students may belong to one organization at a time." });
-        var roleAlreadyAssigned = await db.OrganizationMembershipApprovals.AnyAsync(item =>
+        var roleAlreadyAssigned = await db.OrganizationMemberships.AnyAsync(item =>
             item.OrganizationId == membership.OrganizationId
             && item.MembershipRequestId != membership.MembershipRequestId
             && item.Status == OrganizationMembershipStates.Active
@@ -337,39 +348,58 @@ organizations.MapPost("/adviser/requests/{requestId:int}/decision", async (int r
     return Results.Ok(new { membership.MembershipRequestId, membership.Status, membership.ReviewedAtUtc });
 });
 
-app.MapGet("/api/admin/organizations", async (AuthDbContext db, CancellationToken ct) =>
+app.MapGet("/api/admin/organizations", async (KalampusanDbContext db, CancellationToken ct) =>
     Results.Ok(await db.Organizations.AsNoTracking().OrderBy(item => item.OrganizationName)
         .Select(item => new
         {
             organizationId = item.OrganizationId,
             organizationName = item.OrganizationName,
+            collegeId = item.CollegeId,
+            collegeName = db.Colleges.Where(college => college.CollegeId == item.CollegeId).Select(college => college.CollegeName).FirstOrDefault(),
             adviserUserId = item.AdviserUserId,
-            adviserName = item.Adviser == null ? null : item.Adviser.FullName,
-            hasActiveAdviser = item.Adviser != null && item.Adviser.AccountType == "FacultyStaff" && item.Adviser.AccountStatus == AccountStates.Active
+            adviserName = item.Adviser != null && item.Adviser.Role.Name == "Member" && item.Adviser.AccountType == "FacultyStaff" && item.Adviser.AccountStatus == AccountStates.Active ? item.Adviser.FullName : null,
+            hasActiveAdviser = item.Adviser != null && item.Adviser.Role.Name == "Member" && item.Adviser.AccountType == "FacultyStaff" && item.Adviser.AccountStatus == AccountStates.Active
         })
         .ToListAsync(ct)))
     .RequireAuthorization(policy => policy.RequireRole("Admin"));
 
-app.MapPost("/api/admin/organizations", async (CreateOrganizationRequest request, AuthDbContext db, CancellationToken ct) =>
+app.MapGet("/api/admin/colleges", async (KalampusanDbContext db, CancellationToken ct) =>
+    Results.Ok(await db.Colleges.AsNoTracking().OrderBy(item => item.CollegeName).Select(item => new { item.CollegeId, item.CollegeName }).ToListAsync(ct)))
+    .RequireAuthorization(policy => policy.RequireRole("Admin"));
+
+app.MapPost("/api/admin/colleges", async (CreateCollegeRequest request, KalampusanDbContext db, CancellationToken ct) =>
+{
+    var errors = Validate(request);
+    if (errors is not null) return Results.ValidationProblem(errors);
+    var name = request.CollegeName.Trim();
+    if (await db.Colleges.AnyAsync(item => item.CollegeName.ToUpper() == name.ToUpper(), ct)) return Results.Conflict(new { message = "That college is already listed." });
+    var college = new CollegeRecord { CollegeName = name };
+    db.Colleges.Add(college);
+    await db.SaveChangesAsync(ct);
+    return Results.Created($"/api/admin/colleges/{college.CollegeId}", new { college.CollegeId, college.CollegeName });
+}).RequireAuthorization(policy => policy.RequireRole("Admin"));
+
+app.MapPost("/api/admin/organizations", async (CreateOrganizationRequest request, KalampusanDbContext db, CancellationToken ct) =>
 {
     var errors = Validate(request);
     if (errors is not null) return Results.ValidationProblem(errors);
     var name = request.OrganizationName.Trim();
     if (await db.Organizations.AnyAsync(item => item.OrganizationName.ToUpper() == name.ToUpper(), ct))
         return Results.Conflict(new { message = "An organization with that name is already in the catalog." });
-    var organization = new OrganizationRecord { OrganizationName = name };
+    if (!await db.Colleges.AnyAsync(item => item.CollegeId == request.CollegeId, ct)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["collegeId"] = ["Select a college in the catalog."] });
+    var organization = new OrganizationRecord { OrganizationName = name, CollegeId = request.CollegeId };
     db.Organizations.Add(organization);
     try { await db.SaveChangesAsync(ct); }
     catch (DbUpdateException) { return Results.Conflict(new { message = "An organization with that name was just added. Refresh the list." }); }
     return Results.Created($"/api/admin/organizations/{organization.OrganizationId}", new { organizationId = organization.OrganizationId, organizationName = organization.OrganizationName, adviserUserId = (int?)null, adviserName = (string?)null });
 }).RequireAuthorization(policy => policy.RequireRole("Admin"));
 
-app.MapPut("/api/admin/organizations/{organizationId:int}/adviser", async (int organizationId, AssignOrganizationAdviserRequest request, AuthDbContext db, CancellationToken ct) =>
+app.MapPut("/api/admin/organizations/{organizationId:int}/adviser", async (int organizationId, AssignOrganizationAdviserRequest request, KalampusanDbContext db, CancellationToken ct) =>
 {
     var organization = await db.Organizations.SingleOrDefaultAsync(item => item.OrganizationId == organizationId, ct);
     if (organization is null) return Results.NotFound(new { message = "Organization not found." });
-    var adviser = await db.Users.SingleOrDefaultAsync(item => item.UserId == request.AdviserUserId && item.AccountStatus == AccountStates.Active, ct);
-    if (adviser is null || adviser.AccountType != "FacultyStaff") return Results.ValidationProblem(new Dictionary<string, string[]> { ["adviserUserId"] = ["Select an active faculty / staff account as the organization adviser."] });
+    var adviser = await db.Users.SingleOrDefaultAsync(item => item.UserId == request.AdviserUserId && item.AccountStatus == AccountStates.Active && item.AccountType == "FacultyStaff" && item.Role.Name == "Member", ct);
+    if (adviser is null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["adviserUserId"] = ["Select an active faculty / staff member account. Admin and Operator accounts cannot be organization advisers."] });
     organization.AdviserUserId = adviser.UserId;
     await db.SaveChangesAsync(ct);
     return Results.Ok(new { organization.OrganizationId, organization.OrganizationName, adviserUserId = adviser.UserId, adviserName = adviser.FullName });
@@ -377,7 +407,7 @@ app.MapPut("/api/admin/organizations/{organizationId:int}/adviser", async (int o
 
 var auth = app.MapGroup("/api/auth").WithTags("Authentication").RequireRateLimiting("auth");
 
-auth.MapPost("/register", async (RegisterRequest request, AuthDbContext db, IEmailSender mailer, CancellationToken ct) =>
+auth.MapPost("/register", async (RegisterRequest request, KalampusanDbContext db, IEmailSender mailer, CancellationToken ct) =>
 {
     var errors = Validate(request);
     if (errors is not null) return Results.ValidationProblem(errors);
@@ -389,6 +419,16 @@ auth.MapPost("/register", async (RegisterRequest request, AuthDbContext db, IEma
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["fullName"] = ["Enter a valid name using letters and common name punctuation."] });
     if (type != "Outsider" && string.IsNullOrWhiteSpace(request.ProgramDepartment))
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["programDepartment"] = ["Program or department is required for this account type."] });
+    var studentId = string.IsNullOrWhiteSpace(request.StudentId) ? null : request.StudentId.Trim();
+    var facultyStaffId = string.IsNullOrWhiteSpace(request.FacultyStaffId) ? null : request.FacultyStaffId.Trim();
+    if (type == "Student" && studentId is null)
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["studentId"] = ["Student ID is required for student accounts."] });
+    if (type != "Student" && studentId is not null)
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["studentId"] = ["Only student accounts can use a student ID."] });
+    if (studentId is not null && await db.Users.AnyAsync(u => u.StudentId == studentId, ct))
+        return Results.Conflict(new { message = "That student ID is already registered." });
+    if (facultyStaffId is not null && await db.Users.AnyAsync(u => u.FacultyStaffId == facultyStaffId, ct))
+        return Results.Conflict(new { message = "That faculty/staff ID is already registered." });
     if (!string.IsNullOrWhiteSpace(request.ContactNumber) && !System.Text.RegularExpressions.Regex.IsMatch(request.ContactNumber.Trim(), @"^[+0-9() -]{7,20}$"))
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["contactNumber"] = ["Enter a valid contact number."] });
 
@@ -406,6 +446,8 @@ auth.MapPost("/register", async (RegisterRequest request, AuthDbContext db, IEma
         Email = email,
         PasswordHash = HashPassword(request.Password),
         AccountType = type,
+        StudentId = studentId,
+        FacultyStaffId = facultyStaffId,
         ProgramDepartment = string.IsNullOrWhiteSpace(request.ProgramDepartment) ? null : request.ProgramDepartment.Trim(),
         Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim(),
         ContactNumber = string.IsNullOrWhiteSpace(request.ContactNumber) ? null : request.ContactNumber.Trim(),
@@ -421,7 +463,7 @@ auth.MapPost("/register", async (RegisterRequest request, AuthDbContext db, IEma
     return Results.Ok(new { message = "If this email can be registered, a verification code will be sent shortly." });
 });
 
-auth.MapPost("/resend-verification", async (EmailRequest request, AuthDbContext db, IEmailSender mailer, CancellationToken ct) =>
+auth.MapPost("/resend-verification", async (EmailRequest request, KalampusanDbContext db, IEmailSender mailer, CancellationToken ct) =>
 {
     var errors = Validate(request);
     if (errors is not null) return Results.ValidationProblem(errors);
@@ -436,7 +478,7 @@ auth.MapPost("/resend-verification", async (EmailRequest request, AuthDbContext 
     return Results.Ok(new { message = "If an account needs verification, a new code will be sent shortly." });
 });
 
-auth.MapPost("/verify-email", async (VerifyEmailRequest request, AuthDbContext db, CancellationToken ct) =>
+auth.MapPost("/verify-email", async (VerifyEmailRequest request, KalampusanDbContext db, CancellationToken ct) =>
 {
     var errors = Validate(request);
     if (errors is not null) return Results.ValidationProblem(errors);
@@ -448,12 +490,13 @@ auth.MapPost("/verify-email", async (VerifyEmailRequest request, AuthDbContext d
         return Results.BadRequest(new { message = "That code is invalid or expired. Request a new code and try again." });
     token.UsedAtUtc = DateTime.UtcNow;
     user.AccountStatus = AccountStates.Active;
+    user.EmailVerifiedAtUtc = DateTime.UtcNow;
     user.UpdatedAtUtc = DateTime.UtcNow;
     await db.SaveChangesAsync(ct);
     return Results.Ok(new { message = "Your email is verified. You can now sign in." });
 });
 
-auth.MapPost("/login", async (LoginRequest request, HttpContext http, AuthDbContext db, CancellationToken ct) =>
+auth.MapPost("/login", async (LoginRequest request, HttpContext http, KalampusanDbContext db, CancellationToken ct) =>
 {
     var errors = Validate(request);
     if (errors is not null) return Results.ValidationProblem(errors);
@@ -467,7 +510,7 @@ auth.MapPost("/login", async (LoginRequest request, HttpContext http, AuthDbCont
     return Results.Ok(new AuthResponse(issued.AccessToken, issued.ExpiresAtUtc, ToUserResponse(user)));
 });
 
-auth.MapPost("/refresh", async (HttpContext http, AuthDbContext db, CancellationToken ct) =>
+auth.MapPost("/refresh", async (HttpContext http, KalampusanDbContext db, CancellationToken ct) =>
 {
     if (!http.Request.Cookies.TryGetValue("kalampusan_refresh", out var refresh)) return Results.Unauthorized();
     var hash = HashToken(refresh);
@@ -485,7 +528,7 @@ auth.MapPost("/refresh", async (HttpContext http, AuthDbContext db, Cancellation
     return Results.Ok(new AuthResponse(issued.AccessToken, issued.ExpiresAtUtc, ToUserResponse(session.User)));
 });
 
-auth.MapPost("/logout", async (HttpContext http, AuthDbContext db, CancellationToken ct) =>
+auth.MapPost("/logout", async (HttpContext http, KalampusanDbContext db, CancellationToken ct) =>
 {
     if (http.Request.Cookies.TryGetValue("kalampusan_refresh", out var refresh))
     {
@@ -503,7 +546,7 @@ auth.MapGet("/me", (ClaimsPrincipal principal) =>
     return Results.Ok(new { userId, fullName = principal.FindFirstValue(ClaimTypes.Name), email = principal.FindFirstValue(ClaimTypes.Email), role = principal.FindFirstValue(ClaimTypes.Role) });
 }).RequireAuthorization();
 
-auth.MapPost("/change-password", async (ChangePasswordRequest request, ClaimsPrincipal principal, AuthDbContext db, CancellationToken ct) =>
+auth.MapPost("/change-password", async (ChangePasswordRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
 {
     var errors = Validate(request);
     if (errors is not null) return Results.ValidationProblem(errors);
@@ -520,7 +563,7 @@ auth.MapPost("/change-password", async (ChangePasswordRequest request, ClaimsPri
     return Results.Ok(new { message = "Your password has been changed." });
 }).RequireAuthorization();
 
-auth.MapPost("/profile", async (UpdateProfileRequest request, ClaimsPrincipal principal, AuthDbContext db, CancellationToken ct) =>
+auth.MapPost("/profile", async (UpdateProfileRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
 {
     var errors = Validate(request);
     if (errors is not null) return Results.ValidationProblem(errors);
@@ -541,7 +584,7 @@ auth.MapPost("/profile", async (UpdateProfileRequest request, ClaimsPrincipal pr
     return Results.Ok(new { fullName = user.FullName, address = user.Address, contactNumber = user.ContactNumber, programDepartment = user.ProgramDepartment, updatedAtUtc = user.UpdatedAtUtc });
 }).RequireAuthorization();
 
-auth.MapPost("/forgot-password", async (EmailRequest request, AuthDbContext db, IEmailSender mailer, CancellationToken ct) =>
+auth.MapPost("/forgot-password", async (EmailRequest request, KalampusanDbContext db, IEmailSender mailer, CancellationToken ct) =>
 {
     var errors = Validate(request);
     if (errors is not null) return Results.ValidationProblem(errors);
@@ -556,7 +599,7 @@ auth.MapPost("/forgot-password", async (EmailRequest request, AuthDbContext db, 
     return Results.Ok(new { message = "If an active account uses that email, a password reset code will be sent shortly." });
 });
 
-auth.MapPost("/validate-reset-code", async (VerifyEmailRequest request, AuthDbContext db, CancellationToken ct) =>
+auth.MapPost("/validate-reset-code", async (VerifyEmailRequest request, KalampusanDbContext db, CancellationToken ct) =>
 {
     var errors = Validate(request);
     if (errors is not null) return Results.ValidationProblem(errors);
@@ -568,7 +611,7 @@ auth.MapPost("/validate-reset-code", async (VerifyEmailRequest request, AuthDbCo
     return Results.Ok(new { message = "Code verified. Choose a new password." });
 });
 
-auth.MapPost("/reset-password", async (ResetPasswordRequest request, AuthDbContext db, CancellationToken ct) =>
+auth.MapPost("/reset-password", async (ResetPasswordRequest request, KalampusanDbContext db, CancellationToken ct) =>
 {
     var errors = Validate(request);
     if (errors is not null) return Results.ValidationProblem(errors);
@@ -628,7 +671,7 @@ static bool VerifyPassword(string password, string hash)
 
 static string HashToken(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 
-static async Task<string> CreateCodeAsync(AuthDbContext db, User user, string kind, CancellationToken ct)
+static async Task<string> CreateCodeAsync(KalampusanDbContext db, User user, string kind, CancellationToken ct)
 {
     foreach (var previous in await db.UserTokens.Where(t => t.UserId == user.UserId && t.TokenType == kind && t.UsedAtUtc == null).ToListAsync(ct)) previous.UsedAtUtc = DateTime.UtcNow;
     var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
@@ -637,7 +680,7 @@ static async Task<string> CreateCodeAsync(AuthDbContext db, User user, string ki
     return code;
 }
 
-static async Task<bool> CheckCodeAsync(AuthDbContext db, UserToken token, string code, CancellationToken ct)
+static async Task<bool> CheckCodeAsync(KalampusanDbContext db, UserToken token, string code, CancellationToken ct)
 {
     if (token.FailedAttempts >= 5) return false;
     if (CryptographicOperations.FixedTimeEquals(Convert.FromHexString(token.TokenHash), Convert.FromHexString(HashToken(code)))) return true;
@@ -646,7 +689,7 @@ static async Task<bool> CheckCodeAsync(AuthDbContext db, UserToken token, string
     return false;
 }
 
-static async Task<(string AccessToken, string RefreshToken, DateTime ExpiresAtUtc)> IssueSessionAsync(AuthDbContext db, User user, HttpContext http, TimeSpan lifetime, CancellationToken ct)
+static async Task<(string AccessToken, string RefreshToken, DateTime ExpiresAtUtc)> IssueSessionAsync(KalampusanDbContext db, User user, HttpContext http, TimeSpan lifetime, CancellationToken ct)
 {
     if (lifetime > TimeSpan.FromDays(30)) lifetime = TimeSpan.FromDays(30);
     if (lifetime < TimeSpan.FromMinutes(1)) lifetime = TimeSpan.FromDays(1);
@@ -706,7 +749,7 @@ static UserResponse ToUserResponse(User user) => new(user.UserId, user.FullName,
 static bool TryGetUserId(ClaimsPrincipal principal, out int userId) =>
     int.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out userId);
 
-static Task<bool> IsActiveFacultyAsync(AuthDbContext db, int userId, CancellationToken ct) =>
-    db.Users.AnyAsync(user => user.UserId == userId && user.AccountType == "FacultyStaff" && user.AccountStatus == AccountStates.Active, ct);
+static Task<bool> IsActiveFacultyAsync(KalampusanDbContext db, int userId, CancellationToken ct) =>
+    db.Users.AnyAsync(user => user.UserId == userId && user.Role.Name == "Member" && user.AccountType == "FacultyStaff" && user.AccountStatus == AccountStates.Active, ct);
 
 

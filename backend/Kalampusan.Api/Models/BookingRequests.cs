@@ -3,7 +3,7 @@ using System.ComponentModel.DataAnnotations;
 namespace Kalampusan.Api.Models;
 
 public sealed record CreateBookingRequest(
-    [property: Range(1, int.MaxValue)] int ScheduleId,
+    [property: Required, MinLength(1), MaxLength(30)] IReadOnlyList<BookingScheduleSelectionRequest> Schedules,
     [property: Required, StringLength(150, MinimumLength = 2)] string BookingTitle,
     [property: Required, StringLength(40)] string BookingFor,
     int? OrganizationId,
@@ -14,6 +14,12 @@ public sealed record CreateBookingRequest(
     [property: StringLength(250)] string? OtherFacilityRequest,
     [property: Required] bool DisclosureAccepted,
     IReadOnlyList<EquipmentSelectionRequest>? Equipment);
+
+public sealed record BookingScheduleSelectionRequest(
+    [property: Range(1, int.MaxValue)] int FacilityId,
+    [property: Required] DateOnly ScheduleDate,
+    [property: Required] TimeOnly StartTime,
+    [property: Required] TimeOnly EndTime);
 
 public sealed record EquipmentSelectionRequest(
     [property: Range(1, int.MaxValue)] int EquipmentId,
@@ -39,3 +45,18 @@ public sealed record CreateScheduleRequest(
     TimeOnly StartTime,
     TimeOnly EndTime,
     [property: StringLength(500)] string? Remarks);
+
+public sealed record OperatingHoursRequest(
+    [property: Range(0, 6)] byte DayOfWeek,
+    [property: Required] TimeOnly OpeningTime,
+    [property: Required] TimeOnly ClosingTime,
+    bool IsActive = true,
+    DateOnly? EffectiveFrom = null,
+    DateOnly? EffectiveTo = null);
+
+public sealed record FacilityBlockRequest(
+    [property: Required] DateOnly ScheduleDate,
+    [property: Required] TimeOnly StartTime,
+    [property: Required] TimeOnly EndTime,
+    [property: Required, StringLength(200, MinimumLength = 2)] string PublicReason,
+    [property: StringLength(1000)] string? PublicDescription);

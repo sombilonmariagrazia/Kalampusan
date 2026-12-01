@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { apiRequest } from '../services/authApi'
 import DashboardSidebar from '../components/DashboardSidebar'
 import Profile from '../components/Profile'
 import OrganizationsPage from './admin/OrganizationsPage'
 import FacilitySchedulingPage from './admin/FacilitySchedulingPage'
 import LiveBookingRequestsPage from './admin/LiveBookingRequestsPage'
+import AdminMaintenancePage from './admin/AdminMaintenancePage'
+import AdminAnalyticsPage from './admin/AdminAnalyticsPage'
+import AdminCommunicationsPage from './admin/AdminCommunicationsPage'
 import '../styles/Dashboard.css'
 import '../styles/AdminDashboard.css'
 import '../styles/DashboardTypography.css'
@@ -19,12 +22,10 @@ const navigation = [
   { id: 'bookings', label: 'Booking Requests', icon: 'fa-clipboard-list' },
   { id: 'users', label: 'Users', icon: 'fa-users' },
   { id: 'organizations', label: 'Organizations', icon: 'fa-people-group' },
-  { id: 'facilities', label: 'Facilities & Slots', icon: 'fa-building' },
   { id: 'maintenance', label: 'Maintenance Reports', icon: 'fa-screwdriver-wrench' },
   { id: 'analytics', label: 'Analytics', icon: 'fa-chart-column' },
   { id: 'notifications', label: 'Notifications', icon: 'fa-bell' },
   { id: 'profile', label: 'Profile', icon: 'fa-user' },
-  { id: 'settings', label: 'Profile/Settings', icon: 'fa-user-gear' },
 ]
 
 const previewUsers = [
@@ -81,12 +82,10 @@ const pageTitles = {
   bookings: 'Booking Requests & Archives',
   users: 'User Account Management',
   organizations: 'Organizations & Advisers',
-  facilities: 'Facilities & Available Slots',
   maintenance: 'Maintenance & Facility Issues',
   analytics: 'Reports & Analytics',
   notifications: 'Administrative Notifications',
   profile: 'Admin Profile',
-  settings: 'Admin Profile & Settings',
 }
 
 function Icon({ name }) {
@@ -156,7 +155,7 @@ function BookingRequests({ requests, onOpenBookingRequests, onViewRequest, compa
   </section>
 }
 
-function UsersSection({ users, loading, error, query, onNotice, onRefresh, preview }) {
+function UsersSection({ users, loading, error, query, onNotice, onRefresh, onToggleAccountStatus, preview }) {
   const [filter, setFilter] = useState('All Accounts')
   const [showOperatorForm, setShowOperatorForm] = useState(false)
   const [operatorForm, setOperatorForm] = useState({ fullName: '', email: '', programDepartment: '' })
@@ -221,7 +220,7 @@ function UsersSection({ users, loading, error, query, onNotice, onRefresh, previ
             <td>{account.programDepartment || '—'}</td>
             <td><span className={`admin-status ${statusClass(account.accountStatus)}`}>{account.accountStatus}</span></td>
             <td>{account.createdAtUtc?.slice(0, 10) || '—'}</td>
-            <td><span className="admin-row-actions"><button aria-label={`View ${account.fullName}`} onClick={() => onNotice(`Account details for ${account.fullName} are read-only.`)}><Icon name="fa-eye" /></button><button aria-label={`Account status action for ${account.fullName}`} onClick={() => onNotice('Account status changes are not connected yet.')}><Icon name="fa-ban" /></button></span></td>
+            <td><span className="admin-row-actions"><button aria-label={`View ${account.fullName}`} onClick={() => onNotice(`${account.fullName} · ${account.email} · ${account.role} · ${account.accountStatus}`)}><Icon name="fa-eye" /></button>{account.role !== 'Admin' && account.accountStatus !== 'PendingVerification' && <button aria-label={`${account.accountStatus === 'Suspended' ? 'Reactivate' : 'Suspend'} ${account.fullName}`} title={account.accountStatus === 'Suspended' ? 'Reactivate account' : 'Suspend account'} onClick={() => onToggleAccountStatus(account)}><Icon name={account.accountStatus === 'Suspended' ? 'fa-user-check' : 'fa-ban'} /></button>}</span></td>
           </tr>)}</tbody>
         </table>
       </div> : <p className="admin-empty-message">No users match this filter.</p>}
@@ -248,76 +247,104 @@ function CalendarSection({ preview }) {
     const date = new Date()
     return new Date(date.getFullYear(), date.getMonth(), 1)
   })
-  const [selectedDay, setSelectedDay] = useState(19)
-  const [recurring, setRecurring] = useState(false)
-  const [blockDate, setBlockDate] = useState(() => {
+  const [selectedDate, setSelectedDate] = useState(() => {
     const date = new Date()
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-19`
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
   })
-  const [blockNotice, setBlockNotice] = useState('')
-  const [blockedDays, setBlockedDays] = useState([])
+  const [events, setEvents] = useState(() => preview ? [
+    { date: '2026-11-02', label: 'Gymnasium Repairs', type: 'blocked' },
+    { date: '2026-11-04', label: 'Recreation Cup', type: 'booked' },
+    { date: '2026-11-08', label: 'Upper Gym Maintenance', type: 'blocked' },
+    { date: '2026-11-16', label: 'PE Varsity Practice', type: 'booked' },
+  ] : [])
+  const [calendarLoading, setCalendarLoading] = useState(!preview)
+  const [calendarError, setCalendarError] = useState('')
+  const [calendarRevision, setCalendarRevision] = useState(0)
   const monthLabel = month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
   const firstDay = new Date(month.getFullYear(), month.getMonth(), 1).getDay()
   const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
-  const events = [
-    { day: 2, label: 'Gymnasium Repairs', type: 'blocked' },
-    { day: 4, label: 'Recreation Cup', type: 'booked' },
-    { day: 8, label: 'Upper Gym Maintenance', type: 'blocked' },
-    { day: 9, label: 'Court Maintenance', type: 'blocked' },
-    { day: 16, label: 'PE Varsity Practice', type: 'booked' },
-    { day: 19, label: 'Gym Slot Block', type: 'blocked' },
-  ]
+  const selectedDay = Number(selectedDate.slice(-2))
+
+  useEffect(() => {
+    if (preview) {
+      setCalendarLoading(false)
+      return undefined
+    }
+    let active = true
+    const loadCalendar = async () => {
+      setCalendarLoading(true)
+      setCalendarError('')
+      try {
+        const [bookings, facilities] = await Promise.all([
+          apiRequest('/operator/bookings'),
+          apiRequest('/operator/facilities'),
+        ])
+        const facilityBlocks = await Promise.all((Array.isArray(facilities) ? facilities : []).map(async facility => {
+          const rows = await apiRequest(`/operator/facilities/${facility.facilityId}/blocks`)
+          return (Array.isArray(rows) ? rows : []).map(block => ({
+            date: String(block.scheduledStartAt || '').slice(0, 10),
+            label: block.publicReason || 'Blocked time',
+            detail: block.publicDescription,
+            type: 'blocked',
+          }))
+        }))
+        const bookingEvents = (Array.isArray(bookings) ? bookings : []).flatMap(booking => {
+          if (!['Submitted', 'UnderReview', 'NeedsCorrection', 'Approved', 'AwaitingDeposit', 'Confirmed', 'Ready', 'Completed'].includes(booking.bookingStatus)) return []
+          return (booking.schedules || []).map(schedule => ({
+            date: String(schedule.scheduleDate || '').slice(0, 10),
+            label: booking.bookingTitle || 'Gym booking',
+            detail: `${schedule.facilityName || 'Gym'} · ${String(schedule.startTime).slice(0, 5)}–${String(schedule.endTime).slice(0, 5)}`,
+            type: ['Submitted', 'UnderReview', 'NeedsCorrection'].includes(booking.bookingStatus) ? 'pending' : 'booked',
+          }))
+        })
+        if (active) setEvents([...bookingEvents, ...facilityBlocks.flat()])
+      } catch (error) {
+        if (active) setCalendarError(error.message || 'Could not load the live calendar.')
+      } finally {
+        if (active) setCalendarLoading(false)
+      }
+    }
+    loadCalendar()
+    return () => { active = false }
+  }, [preview, calendarRevision])
+
   const shiftMonth = amount => {
     const nextMonth = new Date(month.getFullYear(), month.getMonth() + amount, 1)
     setMonth(nextMonth)
-    setSelectedDay(1)
-    setBlockDate(`${nextMonth.getFullYear()}-${String(nextMonth.getMonth() + 1).padStart(2, '0')}-01`)
-  }
-  const applyBlock = event => {
-    event.preventDefault()
-    if (preview) {
-      setBlockedDays(current => [...new Set([...current, blockDate])])
-      setBlockNotice('Schedule block added to this preview only.')
-    } else {
-      setBlockNotice('Calendar API is not connected. This schedule block was not saved.')
-    }
+    setSelectedDate(`${nextMonth.getFullYear()}-${String(nextMonth.getMonth() + 1).padStart(2, '0')}-01`)
   }
 
-  return <div className="admin-calendar-layout">
+  return <div className="admin-calendar-page">
+    <div className="admin-calendar-layout">
     <section className="admin-card admin-calendar-card">
       <header className="admin-calendar-toolbar">
         <div className="admin-month-controls"><button aria-label="Previous month" onClick={() => shiftMonth(-1)}>‹</button><h2>{monthLabel}</h2><button aria-label="Next month" onClick={() => shiftMonth(1)}>›</button></div>
-        <div className="admin-calendar-legend"><span><i className="legend-booked" />Booked</span><span><i className="legend-blocked" />Blocked Slot</span></div>
+        <div className="admin-calendar-legend"><span><i className="legend-booked" />Booked</span><span><i className="legend-pending" />Pending</span><span><i className="legend-blocked" />Blocked slot</span></div>
       </header>
       <div className="admin-calendar-week">{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => <span key={day}>{day}</span>)}</div>
       <div className="admin-calendar-grid">
         {Array.from({ length: firstDay }, (_, index) => <span className="admin-calendar-blank" key={`blank-${index}`} />)}
         {Array.from({ length: daysInMonth }, (_, index) => {
           const day = index + 1
-          const eventsForDay = events.filter(item => item.day === day)
           const dateKey = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
-          const isBlocked = blockedDays.includes(dateKey)
-          return <button type="button" key={day} onClick={() => { setSelectedDay(day); setBlockDate(`${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`) }} className={`admin-calendar-day ${selectedDay === day ? 'is-selected' : ''} ${isBlocked ? 'is-blocked' : ''}`}>
-            <span>{day}</span>{eventsForDay.map(item => <small key={item.label} className={`calendar-event-${item.type}`}>{item.label}</small>)}{isBlocked && <small className="calendar-event-blocked">Schedule Block</small>}
+          const eventsForDay = events.filter(item => item.date === dateKey)
+          return <button type="button" key={day} onClick={() => setSelectedDate(dateKey)} className={`admin-calendar-day ${selectedDate === dateKey ? 'is-selected' : ''}`}>
+            <span>{day}</span>{eventsForDay.slice(0, 2).map((item, itemIndex) => <small key={`${item.type}-${item.label}-${itemIndex}`} className={`calendar-event-${item.type}`} title={item.detail || item.label}>{item.label}</small>)}{eventsForDay.length > 2 && <small className="calendar-event-more">+{eventsForDay.length - 2} more</small>}
           </button>
         })}
       </div>
-      <p className="admin-section-note">Select a date to review or block its schedule. Live reservations will load when the calendar service is connected.</p>
+      <p className="admin-section-note">{calendarLoading ? 'Loading bookings and active blocks…' : calendarError || `Selected date: ${new Date(`${selectedDate}T12:00:00`).toLocaleDateString()}. Select a day to review its schedule.`}</p>
     </section>
-    <form className="admin-card admin-block-form" onSubmit={applyBlock}>
-      <h2>Block Gym Time Slot</h2>
-      <p>Prevent any organization or student from submitting reservation requests for specified dates.</p>
-      <label className="admin-switch-row">Recurring Block<input type="checkbox" checked={recurring} onChange={event => setRecurring(event.target.checked)} /><span /></label>
-      <label className="admin-field">Block Duration<input type="date" value={blockDate} onChange={event => setBlockDate(event.target.value)} required /></label>
-      <div className="admin-time-fields">
-        <label className="admin-field">Start Time<input type="time" defaultValue="08:00" required /></label>
-        <label className="admin-field">End Time<input type="time" defaultValue="17:00" required /></label>
-      </div>
-      <label className="admin-field">Reason for Blocking<select defaultValue="PTA Meeting"><option>PTA Meeting</option><option>Maintenance</option><option>Campus Event</option><option>Other</option></select></label>
-      {blockDate.endsWith('-19') && <div className="admin-conflict-warning"><strong><Icon name="fa-circle-exclamation" /> Conflict Warning</strong><span>Booking Conflict Found: “Organization General Assembly” is scheduled on the selected date, 8:00 AM to 12:00 PM.</span></div>}
-      {blockNotice && <p className="admin-form-notice" role="status">{blockNotice}</p>}
-      <button className="admin-primary-button" type="submit">Apply Schedule Block</button>
-    </form>
+    <section className="admin-card admin-calendar-day-details">
+      <header className="admin-card-heading"><div><h2>{new Date(`${selectedDate}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</h2><p>Schedule for the selected date</p></div></header>
+      {calendarLoading ? <p className="admin-empty-message">Loading schedule…</p> : events.filter(item => item.date === selectedDate).length ? <div className="admin-facility-slot-list">{events.filter(item => item.date === selectedDate).map((item, index) => <article className="admin-facility-slot-row" key={`${item.type}-${item.label}-${index}`}><span><strong>{item.label}</strong><small>{item.detail || (item.type === 'blocked' ? 'Blocked time' : item.type === 'pending' ? 'Awaiting review' : 'Booked')}</small></span><small className={`admin-calendar-status status-${item.type}`}>{item.type === 'blocked' ? 'Blocked' : item.type === 'pending' ? 'Pending' : 'Booked'}</small></article>)}</div> : <p className="admin-empty-message">{calendarError ? 'Schedule data is unavailable.' : 'No bookings or blocks for this date.'}</p>}
+    </section>
+    </div>
+    {calendarError && <p className="admin-organization-message is-error" role="alert">{calendarError}</p>}
+    <details className="admin-card admin-calendar-setup">
+      <summary><span><strong>Facility setup & schedule blocks</strong><small>Add the gym, set weekly opening hours, or block time for maintenance and events.</small></span><i className="fa-solid fa-chevron-down" aria-hidden="true" /></summary>
+      <FacilitySchedulingPage embedded initialBlockDate={selectedDate} onScheduleChange={() => setCalendarRevision(value => value + 1)} />
+    </details>
   </div>
 }
 
@@ -594,45 +621,15 @@ function NotificationsSection({ notifications, onClear, onMarkAllRead, onToggleR
   </section>
 }
 
-function SettingsSection({ user, onNotice }) {
-  const [email, setEmail] = useState(user.email || '')
-  const [policies, setPolicies] = useState({ autoApproval: true, bookingLimits: true, waiverRequired: false, weekendAccess: true })
-  const togglePolicy = id => setPolicies(current => ({ ...current, [id]: !current[id] }))
-  const policyRows = [
-    ['autoApproval', 'PE Auto-Approval', 'Skip physical coordination approval for scheduled department activities.'],
-    ['bookingLimits', 'Limit Bookings', 'Block student accounts from securing more than 2 slots in a single week.'],
-    ['waiverRequired', 'Require Waiver', 'Force users to accept gym safety codes on mobile prior to checking in.'],
-    ['weekendAccess', 'Weekend Access', 'Lock or unlock scheduling facilities for general campus sports activities.'],
-  ]
-
-  return <form className="admin-settings-page" onSubmit={event => { event.preventDefault(); onNotice('Profile and policy settings are not connected to the server yet.') }}>
-    <section className="admin-card admin-profile-card">
-      <span className="admin-profile-photo">{initials(user.fullName)}</span>
-      <div><h2>{user.fullName}</h2><span className="admin-coordinator-badge">FACILITY COORDINATOR</span><p>Employee Identification ID: {user.userId || 'Preview account'}</p><small>Office of Facilities, Engineering, & Grounds Administration · Argao Campus</small></div>
-    </section>
-    <div className="admin-settings-grid">
-      <section className="admin-card admin-security-card">
-        <h2>System Security & Portal Keys</h2>
-        <label className="admin-field">Administrator Assigned Email<input type="email" value={email} onChange={event => setEmail(event.target.value)} /></label>
-        <label className="admin-field">Change Password<input type="password" placeholder="Enter a new password" autoComplete="new-password" /></label>
-        <label className="admin-field">Security Verification Code<input type="text" placeholder="Enter verification code if prompted" /></label>
-        <label className="admin-field">System Maintenance Window<select defaultValue="Daily Automatic Sync (12:00 AM)"><option>Daily Automatic Sync (12:00 AM)</option><option>Weekly Sync (Sunday 12:00 AM)</option></select></label>
-      </section>
-      <section className="admin-card admin-policy-card">
-        <h2>Operational Policy Overrides</h2>
-        {policyRows.map(([id, title, detail]) => <label className="admin-policy-row" key={id}><span><strong>{title}</strong><small>{detail}</small></span><input type="checkbox" checked={policies[id]} onChange={() => togglePolicy(id)} /><i /></label>)}
-      </section>
-    </div>
-    <div className="admin-settings-footer"><span>Last backup successfully archived: Today, 12:00 AM (124 KB SQL File)</span><button className="admin-primary-button" type="submit">Save Changes</button></div>
-  </form>
-}
-
 export default function AdminDashboard({ user, onLogout, preview = false }) {
   const [currentYear] = useState(() => new Date().getFullYear())
   const [profileUser, setProfileUser] = useState(user)
   const [users, setUsers] = useState(() => preview ? previewUsers : [])
   const [usersLoading, setUsersLoading] = useState(() => !preview)
   const [usersError, setUsersError] = useState('')
+  const [overviewBookings, setOverviewBookings] = useState([])
+  const [overviewMaintenanceCount, setOverviewMaintenanceCount] = useState(null)
+  const [overviewError, setOverviewError] = useState('')
   const [reports, setReports] = useState(maintenanceReports)
   const [reportAssignments, setReportAssignments] = useState({})
   const [selectedMaintenanceReportId, setSelectedMaintenanceReportId] = useState(null)
@@ -640,7 +637,7 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
   const [activeSection, setActiveSection] = useState('overview')
   const [profileView, setProfileView] = useState('overview')
   const [searchQuery, setSearchQuery] = useState('')
-  const [notifications, setNotifications] = useState(initialNotifications)
+  const [notifications, setNotifications] = useState(() => preview ? initialNotifications : [])
   const [notice, setNotice] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
   const [bookingReviewCode, setBookingReviewCode] = useState(null)
@@ -655,9 +652,37 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
     return () => { cancelled = true }
   }, [preview])
 
+  useEffect(() => {
+    if (preview) return undefined
+    let cancelled = false
+    apiRequest('/notifications/mine')
+      .then(rows => { if (!cancelled) setNotifications((Array.isArray(rows) ? rows : []).map(item => ({ id: item.id, unread: !item.isRead }))) })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [preview])
+
+  useEffect(() => {
+    if (preview) return undefined
+    let cancelled = false
+    Promise.all([apiRequest('/operator/bookings'), apiRequest('/admin/maintenance')])
+      .then(([bookingRows, maintenanceRows]) => {
+        if (cancelled) return
+        setOverviewBookings(Array.isArray(bookingRows) ? bookingRows : [])
+        setOverviewMaintenanceCount((Array.isArray(maintenanceRows) ? maintenanceRows : []).filter(item => !['Completed', 'Cancelled'].includes(item.maintenanceStatus)).length)
+      })
+      .catch(error => { if (!cancelled) setOverviewError(error.message || 'Some overview information could not be loaded.') })
+    return () => { cancelled = true }
+  }, [preview])
+
   const activeUsers = users.filter(account => account.accountStatus?.toLowerCase() === 'active').length
   const visibleRequests = sampleRequests.filter(request => `${request.title} ${request.organization} ${request.detail}`.toLowerCase().includes(searchQuery.toLowerCase()))
+  const todayKey = new Date().toLocaleDateString('en-CA')
+  const liveToday = overviewBookings.flatMap(booking => (booking.schedules || []).filter(schedule => String(schedule.scheduleDate).slice(0, 10) === todayKey && ['Approved', 'AwaitingDeposit', 'Confirmed', 'Ready'].includes(booking.bookingStatus)).map(schedule => ({ title: booking.bookingTitle, time: `${String(schedule.startTime).slice(0, 5)}–${String(schedule.endTime).slice(0, 5)}`, detail: `${booking.requester || 'Requester'} · ${schedule.facilityName || 'Gym'}` })))
+  const livePending = overviewBookings.filter(booking => ['Submitted', 'UnderReview', 'NeedsCorrection'].includes(booking.bookingStatus)).length
+  const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0)
+  const liveMonthly = overviewBookings.filter(booking => booking.dateSubmitted && new Date(booking.dateSubmitted) >= monthStart).length
   const unreadNotifications = notifications.filter(item => item.unread).length
+  const updateAdminUnread = useCallback(count => setNotifications(Array.from({ length: count }, (_, index) => ({ id: `live-unread-${index}`, unread: true }))), [])
   const selectedMaintenanceReport = reports.find(report => report.id === selectedMaintenanceReportId)
   const assignmentReport = reports.find(report => report.id === assignmentReportId)
   const navigate = section => {
@@ -685,6 +710,17 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
       setUsersLoading(false)
     }
   }
+  const toggleAccountStatus = async account => {
+    const nextStatus = account.accountStatus === 'Suspended' ? 'Active' : 'Suspended'
+    setUsersError('')
+    try {
+      await apiRequest(`/admin/users/${account.userId}/status`, { method: 'PUT', body: { accountStatus: nextStatus } })
+      setNotice(`${account.fullName}'s account is now ${nextStatus.toLowerCase()}.`)
+      await refreshUsers()
+    } catch (error) {
+      setUsersError(error.message || 'Could not update the account status.')
+    }
+  }
   const saveMaintenanceAssignment = (staff, note) => {
     if (!assignmentReport || !staff) return
     const assignedAt = 'Just now'
@@ -701,23 +737,23 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
       <p>Manage reservation requests, monitor schedules, catalog equipment returns, and oversee facility maintenance from this main panel.</p>
     </section>
     <section className="admin-metrics" aria-label="System summary">
-      <MetricCard label="Total Bookings (Monthly)" value={preview ? '42 Approved' : '—'} note={preview ? '+12% vs Oct' : 'Booking API not connected'} tone="green" />
-      <MetricCard label="Pending Requests" value={preview ? '8 Pending' : '—'} note={preview ? 'Action Required' : 'Booking API not connected'} tone="gold" />
+      <MetricCard label="Total Bookings (Monthly)" value={preview ? '42 Approved' : overviewError ? '—' : `${liveMonthly} Bookings`} note={preview ? '+12% vs Oct' : 'Live submissions this month'} tone="green" />
+      <MetricCard label="Pending Requests" value={preview ? '8 Pending' : overviewError ? '—' : `${livePending} Pending`} note={preview ? 'Action Required' : 'Awaiting Admin decision'} tone="gold" />
       <MetricCard label="Active Users" value={usersLoading ? '…' : `${formatCount(activeUsers)} Users`} note={usersError ? 'Account data unavailable' : 'Verified users'} tone="dark" />
-      <MetricCard label="Active Maintenance Issues" value={preview ? '3 Open Issues' : '—'} note={preview ? '1 Critical' : 'Maintenance API not connected'} tone="red" />
+      <MetricCard label="Active Maintenance Issues" value={preview ? '3 Open Issues' : overviewMaintenanceCount == null ? '…' : `${overviewMaintenanceCount} Open`} note={overviewError || (preview ? '1 Critical' : 'Open maintenance tasks')} tone="red" />
     </section>
     <div className="admin-overview-grid">
       <BookingRequests requests={visibleRequests} onOpenBookingRequests={() => navigate('bookings')} onViewRequest={viewBookingRequest} preview={preview} query={searchQuery} />
       <div className="admin-overview-aside">
         <section className="admin-card admin-confirmed-card">
-          <header className="admin-card-heading"><div><h2>Confirmed Today</h2>{!preview && <p>Example schedule · Calendar API not connected</p>}</div></header>
-          <div className="admin-confirmed-event">{confirmedEvents.map(event => <article key={event.title}>
+          <header className="admin-card-heading"><div><h2>Confirmed Today</h2>{!preview && <p>Live approved schedule</p>}</div></header>
+          <div className="admin-confirmed-event">{(preview ? confirmedEvents : liveToday).map((event, index) => <article key={`${event.title}-${index}`}>
             <strong>{event.time}</strong><span><b>{event.title}</b><small>{event.detail}</small></span>
           </article>)}</div>
         </section>
         <section className="admin-alert-card">
           <h2><Icon name="fa-circle-exclamation" /> System Alerts{preview ? ' (1)' : ''}</h2>
-          <p>{preview ? <><strong>CRITICAL:</strong> Low badminton shuttlecock stock remaining. Athletics Office requests immediate procurement review ahead of CTU System Meet.</> : 'Sample alert only. Inventory and maintenance updates will appear when those APIs are connected.'}</p>
+          <p>{preview ? <><strong>CRITICAL:</strong> Low badminton shuttlecock stock remaining. Athletics Office requests immediate procurement review ahead of CTU System Meet.</> : overviewError || (overviewMaintenanceCount ? `${overviewMaintenanceCount} maintenance task(s) remain open.` : 'No active maintenance issues are recorded.')}</p>
         </section>
       </div>
     </div>
@@ -725,16 +761,13 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
   else if (activeSection === 'bookings') sectionContent = preview
     ? <BookingArchive key={bookingReviewCode || 'all'} query={searchQuery} onNotice={setNotice} selectedRequestCode={bookingReviewCode} />
     : <LiveBookingRequestsPage query={searchQuery} />
-  else if (activeSection === 'users') sectionContent = <UsersSection users={users} loading={usersLoading} error={usersError} query={searchQuery} onNotice={setNotice} onRefresh={refreshUsers} preview={preview} />
-  else if (activeSection === 'organizations') sectionContent = <OrganizationsPage preview={preview} />
-  else if (activeSection === 'facilities') sectionContent = <FacilitySchedulingPage preview={preview} />
+  else if (activeSection === 'users') sectionContent = <UsersSection users={users} loading={usersLoading} error={usersError} query={searchQuery} onNotice={setNotice} onRefresh={refreshUsers} onToggleAccountStatus={toggleAccountStatus} preview={preview} />
+  else if (activeSection === 'organizations') sectionContent = <OrganizationsPage />
   else if (activeSection === 'calendar') sectionContent = <CalendarSection preview={preview} />
-  else if (activeSection === 'maintenance' && selectedMaintenanceReport) sectionContent = <MaintenanceReportDetails report={selectedMaintenanceReport} assignment={reportAssignments[selectedMaintenanceReport.id]} onBack={() => setSelectedMaintenanceReportId(null)} onAssign={() => setAssignmentReportId(selectedMaintenanceReport.id)} />
-  else if (activeSection === 'maintenance') sectionContent = <MaintenanceSection reports={reports} query={searchQuery} onView={report => setSelectedMaintenanceReportId(report.id)} onAssign={report => setAssignmentReportId(report.id)} onNotice={setNotice} />
-  else if (activeSection === 'analytics') sectionContent = <AnalyticsSection onNotice={setNotice} />
-  else if (activeSection === 'notifications') sectionContent = <NotificationsSection notifications={notifications} onClear={() => setNotifications([])} onMarkAllRead={() => setNotifications(current => current.map(item => ({ ...item, unread: false })))} onToggleRead={handleNotificationRead} query={searchQuery} preview={preview} />
-  else if (activeSection === 'profile') sectionContent = <Profile user={profileUser} preview={preview} onUserUpdate={updated => setProfileUser(current => ({ ...current, ...updated }))} view={profileView} setView={setProfileView} role="Admin" />
-  else sectionContent = <SettingsSection user={profileUser} onNotice={setNotice} />
+  else if (activeSection === 'maintenance') sectionContent = preview ? <MaintenanceSection reports={reports} query={searchQuery} onView={() => {}} onAssign={() => {}} onNotice={setNotice} /> : <AdminMaintenancePage query={searchQuery} />
+  else if (activeSection === 'analytics') sectionContent = preview ? <AnalyticsSection onNotice={setNotice} /> : <AdminAnalyticsPage query={searchQuery} />
+  else if (activeSection === 'notifications') sectionContent = preview ? <NotificationsSection notifications={notifications} onClear={() => setNotifications([])} onMarkAllRead={() => setNotifications(current => current.map(item => ({ ...item, unread: false })))} onToggleRead={handleNotificationRead} query={searchQuery} preview={preview} /> : <AdminCommunicationsPage query={searchQuery} onUnreadChange={updateAdminUnread} />
+  else sectionContent = <Profile user={profileUser} preview={preview} onUserUpdate={updated => setProfileUser(current => ({ ...current, ...updated }))} view={profileView} setView={setProfileView} role="Admin" />
 
   return <main className="admin-dashboard workspace-shell workspace-role-admin">
     <DashboardSidebar

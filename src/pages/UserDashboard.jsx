@@ -550,10 +550,18 @@ export default function UserDashboard({ user, onLogout, onUserUpdate, preview = 
   const [bookingSubmitted, setBookingSubmitted] = useState(false)
   const [profileView, setProfileView] = useState('overview')
   const [notifications, setNotifications] = useState(() => preview ? previewNotifications : [])
+  const [liveUnreadNotifications, setLiveUnreadNotifications] = useState(0)
   const [bookingDraft, setBookingDraft] = useState(null)
   const [draftVersion, setDraftVersion] = useState(0)
+  const updateLiveUnread = useCallback(count => setLiveUnreadNotifications(count), [])
   const navigate = section => { setActiveSection(section); setMenuOpen(false); if (section === 'book') { setBookingSubmitted(false); setBookingDraft(null); setDraftVersion(version => version + 1) } }
   const useBookingDraft = draft => { setBookingDraft(draft); setDraftVersion(version => version + 1); setActiveSection('book'); setBookingSubmitted(false); setMenuOpen(false) }
+  useEffect(() => {
+    if (preview) return undefined
+    let active = true
+    apiRequest('/notifications/mine').then(items => { if (active) setLiveUnreadNotifications((Array.isArray(items) ? items : []).filter(item => !item.isRead).length) }).catch(() => {})
+    return () => { active = false }
+  }, [preview, activeSection])
   const selectedSection = userSections.some(section => section.id === activeSection) ? activeSection : 'overview'
   const calendarPage = selectedSection === 'calendar'
   const pageTitleOverride = selectedSection === 'calendar'
@@ -572,10 +580,11 @@ export default function UserDashboard({ user, onLogout, onUserUpdate, preview = 
     onRead={id => setNotifications(current => current.map(item => item.id === id ? { ...item, unread: false } : item))}
     onMarkAllRead={() => setNotifications(current => current.map(item => ({ ...item, unread: false })))}
     onClear={() => setNotifications([])}
+    onLiveUnreadChange={updateLiveUnread}
   />
   else page = <UserPlaceholder section={selectedSection} user={user} preview={preview} onNavigate={navigate} onUserUpdate={onUserUpdate} profileView={profileView} setProfileView={setProfileView} />
 
-  const unreadNotificationCount = preview ? notifications.filter(item => item.unread).length : 0
+  const unreadNotificationCount = preview ? notifications.filter(item => item.unread).length : liveUnreadNotifications
 
   return <>
     <DashboardLayout user={user} role="User" sections={userSections} activeSection={selectedSection} onNavigate={navigate} onLogout={onLogout} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(open => !open)} preview={preview} notificationCount={unreadNotificationCount} layoutClassName={calendarPage ? `workspace-calendar-preview ${preview ? '' : 'workspace-calendar-account'}` : ''} pageTitleOverride={pageTitleOverride} searchPlaceholder={searchPlaceholder}>{page}</DashboardLayout>

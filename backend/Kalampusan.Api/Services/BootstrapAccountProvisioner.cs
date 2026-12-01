@@ -19,7 +19,7 @@ public static partial class BootstrapAccountProvisioner
             .ToArray();
 
         await using var scope = services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+        var db = scope.ServiceProvider.GetRequiredService<KalampusanDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
 
         var roles = await db.Roles.ToDictionaryAsync(role => role.Name);

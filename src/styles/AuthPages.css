@@ -55,12 +55,23 @@
 .login-form { gap: 22px; }
 .login-card .form-subtitle { margin-bottom: 28px; }
 .login-card .switch-page { margin-top: 22px; }
-.register-card { width: min(100%, 900px); padding-top: 30px; padding-bottom: 28px; }
+.register-card { width: min(100%, 900px); max-height: none; overflow: visible; margin-block: auto; padding-top: 30px; padding-bottom: 28px; }
 .register-card .form-header { margin-bottom: 8px; }
 .register-card .form-subtitle { margin-bottom: 20px; }
 .register-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 15px 18px; }
-.register-form > .account-type-field { grid-column: 1; }
-.register-form > .program-field { grid-column: 2; }
+.register-form { grid-template-areas: "name email" "type id" "program contact" "address address" "password password" "guidance guidance" "consent consent" "feedback feedback" "submit submit"; }
+.register-form > .register-name { grid-area: name; }
+.register-form > .register-email { grid-area: email; }
+.register-form > .account-type-field { grid-area: type; }
+.register-form > .register-id { grid-area: id; }
+.register-form > .register-program { grid-area: program; }
+.register-form > .register-address { grid-area: address; }
+.register-form > .register-contact { grid-area: contact; }
+.register-form > .password-row { grid-area: password; }
+.register-form > .password-guidance { grid-area: guidance; }
+.register-form > .registration-consent { grid-area: consent; }
+.register-form > .form-feedback { grid-area: feedback; }
+.register-form > .full-btn { grid-area: submit; }
 .register-form > .password-row,.register-form > .password-guidance,.register-form > .registration-consent,.register-form > .form-feedback,.register-form > .full-btn { grid-column: 1 / -1; }
 .register-form > .field { min-width: 0; }
 .register-card .field { gap: 6px; }
@@ -149,8 +160,7 @@
   .form-card h1 { font-size: 22px; }
   .form-subtitle { margin-bottom: 22px; font-size: 13px; }
   .password-row { grid-template-columns: 1fr; gap: 12px; }
-  .register-form { grid-template-columns: minmax(0, 1fr); gap: 11px; }
-  .register-form > .account-type-field,.register-form > .program-field { grid-column: 1; }
+  .register-form { grid-template-columns: minmax(0, 1fr); grid-template-areas: "name" "email" "type" "id" "program" "address" "contact" "password" "guidance" "consent" "feedback" "submit"; gap: 11px; }
   .password-guidance ul { grid-template-columns: 1fr; gap: 6px; }
   .type-tabs { gap: 5px; }
   .type-tab { padding-inline: 5px; font-size: 11px; }

@@ -34,9 +34,13 @@ cd backend\Kalampusan.Api
 dotnet run
 ```
 
-The development API uses SQL Server LocalDB with the `KalampusanAuth` database by default. Set `ConnectionStrings:DefaultConnection` in User Secrets if your SQL Server instance or database is different. Swagger is available at `http://localhost:5080/swagger` when running in Development.
+The development API connects directly to `NL100P` and the `KalampusanDB` database configured in `appsettings.Development.json`. The API rejects any connection string whose database name is not `KalampusanDB`; it does not fall back to LocalDB or create another database. The API does not create tables or apply EF Core migrations on startup. Run `backend/Kalampusan.Api/Database/KalampusanDB_Final.sql` once in SSMS to create the clean schema, then start the API. The schema already uses one `FullName` column. Swagger is available at `http://localhost:5080/swagger` when running in Development.
 
-The API expects the authentication tables to already exist. It does not create the database or apply EF Core migrations on startup. Run `backend/Kalampusan.Api/Database/AddUserFullName.sql` in SSMS against the API database to normalize `dbo.User` to one required `FullName` column. The script keeps existing nonblank full names, fills any blank names from the legacy name columns, then removes `FirstName` and `LastName`.
+If an older User Secrets value overrides the development connection string, update it from `backend\Kalampusan.Api`:
+
+```powershell
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Server=NL100P;Database=KalampusanDB;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True"
+```
 
 **Terminal 2 — frontend**
 
@@ -59,7 +63,7 @@ Open `http://localhost:5173`. Vite forwards `/api` requests to the local API. If
 
 Public registration always creates a `Member`. It does not accept a role, so users cannot register themselves as Admin or Operator.
 
-1. Configure the API connection string in User Secrets to point to the project database.
+1. Confirm `ConnectionStrings:DefaultConnection` resolves to the `KalampusanDB` you created from `KalampusanDB_Final.sql`. For cloud hosting, set the same connection-string key in the API host's secret settings, with `Database=KalampusanDB`.
 2. From `backend\Kalampusan.Api`, run `powershell -NoProfile -ExecutionPolicy Bypass -File .\Database\ConfigureFirstAdmin.ps1`. Enter the first Admin account details when prompted. Password input is hidden and saved in local User Secrets.
 3. Start the API once. In Development, the bootstrap provisioner creates the `Member`, `Admin`, and `Operator` role records and only the first Admin account. It stops if a different Admin already exists.
 4. Sign in through the shared login page as Admin. In **Users**, choose **Add Operator**. The Admin-only API creates the account with the Operator role; the new operator uses **Forgot Password** on the shared login page to set a private password.

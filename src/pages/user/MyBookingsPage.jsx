@@ -49,11 +49,14 @@ export default function MyBookingsPage({ preview, sampleBookings }) {
     <div className="workspace-page-heading"><div><p className="workspace-eyebrow">MY ACCOUNT</p><h1>My bookings</h1><p>Track your booking requests, decisions, and upcoming reservations.</p></div></div>
     {error && <p className="user-booking-notice" role="alert">{error}</p>}
     {loading ? <div className="user-home-empty" role="status"><span className="empty-state-icon"><i className="fa-solid fa-spinner fa-spin" aria-hidden="true" /></span><strong>Loading your bookings…</strong></div>
-      : shownBookings.length ? <div className="user-booking-list">{shownBookings.map((booking, index) => <article className="user-booking-item" key={booking.bookingId || `${booking.BookingTitle}-${index}`}>
-        <div className="user-booking-info"><strong>{booking.bookingTitle || booking.BookingTitle}</strong><span><span>{dateLabel(booking.schedule?.scheduleDate || booking.schedule?.ScheduleDate)}</span><i /><b>{booking.organizationDepartment || booking.BookingFor || 'Personal booking'}</b></span><small>{timeLabel(booking.schedule?.startTime || booking.schedule?.StartTime)}{(booking.schedule?.startTime || booking.schedule?.StartTime) && (booking.schedule?.endTime || booking.schedule?.EndTime) ? `–${timeLabel(booking.schedule?.endTime || booking.schedule?.EndTime)}` : ''}{(booking.schedule?.facilityName || booking.schedule?.FacilityName) ? ` · ${booking.schedule?.facilityName || booking.schedule?.FacilityName}` : ''}</small></div>
+      : shownBookings.length ? <div className="user-booking-list">{shownBookings.map((booking, index) => {
+        const schedules = booking.schedules?.length ? booking.schedules : booking.schedule ? [booking.schedule] : []
+        return <article className="user-booking-item" key={booking.bookingId || `${booking.BookingTitle}-${index}`}>
+        <div className="user-booking-info"><strong>{booking.bookingTitle || booking.BookingTitle}</strong><span><span>{dateLabel(schedules[0]?.scheduleDate || schedules[0]?.ScheduleDate)}</span><i /><b>{booking.organizationDepartment || booking.BookingFor || 'Personal booking'}</b></span>{schedules.map((schedule, scheduleIndex) => <small key={`${schedule.scheduleDate || schedule.ScheduleDate}-${scheduleIndex}`}>{timeLabel(schedule.startTime || schedule.StartTime)}{(schedule.startTime || schedule.StartTime) && (schedule.endTime || schedule.EndTime) ? `–${timeLabel(schedule.endTime || schedule.EndTime)}` : ''}{(schedule.facilityName || schedule.FacilityName) ? ` · ${schedule.facilityName || schedule.FacilityName}` : ''}{scheduleIndex > 0 ? ` · ${dateLabel(schedule.scheduleDate || schedule.ScheduleDate)}` : ''}</small>)}</div>
         <span className={`user-booking-status user-status-${statusTone(booking.bookingStatus || booking.BookingStatus)}`}>{statusLabel(booking.bookingStatus || booking.BookingStatus)}</span>
+        {booking.requiresAfterHoursApproval && <p className="user-booking-notice">This booking includes after-hours time and needs administrator approval.</p>}
         {booking.rejectionReason && <p className="user-booking-notice">Staff note: {booking.rejectionReason}</p>}
-      </article>)}</div>
+      </article>})}</div>
       : <div className="user-home-empty"><span className="empty-state-icon"><i className="fa-solid fa-calendar-check" aria-hidden="true" /></span><strong>No bookings yet</strong><span>Your submitted booking requests will appear here.</span></div>}
   </>
 }

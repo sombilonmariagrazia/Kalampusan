@@ -16,7 +16,6 @@ export default function App() {
   const [email, setEmail] = useState('')
   const [resetCode, setResetCode] = useState('')
   const [user, setUser] = useState(null)
-  const [previewRole, setPreviewRole] = useState(null)
   const userRef = useRef(null)
   const transitionTimer = useRef(null)
 
@@ -65,16 +64,6 @@ export default function App() {
     navigate('account')
   }
 
-  const openRolePreview = role => {
-    setPreviewRole(role)
-    navigate('preview')
-  }
-
-  const closeRolePreview = () => {
-    setPreviewRole(null)
-    navigate('welcome')
-  }
-
   const logout = async () => {
     try { await authRequest('/logout') }
     catch { /* Clear local auth state even if the API is unreachable. */ }
@@ -90,14 +79,11 @@ export default function App() {
   if (page === 'loading') content = <LoadingPage />
   else if (page === 'login') content = <LoginPage navigate={navigate} onSuccess={finishLogin} />
   else if (page === 'register') content = <RegisterPage navigate={navigate} onRegistered={finishRegister} />
-  else if (page === 'preview' && previewRole === 'Admin') content = <AdminDashboard user={{ fullName: 'Admin Preview', role: 'Admin' }} onLogout={closeRolePreview} preview />
-  else if (page === 'preview' && previewRole === 'Operator') content = <OperatorDashboard user={{ fullName: 'Operator Preview', role: 'Operator' }} onLogout={closeRolePreview} preview />
-  else if (page === 'preview' && previewRole === 'User') content = <UserDashboard user={{ fullName: 'Campus User Preview', role: 'Member', accountType: 'Student', organizationRole: 'President', organizationName: 'Campus Sports Club', organizations: [{ organizationName: 'Campus Sports Club', role: 'President', status: 'Active', adviserApproved: true }] }} onLogout={closeRolePreview} preview />
   else if (page === 'account' && user?.role === 'Admin') content = <AdminDashboard user={user} onLogout={logout} />
   else if (page === 'account' && user?.role === 'Operator') content = <OperatorDashboard user={user} onLogout={logout} />
   else if (page === 'account' && user) content = <UserDashboard user={user} onLogout={logout} onUserUpdate={updated => setUser(current => ({ ...current, ...updated }))} />
   else if (page === 'account') content = <LoginPage navigate={navigate} onSuccess={finishLogin} />
-  else if (page === 'welcome') content = <LandingPage navigate={navigate} onPreview={openRolePreview} />
+  else if (page === 'welcome') content = <LandingPage navigate={navigate} />
   else content = <AuthFlowPage page={page} email={email} resetCode={resetCode} setEmail={setEmail} setResetCode={setResetCode} navigate={navigate} />
 
   return <div key={page} className={`page-stage ${leaving ? 'page-leaving' : ''}`}>{content}</div>

@@ -1,0 +1,219 @@
+using System.Security.Claims;
+using Kalampusan.Api.Data;
+using Kalampusan.Api.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace Kalampusan.Api.Endpoints;
+
+public static class AdminEndpoints
+{
+    public static IEndpointRouteBuilder MapAdminEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        var admin = endpoints.MapGroup("/api/admin").WithTags("Admin Management")
+            .RequireAuthorization(policy => policy.RequireRole("Admin"));
+
+        admin.MapPut("/users/{userId:int}/status", async (int userId, UpdateAccountStatusRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
+        {
+            if (!TryUserId(principal, out var adminId)) return Results.Unauthorized();
+            if (request.AccountStatus is not (AccountStates.Active or AccountStates.Suspended))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["accountStatus"] = ["Choose Active or Suspended."] });
+            if (userId == adminId) return Results.Conflict(new { message = "You cannot suspend your own administrator account." });
+            var account = await db.Users.Include(x => x.Role).SingleOrDefaultAsync(x => x.UserId == userId, ct);
+            if (account is null) return Results.NotFound(new { message = "Account not found." });
+            if (account.Role.Name == "Admin") return Results.Conflict(new { message = "Administrator accounts cannot be suspended from this screen." });
+            if (account.AccountStatus == AccountStates.PendingVerification && request.AccountStatus == AccountStates.Active)
+                return Results.Conflict(new { message = "Pending accounts must complete email verification before activation." });
+            var previous = account.AccountStatus;
+            account.AccountStatus = request.AccountStatus;
+            account.UpdatedAtUtc = DateTime.UtcNow;
+            if (request.AccountStatus == AccountStates.Suspended)
+            {
+                var sessions = await db.UserSessions.Where(x => x.UserId == userId && x.RevokedAtUtc == null).ToListAsync(ct);
+                foreach (var session in sessions) session.RevokedAtUtc = DateTime.UtcNow;
+            }
+            db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = "AccountStatusChanged", EntityName = "User", RecordId = userId, ActionDescription = $"Account status changed from {previous} to {request.AccountStatus}.", OldValues = previous, NewValues = request.AccountStatus });
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { userId, accountStatus = account.AccountStatus });
+        });
+
+        admin.MapGet("/maintenance", async (KalampusanDbContext db, CancellationToken ct) =>
+            Results.Ok(await (from m in db.MaintenanceBlocks.AsNoTracking()
+                join category in db.MaintenanceCategories.AsNoTracking() on m.CategoryId equals category.CategoryId
+                join reporter in db.Users.AsNoTracking() on m.ReportedByUserId equals reporter.UserId
+                join facility in db.Facilities.AsNoTracking() on m.FacilityId equals facility.FacilityId into facilities
+                from facility in facilities.DefaultIfEmpty()
+                join assignee in db.Users.AsNoTracking() on m.AssignedToUserId equals assignee.UserId into assignees
+                from assignee in assignees.DefaultIfEmpty()
+                where !m.IsCalendarBlock
+                orderby m.DateReported descending
+                select new { m.MaintenanceId, m.MaintenanceTitle, m.Description, m.Priority, m.MaintenanceStatus, m.DateReported, m.ScheduledStartAt, m.ScheduledEndAt, m.CompletionDate, m.Remarks, category = category.CategoryName, reporter = reporter.FullName, reporterUserId = reporter.UserId, facilityName = facility == null ? null : facility.FacilityName, assignedToUserId = m.AssignedToUserId, assignedTo = assignee == null ? null : assignee.FullName })
+                .ToListAsync(ct)));
+
+        admin.MapPost("/maintenance", async (CreateMaintenanceTaskRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
+        {
+            if (!TryUserId(principal, out var adminId)) return Results.Unauthorized();
+            var title = request.Title?.Trim();
+            var description = request.Description?.Trim();
+            if (string.IsNullOrWhiteSpace(title) || title.Length > 200 || string.IsNullOrWhiteSpace(description))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["title"] = ["Enter a title (up to 200 characters) and task description."] });
+            if (request.Priority is not ("Low" or "Medium" or "High"))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["priority"] = ["Choose Low, Medium, or High."] });
+            var category = await db.MaintenanceCategories.SingleOrDefaultAsync(x => x.CategoryId == request.CategoryId && x.CategoryStatus == "Active", ct);
+            if (category is null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["categoryId"] = ["Choose an active maintenance category."] });
+            var operatorUser = await db.Users.Include(x => x.Role).SingleOrDefaultAsync(x => x.UserId == request.AssignedToUserId && x.AccountStatus == AccountStates.Active && x.Role.Name == "Operator", ct);
+            if (operatorUser is null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["assignedToUserId"] = ["Choose an active operator account."] });
+            if (request.FacilityId is int facilityId && !await db.Facilities.AnyAsync(x => x.FacilityId == facilityId, ct))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["facilityId"] = ["Choose a valid facility."] });
+            var task = new MaintenanceBlockRecord { CategoryId = category.CategoryId, FacilityId = request.FacilityId, ReportedByUserId = adminId, AssignedToUserId = operatorUser.UserId, MaintenanceTitle = title, Description = description, Priority = request.Priority, MaintenanceStatus = "Assigned", DateReported = DateTime.UtcNow, ScheduledStartAt = request.ScheduledStartAt, ScheduledEndAt = request.ScheduledEndAt, Remarks = request.Remarks?.Trim(), IsCalendarBlock = false };
+            if (task.ScheduledStartAt.HasValue != task.ScheduledEndAt.HasValue || (task.ScheduledStartAt.HasValue && task.ScheduledEndAt <= task.ScheduledStartAt))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["scheduledStartAt"] = ["Provide both scheduled date/time values and ensure the end is after the start."] });
+            db.MaintenanceBlocks.Add(task);
+            db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = "MaintenanceAssigned", EntityName = "Maintenance", ActionDescription = $"Created and assigned '{title}' to {operatorUser.FullName}." });
+            await db.SaveChangesAsync(ct);
+            db.Notifications.Add(new NotificationRecord { UserId = operatorUser.UserId, NotificationTitle = "New maintenance assignment", NotificationMessage = $"You were assigned: {title}. Open Maintenance to review the task details.", NotificationType = "Maintenance", RelatedEntityType = "Maintenance", RelatedEntityId = task.MaintenanceId, DateCreated = DateTime.UtcNow });
+            await db.SaveChangesAsync(ct);
+            return Results.Created($"/api/admin/maintenance/{task.MaintenanceId}", new { task.MaintenanceId, task.MaintenanceTitle, task.MaintenanceStatus, assignedToUserId = operatorUser.UserId, assignedTo = operatorUser.FullName });
+        });
+
+        admin.MapPut("/maintenance/{maintenanceId:int}/assignment", async (int maintenanceId, AssignMaintenanceRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
+        {
+            if (!TryUserId(principal, out var adminId)) return Results.Unauthorized();
+            var task = await db.MaintenanceBlocks.SingleOrDefaultAsync(x => x.MaintenanceId == maintenanceId && !x.IsCalendarBlock, ct);
+            if (task is null) return Results.NotFound(new { message = "Maintenance task not found." });
+            var operatorUser = await db.Users.Include(x => x.Role).SingleOrDefaultAsync(x => x.UserId == request.AssignedToUserId && x.AccountStatus == AccountStates.Active && x.Role.Name == "Operator", ct);
+            if (operatorUser is null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["assignedToUserId"] = ["Choose an active operator account."] });
+            task.AssignedToUserId = operatorUser.UserId;
+            if (task.MaintenanceStatus == "Reported") task.MaintenanceStatus = "Assigned";
+            if (!string.IsNullOrWhiteSpace(request.Note)) task.Remarks = request.Note.Trim();
+            db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = "MaintenanceReassigned", EntityName = "Maintenance", RecordId = maintenanceId, ActionDescription = $"Assigned task to {operatorUser.FullName}." });
+            db.Notifications.Add(new NotificationRecord { UserId = operatorUser.UserId, NotificationTitle = "Maintenance work assigned", NotificationMessage = $"A maintenance task was assigned to you: {task.MaintenanceTitle}.", NotificationType = "Maintenance", RelatedEntityType = "Maintenance", RelatedEntityId = maintenanceId, DateCreated = DateTime.UtcNow });
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { maintenanceId, assignedToUserId = operatorUser.UserId, assignedTo = operatorUser.FullName, task.MaintenanceStatus });
+        });
+
+        admin.MapPut("/maintenance/{maintenanceId:int}/status", async (int maintenanceId, UpdateMaintenanceStatusRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
+        {
+            if (!TryUserId(principal, out var adminId)) return Results.Unauthorized();
+            if (request.Status is not ("Reported" or "Assigned" or "InProgress" or "Completed" or "Cancelled"))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["status"] = ["Choose a valid maintenance status."] });
+            var task = await db.MaintenanceBlocks.SingleOrDefaultAsync(x => x.MaintenanceId == maintenanceId && !x.IsCalendarBlock, ct);
+            if (task is null) return Results.NotFound(new { message = "Maintenance task not found." });
+            var previous = task.MaintenanceStatus;
+            task.MaintenanceStatus = request.Status;
+            task.CompletionDate = request.Status == "Completed" ? DateTime.UtcNow : null;
+            db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = "MaintenanceStatusChanged", EntityName = "Maintenance", RecordId = maintenanceId, ActionDescription = $"Maintenance status changed from {previous} to {request.Status}." });
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { maintenanceId, task.MaintenanceStatus });
+        });
+
+        admin.MapGet("/maintenance-categories", async (KalampusanDbContext db, CancellationToken ct) => Results.Ok(await db.MaintenanceCategories.AsNoTracking().Where(x => x.CategoryStatus == "Active").OrderBy(x => x.CategoryName).Select(x => new { x.CategoryId, x.CategoryName }).ToListAsync(ct)));
+
+        admin.MapGet("/feedback", async (KalampusanDbContext db, CancellationToken ct) => Results.Ok(await db.Feedback.AsNoTracking().OrderByDescending(x => x.DateSubmitted)
+            .Select(x => new { x.FeedbackId, x.UserId, userName = db.Users.Where(u => u.UserId == x.UserId).Select(u => u.FullName).FirstOrDefault(), x.BookingId, bookingTitle = db.Bookings.Where(b => b.BookingId == x.BookingId).Select(b => b.BookingTitle).FirstOrDefault(), x.FeedbackType, x.Rating, x.Message, x.DateSubmitted, x.FeedbackStatus, x.AdminResponse }).ToListAsync(ct)));
+        admin.MapPut("/feedback/{feedbackId:int}/response", async (int feedbackId, AdminFeedbackResponseRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
+        {
+            if (!TryUserId(principal, out var adminId)) return Results.Unauthorized();
+            var feedback = await db.Feedback.SingleOrDefaultAsync(x => x.FeedbackId == feedbackId, ct);
+            if (feedback is null) return Results.NotFound(new { message = "Feedback not found." });
+            if (request.Status is not ("Visible" or "Hidden" or "Reviewed")) return Results.ValidationProblem(new Dictionary<string, string[]> { ["status"] = ["Choose Visible, Hidden, or Reviewed."] });
+            feedback.AdminResponse = string.IsNullOrWhiteSpace(request.Response) ? null : request.Response.Trim();
+            feedback.RespondedByUserId = string.IsNullOrWhiteSpace(request.Response) ? null : adminId;
+            feedback.RespondedAt = string.IsNullOrWhiteSpace(request.Response) ? null : DateTime.UtcNow;
+            feedback.FeedbackStatus = request.Status;
+            db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = "FeedbackReviewed", EntityName = "Feedback", RecordId = feedbackId, ActionDescription = $"Feedback was marked {request.Status}{(feedback.AdminResponse == null ? "." : " and an admin response was added.")}" });
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { feedback.FeedbackId, feedback.FeedbackStatus, feedback.AdminResponse, feedback.RespondedAt });
+        });
+
+        admin.MapGet("/announcements", async (KalampusanDbContext db, CancellationToken ct) => Results.Ok(await db.Announcements.AsNoTracking().OrderByDescending(x => x.DatePublished).Select(x => new { x.AnnouncementId, x.AnnouncementTitle, x.AnnouncementMessage, x.AnnouncementType, x.TargetAudience, x.DatePublished, x.ExpirationDate, x.AnnouncementStatus }).ToListAsync(ct)));
+        admin.MapPost("/announcements", async (CreateAnnouncementRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
+        {
+            if (!TryUserId(principal, out var adminId)) return Results.Unauthorized();
+            var title = request.Title?.Trim(); var message = request.Message?.Trim(); var audience = request.TargetAudience?.Trim();
+            if (string.IsNullOrWhiteSpace(title) || title.Length > 200 || string.IsNullOrWhiteSpace(message)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["title"] = ["A title and message are required."] });
+            if (audience is not ("All" or "Student" or "FacultyStaff" or "Outsider" or "Operator")) return Results.ValidationProblem(new Dictionary<string, string[]> { ["targetAudience"] = ["Choose a supported audience."] });
+            if (request.ExpirationDate is DateTime expires && expires < DateTime.UtcNow) return Results.ValidationProblem(new Dictionary<string, string[]> { ["expirationDate"] = ["Expiration must be in the future."] });
+            var announcement = new AnnouncementRecord { CreatedByUserId = adminId, AnnouncementTitle = title, AnnouncementMessage = message, AnnouncementType = string.IsNullOrWhiteSpace(request.Type) ? "General" : request.Type.Trim(), TargetAudience = audience, DatePublished = DateTime.UtcNow, ExpirationDate = request.ExpirationDate, AnnouncementStatus = "Published" };
+            db.Announcements.Add(announcement);
+            var recipients = await db.Users.Include(x => x.Role).Where(x => x.AccountStatus == AccountStates.Active && (audience == "All" || (audience == "Operator" ? x.Role.Name == "Operator" : audience == "FacultyStaff" ? x.AccountType == "FacultyStaff" && x.Role.Name != "Operator" : x.AccountType == audience))).Select(x => x.UserId).ToListAsync(ct);
+            foreach (var recipient in recipients) db.Notifications.Add(new NotificationRecord { UserId = recipient, NotificationTitle = title, NotificationMessage = message, NotificationType = "Announcement", RelatedEntityType = "Announcement", RelatedEntityId = announcement.AnnouncementId, DateCreated = DateTime.UtcNow });
+            db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = "AnnouncementPublished", EntityName = "Announcement", ActionDescription = $"Published announcement '{title}' to {audience} ({recipients.Count} recipients)." });
+            await db.SaveChangesAsync(ct);
+            return Results.Created($"/api/admin/announcements/{announcement.AnnouncementId}", new { announcement.AnnouncementId, announcement.AnnouncementTitle, announcement.TargetAudience, recipientCount = recipients.Count });
+        });
+        admin.MapPut("/announcements/{announcementId:int}/archive", async (int announcementId, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
+        {
+            if (!TryUserId(principal, out var adminId)) return Results.Unauthorized();
+            var announcement = await db.Announcements.SingleOrDefaultAsync(x => x.AnnouncementId == announcementId, ct);
+            if (announcement is null) return Results.NotFound(new { message = "Announcement not found." });
+            announcement.AnnouncementStatus = "Archived";
+            db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = "AnnouncementArchived", EntityName = "Announcement", RecordId = announcementId, ActionDescription = $"Archived announcement '{announcement.AnnouncementTitle}'." });
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { announcementId, announcement.AnnouncementStatus });
+        });
+
+        admin.MapGet("/audit-logs", async (KalampusanDbContext db, CancellationToken ct) => Results.Ok(await db.AuditLogs.AsNoTracking().OrderByDescending(x => x.ActionDate).Take(500).Select(x => new { x.LogId, x.UserId, userName = x.UserId == null ? null : db.Users.Where(u => u.UserId == x.UserId).Select(u => u.FullName).FirstOrDefault(), x.ActionType, x.EntityName, x.RecordId, x.ActionDescription, x.ActionDate }).ToListAsync(ct)));
+
+        admin.MapGet("/analytics", async (DateTime? from, DateTime? to, KalampusanDbContext db, CancellationToken ct) =>
+        {
+            var start = from ?? new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1);
+            var end = (to ?? DateTime.UtcNow).Date.AddDays(1);
+            if (end <= start) return Results.ValidationProblem(new Dictionary<string, string[]> { ["to"] = ["End date must be after the start date."] });
+            var scoped = db.Bookings.AsNoTracking().Where(x => x.DateSubmitted >= start && x.DateSubmitted < end);
+            var total = await scoped.CountAsync(ct);
+            var counts = await scoped.GroupBy(x => x.BookingStatus).Select(g => new { status = g.Key, count = g.Count() }).ToListAsync(ct);
+            var monthly = await db.Bookings.AsNoTracking().Where(x => x.DateSubmitted >= start.AddMonths(-5) && x.DateSubmitted < end)
+                .GroupBy(x => new { x.DateSubmitted.Year, x.DateSubmitted.Month }).Select(g => new { g.Key.Year, g.Key.Month, count = g.Count() }).OrderBy(x => x.Year).ThenBy(x => x.Month).ToListAsync(ct);
+            var organizations = await scoped.Where(x => x.OrganizationId != null).GroupBy(x => x.OrganizationId)
+                .Select(g => new { organizationId = g.Key, count = g.Count() }).OrderByDescending(x => x.count).Take(5)
+                .Join(db.Organizations.AsNoTracking(), g => g.organizationId, o => (int?)o.OrganizationId, (g, o) => new { o.OrganizationName, g.count }).ToListAsync(ct);
+            var approved = counts.Where(x => x.status is "Approved" or "Confirmed" or "Ready" or "Completed").Sum(x => x.count);
+            return Results.Ok(new { from = start, to = end.AddDays(-1), totalBookings = total, approvalRate = total == 0 ? 0 : Math.Round(approved * 100d / total, 1), pendingCount = counts.Where(x => x.status is "Submitted" or "UnderReview" or "NeedsCorrection").Sum(x => x.count), statusCounts = counts, monthly, topOrganizations = organizations });
+        });
+
+        var notifications = endpoints.MapGroup("/api/notifications").WithTags("Notifications").RequireAuthorization();
+        notifications.MapGet("/mine", async (ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
+        {
+            if (!TryUserId(principal, out var userId)) return Results.Unauthorized();
+            return Results.Ok(await db.Notifications.AsNoTracking().Where(x => x.UserId == userId && !x.IsArchived).OrderByDescending(x => x.DateCreated).Take(200)
+                .Select(x => new { id = x.NotificationId, x.NotificationTitle, x.NotificationMessage, x.NotificationType, x.DateCreated, x.IsRead }).ToListAsync(ct));
+        });
+        notifications.MapPut("/{notificationId:int}/read", async (int notificationId, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
+        {
+            if (!TryUserId(principal, out var userId)) return Results.Unauthorized();
+            var item = await db.Notifications.SingleOrDefaultAsync(x => x.NotificationId == notificationId && x.UserId == userId, ct);
+            if (item is null) return Results.NotFound(new { message = "Notification not found." });
+            item.IsRead = true; item.DateRead = DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { item.NotificationId, item.IsRead, item.DateRead });
+        });
+        notifications.MapPut("/read-all", async (ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
+        {
+            if (!TryUserId(principal, out var userId)) return Results.Unauthorized();
+            var unread = await db.Notifications.Where(x => x.UserId == userId && !x.IsRead && !x.IsArchived).ToListAsync(ct);
+            foreach (var item in unread) { item.IsRead = true; item.DateRead = DateTime.UtcNow; }
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { updated = unread.Count });
+        });
+        notifications.MapPut("/{notificationId:int}/archive", async (int notificationId, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
+        {
+            if (!TryUserId(principal, out var userId)) return Results.Unauthorized();
+            var item = await db.Notifications.SingleOrDefaultAsync(x => x.NotificationId == notificationId && x.UserId == userId, ct);
+            if (item is null) return Results.NotFound(new { message = "Notification not found." });
+            item.IsArchived = true; item.ArchivedAt = DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { item.NotificationId, item.IsArchived });
+        });
+
+        return endpoints;
+    }
+
+    private static bool TryUserId(ClaimsPrincipal principal, out int id) => int.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out id);
+}
+
+public sealed record UpdateAccountStatusRequest(string AccountStatus);
+public sealed record CreateMaintenanceTaskRequest(string? Title, string? Description, string Priority, int CategoryId, int? FacilityId, int AssignedToUserId, DateTime? ScheduledStartAt, DateTime? ScheduledEndAt, string? Remarks);
+public sealed record AssignMaintenanceRequest(int AssignedToUserId, string? Note);
+public sealed record UpdateMaintenanceStatusRequest(string Status);
+public sealed record CreateAnnouncementRequest(string? Title, string? Message, string? Type, string? TargetAudience, DateTime? ExpirationDate);
+public sealed record AdminFeedbackResponseRequest(string? Response, string Status);

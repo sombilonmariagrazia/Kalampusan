@@ -1,48 +1,49 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiRequest } from '../../services/authApi'
 
-const previewOrganizations = [
-  { organizationId: 'p-1', organizationName: 'Campus Sports Club', adviserUserId: 'preview-1', adviserName: 'Faculty adviser assigned', hasActiveAdviser: true },
-  { organizationId: 'p-2', organizationName: 'Student Council', adviserUserId: 'preview-2', adviserName: 'Faculty adviser assigned', hasActiveAdviser: true },
-]
-
-export default function OrganizationsPage({ preview }) {
-  const [organizations, setOrganizations] = useState(() => preview ? previewOrganizations : [])
+export default function OrganizationsPage() {
+  const [organizations, setOrganizations] = useState([])
+  const [colleges, setColleges] = useState([])
   const [advisers, setAdvisers] = useState([])
   const [organizationName, setOrganizationName] = useState('')
-  const [loading, setLoading] = useState(!preview)
+  const [collegeName, setCollegeName] = useState('')
+  const [selectedCollegeId, setSelectedCollegeId] = useState('')
+  const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
   const load = useCallback(async () => {
-    if (preview) return
     setLoading(true)
     setError('')
     try {
-      const [catalog, users] = await Promise.all([
+      const [catalog, users, collegeRows] = await Promise.all([
         apiRequest('/admin/organizations'),
         apiRequest('/admin/users'),
+        apiRequest('/admin/colleges'),
       ])
       setOrganizations(Array.isArray(catalog) ? catalog : [])
-      setAdvisers((Array.isArray(users) ? users : []).filter(user => user.accountType === 'FacultyStaff' && user.accountStatus === 'Active'))
+      const collegeList = Array.isArray(collegeRows) ? collegeRows : []
+      setColleges(collegeList)
+      setSelectedCollegeId(current => collegeList.some(item => String(item.collegeId) === String(current)) ? current : String(collegeList[0]?.collegeId || ''))
+      setAdvisers((Array.isArray(users) ? users : []).filter(user => user.accountType === 'FacultyStaff' && user.accountStatus === 'Active' && user.role === 'Member'))
     } catch (problem) {
       setError(problem.message || 'Could not load the organization catalog.')
     } finally {
       setLoading(false)
     }
-  }, [preview])
+  }, [])
 
   useEffect(() => { load() }, [load])
 
   const addOrganization = async event => {
     event.preventDefault()
-    if (preview || saving || !organizationName.trim()) return
+    if (saving || !organizationName.trim() || !selectedCollegeId) return
     setSaving(true)
     setError('')
     setNotice('')
     try {
-      await apiRequest('/admin/organizations', { method: 'POST', body: { organizationName: organizationName.trim() } })
+      await apiRequest('/admin/organizations', { method: 'POST', body: { organizationName: organizationName.trim(), collegeId: Number(selectedCollegeId) } })
       setOrganizationName('')
       setNotice('Organization added. Assign an active faculty adviser so students can request a leadership role.')
       await load()
@@ -53,8 +54,22 @@ export default function OrganizationsPage({ preview }) {
     }
   }
 
+  const addCollege = async event => {
+    event.preventDefault()
+    if (saving || !collegeName.trim()) return
+    setSaving(true); setError(''); setNotice('')
+    try {
+      const college = await apiRequest('/admin/colleges', { method: 'POST', body: { collegeName: collegeName.trim() } })
+      setCollegeName('')
+      await load()
+      setSelectedCollegeId(String(college.collegeId))
+      setNotice('College added. You can now add organizations under it.')
+    } catch (problem) { setError(problem.message || 'Could not add the college.') }
+    finally { setSaving(false) }
+  }
+
   const assignAdviser = async (organizationId, adviserUserId) => {
-    if (preview || !adviserUserId) return
+    if (!adviserUserId) return
     setSaving(true)
     setError('')
     setNotice('')
@@ -78,25 +93,30 @@ export default function OrganizationsPage({ preview }) {
     {notice && <p className="admin-organization-message is-success" role="status">{notice}</p>}
     {error && <p className="admin-organization-message is-error" role="alert">{error}</p>}
 
-    <section className="admin-card admin-organization-add-card">
-      <div><h3>Add an organization</h3><p>Names are managed here, so this list is not limited to example groups or one college.</p></div>
-      <form onSubmit={addOrganization}>
-        <label className="admin-field"><span>Organization name</span><input value={organizationName} onChange={event => setOrganizationName(event.target.value)} placeholder="e.g. Campus Sports Club" minLength={2} maxLength={150} required disabled={preview || saving} /></label>
-        <button className="admin-primary-button" type="submit" disabled={preview || saving || !organizationName.trim()}>{saving ? 'Saving…' : 'Add organization'}</button>
+    <section className="admin-organization-add-grid">
+      <form className="admin-card admin-organization-add-card" onSubmit={addOrganization}>
+        <div><h3>Add an organization</h3><p>Select the college first, then enter the organization name.</p></div>
+        <label className="admin-field"><span>College</span><select value={selectedCollegeId} onChange={event => setSelectedCollegeId(event.target.value)} required disabled={saving || !colleges.length}><option value="">{colleges.length ? 'Choose a college' : 'Add a college first'}</option>{colleges.map(college => <option key={college.collegeId} value={college.collegeId}>{college.collegeName}</option>)}</select></label>
+        <label className="admin-field"><span>Organization name</span><input value={organizationName} onChange={event => setOrganizationName(event.target.value)} placeholder="e.g. Campus Sports Club" minLength={2} maxLength={150} required disabled={saving} /></label>
+        <button className="admin-primary-button" type="submit" disabled={saving || !organizationName.trim() || !selectedCollegeId}>{saving ? 'Saving…' : 'Add organization'}</button>
+      </form>
+      <form className="admin-card admin-college-add-card" onSubmit={addCollege}>
+        <div><h3>Add a college</h3><p>Colleges are managed separately so organizations can be linked to the right one.</p></div>
+        <label className="admin-field"><span>College name</span><input value={collegeName} onChange={event => setCollegeName(event.target.value)} placeholder="e.g. College of Technology" minLength={2} maxLength={150} required disabled={saving} /></label>
+        <button className="admin-primary-button" type="submit" disabled={saving || !collegeName.trim()}>{saving ? 'Saving…' : 'Add college'}</button>
       </form>
     </section>
 
     <section className="admin-card admin-organization-list-card">
-      <header className="admin-card-heading"><div><h2>Organization catalog</h2><p>Every organization needs an active faculty / staff adviser before students can apply.</p></div><button className="admin-link-button" type="button" onClick={load} disabled={loading || preview}>Refresh</button></header>
+      <header className="admin-card-heading"><div><h2>Organization catalog</h2><p>Every organization needs an active faculty / staff adviser before students can apply.</p></div><button className="admin-link-button" type="button" onClick={load} disabled={loading}>Refresh</button></header>
       {loading ? <p className="admin-empty-message">Loading organizations…</p> : organizations.length ? <div className="admin-organization-list">
         {organizations.map(organization => <article className="admin-organization-row" key={organization.organizationId}>
           <span className="admin-organization-icon"><i className="fa-solid fa-people-group" aria-hidden="true" /></span>
           <span className="admin-organization-name"><strong>{organization.organizationName}</strong><small>{organization.adviserName || 'No adviser assigned yet'}</small></span>
-          <label className="admin-field"><span>{organization.hasActiveAdviser ? 'Change adviser' : 'Assign active adviser'}</span><select value="" onChange={event => assignAdviser(organization.organizationId, event.target.value)} disabled={preview || saving || !advisers.length}><option value="">{advisers.length ? 'Choose active faculty / staff' : 'No active faculty / staff accounts'}</option>{advisers.map(adviser => <option key={adviser.userId} value={adviser.userId}>{adviser.fullName} · {adviser.programDepartment || 'Faculty / Staff'}</option>)}</select></label>
+          <label className="admin-field"><span>{organization.hasActiveAdviser ? 'Change adviser' : 'Assign active adviser'}</span><select value="" onChange={event => assignAdviser(organization.organizationId, event.target.value)} disabled={saving || !advisers.length}><option value="">{advisers.length ? 'Choose active faculty / staff' : 'No active faculty / staff accounts'}</option>{advisers.map(adviser => <option key={adviser.userId} value={adviser.userId}>{adviser.fullName} · {adviser.programDepartment || 'Faculty / Staff'}</option>)}</select></label>
           <span className={`admin-organization-status ${organization.hasActiveAdviser ? 'has-adviser' : ''}`}>{organization.hasActiveAdviser ? 'Ready for applications' : 'Needs active adviser'}</span>
         </article>)}
       </div> : <p className="admin-empty-message">No organizations have been added yet. Add the organizations that will use the gym.</p>}
-      {preview && <p className="admin-section-note">Preview entries are examples only. Create the real organization list after leaving preview mode.</p>}
     </section>
 
     <aside className="admin-organization-rules"><strong>Booking access rules</strong><span>Students can have one pending request or one active organization membership at a time. An adviser may approve one President and one Vice President per organization. Only an active, approved President or Vice President can submit an organization booking.</span></aside>
