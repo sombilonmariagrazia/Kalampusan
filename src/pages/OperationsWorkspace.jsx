@@ -109,7 +109,7 @@ function Overview({ role, user, users, usersLoading, activeMembers, onNavigate }
   const [todayDate] = useState(() => new Date())
   const today = todayDate.toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
   return <>
-    <PageHeading title={<>Good day, {user.fullName.split(' ')[0]} <span className="heading-wave">👋</span></>} description={admin ? 'Here’s an overview of your campus facility workspace.' : campusUser ? 'Find a facility, follow your bookings, and stay up to date.' : 'Here’s what needs attention in campus operations today.'} action={<span className="workspace-date"><Icon name="fa-calendar-days" />{today}</span>} eyebrow={admin ? 'ADMINISTRATION' : campusUser ? 'CAMPUS USER' : 'OPERATIONS'} />
+    <PageHeading title={`Good day, ${user.fullName.split(' ')[0]}`} description={admin ? 'Here’s an overview of your campus facility workspace.' : campusUser ? 'Find a facility, follow your bookings, and stay up to date.' : 'Here’s what needs attention in campus operations today.'} action={<span className="workspace-date"><Icon name="fa-calendar-days" />{today}</span>} eyebrow={admin ? 'ADMINISTRATION' : campusUser ? 'CAMPUS USER' : 'OPERATIONS'} />
     <PreviewNotice />
     <div className="workspace-stats">
       {admin ? <>
@@ -129,15 +129,26 @@ function Overview({ role, user, users, usersLoading, activeMembers, onNavigate }
         <SummaryCard icon="fa-user-group" label="Active members" value={activeMembers ?? '—'} note={activeMembers == null ? 'Member API unavailable' : 'Live account count'} tone="purple" />
       </>}
     </div>
-    <div className="workspace-overview-grid">
+    <div className={`workspace-overview-grid ${!campusUser ? 'operations-overview-grid' : ''}`}>
       <section className="workspace-panel">
         <div className="workspace-panel-heading"><div><h2>{campusUser ? 'My recent bookings' : 'Booking requests'}</h2><p>{admin ? 'A preview of requests awaiting staff review' : campusUser ? 'Follow the status of your facility requests' : 'Requests waiting for your review'}</p></div><button className="workspace-text-button" onClick={() => onNavigate(campusUser ? 'my-bookings' : 'bookings')}>{campusUser ? 'My bookings' : 'Open bookings'} <Icon name="fa-arrow-right" /></button></div>
-        <RowsTable rows={(campusUser ? previewRows['my-bookings'] : previewRows.bookings).slice(0, 3)} />
+        <RowsTable rows={(campusUser ? previewRows['my-bookings'] : previewRows.bookings).slice(0, 3)} bookingRequests={!campusUser} />
       </section>
       <section className="workspace-panel">
         <div className="workspace-panel-heading"><div><h2>Upcoming schedule</h2><p>Preview of facility activity</p></div><button className="workspace-icon-button" aria-label="Open calendar" onClick={() => onNavigate('calendar')}><Icon name="fa-arrow-up-right-from-square" /></button></div>
-        <div className="upcoming-list">{previewEvents.slice(0, 4).map(event => <div className="upcoming-event" key={event.day}><span className={`event-date event-${event.color}`}><strong>{event.day}</strong><small>{todayDate.toLocaleDateString('en-US', { month: 'short' }).toUpperCase()}</small></span><span><strong>{event.title}</strong><small>{event.time} · Argao Campus Gymnasium</small></span><i className={`event-dot event-${event.color}`} /></div>)}</div>
-        <div className="schedule-footnote"><Icon name="fa-circle-info" /> Sample schedule — real slots will come from the calendar API.</div>
+        <div className="upcoming-list">{previewEvents.slice(0, 4).map(event => {
+          const scheduleStatus = event.color === 'green' ? 'confirmed' : event.color === 'amber' ? 'pending' : 'other'
+          return <div className="upcoming-event" key={event.day}>
+            <span className={`event-date event-${event.color}`}><strong>{event.day}</strong><small>{todayDate.toLocaleDateString('en-US', { month: 'short' }).toUpperCase()}</small></span>
+            <span className="upcoming-event-copy">
+              <strong title={event.title}>{event.title}</strong>
+              <small title={event.time}>{event.time}</small>
+              <small className="upcoming-event-location" title="Argao Campus Gymnasium">Argao Campus Gymnasium</small>
+            </span>
+            <i className={`event-dot event-dot-${scheduleStatus}`} aria-hidden="true" />
+          </div>
+        })}</div>
+        <div className="schedule-footnote"><Icon name="fa-circle-info" /><span>Sample schedule — real slots will come from the calendar API.</span></div>
       </section>
     </div>
     <section className="workspace-quick-actions"><h2>Quick access</h2><div className="quick-action-grid">
@@ -325,8 +336,22 @@ function UserBookDetails({ user, preview, onBack, onNavigate }) {
   </div>
 }
 
-function RowsTable({ rows }) {
-  return <div className="workspace-table-scroll"><table className="workspace-table"><thead><tr><th>REQUEST</th><th>REQUESTED BY</th><th>DETAILS</th><th>STATUS</th></tr></thead><tbody>{rows.map((row, index) => <tr key={`${row.title}-${index}`}><td><strong>{row.title}</strong></td><td>{row.person}</td><td>{row.detail}</td><td><span className={`workspace-status status-${statusClass(row.status)}`}><i />{row.status}</span></td></tr>)}</tbody></table></div>
+function RowsTable({ rows, bookingRequests = false }) {
+  return <div className={`workspace-table-scroll${bookingRequests ? ' booking-requests-table-scroll' : ''}`} tabIndex={bookingRequests ? 0 : undefined} aria-label={bookingRequests ? 'Booking requests table. Scroll horizontally to view all columns.' : undefined}>
+    <table className={`workspace-table${bookingRequests ? ' booking-requests-table' : ''}`}>
+      {bookingRequests && <colgroup><col style={{ width: '24%' }} /><col style={{ width: '19%' }} /><col style={{ width: '39%' }} /><col style={{ width: '18%' }} /></colgroup>}
+      <thead><tr><th scope="col">REQUEST</th><th scope="col">REQUESTED BY</th><th scope="col">DETAILS</th><th scope="col">STATUS</th></tr></thead>
+      <tbody>{rows.map((row, index) => {
+        return <tr key={`${row.title}-${index}`}>
+          <td><strong className="booking-request-title" title={row.title}>{row.title}</strong></td>
+          <td title={row.person}><span className="booking-request-person">{row.person}</span></td>
+          {bookingRequests
+            ? <><td><span className="booking-request-details" title={row.detail}>{row.detail}</span></td><td><span className={`workspace-status status-${statusClass(row.status)}`} title={row.status}><i />{row.status}</span></td></>
+            : <><td>{row.detail}</td><td><span className={`workspace-status status-${statusClass(row.status)}`}><i />{row.status}</span></td></>}
+        </tr>
+      })}</tbody>
+    </table>
+  </div>
 }
 
 function CalendarPage({ role }) {
