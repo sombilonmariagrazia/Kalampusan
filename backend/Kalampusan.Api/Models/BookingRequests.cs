@@ -12,7 +12,7 @@ public sealed record CreateBookingRequest(
     int? OrganizationId,
     [property: StringLength(150)] string? OrganizationDepartment,
     [property: Required, StringLength(1000, MinimumLength = 5)] string Purpose,
-    [property: Range(1, 500)] int NumberOfAttendees,
+    [property: Range(1, 1000)] int NumberOfAttendees,
     [property: Required, MinLength(1), MaxLength(8)] IReadOnlyList<string> FacilityRequests,
     [property: StringLength(250)] string? OtherFacilityRequest,
     [property: Required] bool DisclosureAccepted,

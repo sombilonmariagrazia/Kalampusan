@@ -182,7 +182,7 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
         if (!preview && !isRangeAvailable(facility, range.startTime, range.endTime)) return setNotice(`The selected time on ${range.date} is unavailable. Choose an open window or an after-hours window.`)
       }
       if (Number(form.attendees) < 1) return setNotice('Enter at least one participant.')
-      const attendeeCapacity = Math.min(500, Number(primaryFacility?.capacity || 500))
+      const attendeeCapacity = Number(primaryFacility?.capacity || 1000)
       if (Number(form.attendees) > attendeeCapacity) return setNotice(`The gym capacity is ${attendeeCapacity} participants per event day.`)
       if (extraSchedules.length > 29) return setNotice('One booking can include up to 30 event dates.')
       if (form.bookingFor === 'Organization / Department' && !canBookForOrganization) return setNotice('Organization / Department booking requires an active President or Vice President membership approved by that organization’s faculty adviser, or a faculty / staff requester.')

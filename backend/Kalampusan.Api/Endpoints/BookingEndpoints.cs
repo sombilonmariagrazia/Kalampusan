@@ -490,7 +490,7 @@ public static class BookingEndpoints
         var facilityIds = requestedSchedules.Select(x => x.FacilityId).Distinct().ToArray();
         var facilities = await db.Facilities.Where(f => facilityIds.Contains(f.FacilityId) && f.FacilityStatus == "Active").ToListAsync(ct);
         if (facilities.Count != facilityIds.Length) return Results.ValidationProblem(new Dictionary<string, string[]> { ["schedules"] = ["One of the selected facilities is unavailable."] });
-        if (request.NumberOfAttendees > 500 || facilities.Any(f => request.NumberOfAttendees > f.Capacity)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["numberOfAttendees"] = ["The number of attendees cannot exceed 500 or the selected facility capacity, whichever is lower."] });
+        if (facilities.Any(f => request.NumberOfAttendees > f.Capacity)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["numberOfAttendees"] = ["The number of attendees exceeds the selected facility capacity."] });
         foreach (var range in requestedSchedules)
         {
             if (!await IsRangeOpenAsync(db, range, ct)) return Results.Conflict(new { message = $"{range.ScheduleDate:yyyy-MM-dd} {range.StartTime:HH:mm}–{range.EndTime:HH:mm} is no longer available or is outside operating hours. Refresh and choose another time." });
