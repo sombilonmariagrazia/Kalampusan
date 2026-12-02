@@ -60,6 +60,7 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
   const [equipment, setEquipment] = useState(() => preview ? { chairs: '100', microphones: '2', fans: '4', airConditioners: '2', soundSystem: true } : {})
   const [availableSlots, setAvailableSlots] = useState([])
   const [extraSchedules, setExtraSchedules] = useState([])
+  const [setupSchedules, setSetupSchedules] = useState([])
   const [extraAvailability, setExtraAvailability] = useState({})
   const [loadingSlots, setLoadingSlots] = useState(false)
   const [equipmentCatalog, setEquipmentCatalog] = useState([])
@@ -120,6 +121,15 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
       setExtraSchedules(current => current.map(item => item.date === date ? { ...item, facilityId: choices[0] ? String(choices[0].facilityId) : '' } : item))
     } catch (error) { setNotice(error.message || 'Could not load gym availability.') }
   }
+  const loadSetupAvailability = async date => {
+    if (!date || preview) return
+    try {
+      const rows = await apiRequest(`/bookings/availability?date=${encodeURIComponent(date)}`)
+      const choices = Array.isArray(rows) ? rows : []
+      setExtraAvailability(current => ({ ...current, [date]: choices }))
+      setSetupSchedules(current => current.map(item => item.date === date ? { ...item, facilityId: choices[0] ? String(choices[0].facilityId) : '' } : item))
+    } catch (error) { setNotice(error.message || 'Could not load gym availability.') }
+  }
   const update = (name, value) => setForm(current => ({ ...current, [name]: value }))
   const duration = form.startTime && form.endTime
     ? Math.max(0, (new Date(`1970-01-01T${form.endTime}`).getTime() - new Date(`1970-01-01T${form.startTime}`).getTime()) / 3600000)
@@ -127,13 +137,15 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
   const facultyPersonalUse = accountType === 'Faculty / Staff' && form.bookingFor === 'Personal Use'
   const outsiderRateApplies = accountType === 'Outsider' || facultyPersonalUse
   const selectedSlot = availableSlots.find(item => item.facilityId === Number(form.facilityId))
-  const eventScheduleRows = [{ date: form.date, startTime: form.startTime, endTime: form.endTime }, ...extraSchedules]
+  const eventScheduleRows = [{ date: form.date, facilityId: form.facilityId, startTime: form.startTime, endTime: form.endTime }, ...extraSchedules]
+  const allScheduleRows = [...eventScheduleRows, ...setupSchedules]
   const estimatedPersonalUseFee = outsiderRateApplies
-    ? eventScheduleRows.reduce((total, row) => {
-      if (!row.startTime || !row.endTime || row.endTime <= row.startTime) return total
+    ? Object.values(allScheduleRows.reduce((groups, row) => {
+      if (!row.date || !row.startTime || !row.endTime || row.endTime <= row.startTime) return groups
       const hours = (new Date(`1970-01-01T${row.endTime}`).getTime() - new Date(`1970-01-01T${row.startTime}`).getTime()) / 3600000
-      return total + Math.ceil(hours / 4) * 15000
-    }, 0)
+      groups[row.date] = (groups[row.date] || 0) + hours
+      return groups
+    }, {})).reduce((total, hours) => total + Math.ceil(hours / 4) * 15000, 0)
     : 0
   const dateLabel = form.date ? new Date(`${form.date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) : ''
   const formatTime = value => value ? new Date(`1970-01-01T${value}`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '—'
@@ -145,8 +157,7 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
       return startsInsideWindow && (endTime <= window.endTime || endTime > facility.normalClosingTime)
     })
   }
-  const hasAfterHoursRequest = (form.endTime && availableSlots.find(item => item.facilityId === Number(form.facilityId))?.normalClosingTime < form.endTime)
-    || extraSchedules.some(range => range.endTime && (extraAvailability[range.date] || []).find(item => item.facilityId === Number(range.facilityId))?.normalClosingTime < range.endTime)
+  const hasAfterHoursRequest = allScheduleRows.some(range => range.endTime && (range.date === form.date ? availableSlots : extraAvailability[range.date] || []).find(item => item.facilityId === Number(range.facilityId))?.normalClosingTime < range.endTime)
 
   const continueBooking = async event => {
     event.preventDefault()
@@ -156,20 +167,22 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
       if (form.date < earliestBookingDate) return setNotice('Submit booking requests at least 2 days before the activity date.')
       if (duration <= 0) return setNotice('Expected end time must be later than start time.')
       const firstUseDeadline = Date.now() + 48 * 60 * 60 * 1000
-      const requestedStartTimes = [{ date: form.date, time: form.startTime }, ...extraSchedules.map(range => ({ date: range.date, time: range.startTime }))]
+      const requestedStartTimes = allScheduleRows.map(range => ({ date: range.date, time: range.startTime }))
       if (requestedStartTimes.some(range => new Date(`${range.date}T${range.time}:00+08:00`).getTime() < firstUseDeadline)) return setNotice('The first requested use must begin at least 48 hours from now. Choose a later date or start time.')
-      const primaryFacility = availableSlots[0]
+      const primaryFacility = selectedSlot
       if (!preview && !isRangeAvailable(primaryFacility, form.startTime, form.endTime)) return setNotice('Choose a start time inside an open window, or an after-hours window, then refresh availability if needed.')
-      const ranges = [{ date: form.date, facilityId: Number(form.facilityId), startTime: form.startTime, endTime: form.endTime }, ...extraSchedules]
+      const ranges = allScheduleRows.map((range, index) => ({ ...range, facilityId: Number(range.facilityId), rangePurpose: index < eventScheduleRows.length ? 'Event' : 'Setup' }))
       if (ranges.some(range => !range.date || !range.facilityId || !range.startTime || !range.endTime || range.endTime <= range.startTime)) return setNotice('Complete every date, facility, start time, and end time.')
       if (ranges.some(range => range.date < earliestBookingDate)) return setNotice('Every event date must be at least 2 days away.')
-      if (new Set(ranges.map(range => range.date)).size !== ranges.length) return setNotice('Use one schedule range per date in this booking.')
-      for (const range of extraSchedules) {
+      if (new Set(eventScheduleRows.map(range => range.date)).size !== eventScheduleRows.length) return setNotice('Use one event range per date in this booking.')
+      const orderedRanges = [...ranges].sort((a, b) => a.date.localeCompare(b.date) || a.facilityId - b.facilityId || a.startTime.localeCompare(b.startTime))
+      if (orderedRanges.some((range, index) => index > 0 && range.date === orderedRanges[index - 1].date && range.facilityId === orderedRanges[index - 1].facilityId && range.startTime < orderedRanges[index - 1].endTime)) return setNotice('Setup and event ranges cannot overlap for the same facility.')
+      for (const range of [...extraSchedules, ...setupSchedules]) {
         const facility = (extraAvailability[range.date] || []).find(item => item.facilityId === Number(range.facilityId))
         if (!preview && !isRangeAvailable(facility, range.startTime, range.endTime)) return setNotice(`The selected time on ${range.date} is unavailable. Choose an open window or an after-hours window.`)
       }
       if (Number(form.attendees) < 1) return setNotice('Enter at least one participant.')
-      const attendeeCapacity = Number(primaryFacility?.capacity || 1000)
+      const attendeeCapacity = Math.min(500, Number(primaryFacility?.capacity || 500))
       if (Number(form.attendees) > attendeeCapacity) return setNotice(`The gym capacity is ${attendeeCapacity} participants per event day.`)
       if (extraSchedules.length > 29) return setNotice('One booking can include up to 30 event dates.')
       if (form.bookingFor === 'Organization / Department' && !canBookForOrganization) return setNotice('Organization / Department booking requires an active President or Vice President membership approved by that organization’s faculty adviser, or a faculty / staff requester.')
@@ -213,7 +226,7 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
       const result = await apiRequest('/bookings', {
         method: 'POST',
         body: {
-          schedules: [{ facilityId: Number(form.facilityId), scheduleDate: form.date, startTime: form.startTime, endTime: form.endTime }, ...extraSchedules.map(range => ({ facilityId: Number(range.facilityId), scheduleDate: range.date, startTime: range.startTime, endTime: range.endTime }))],
+          schedules: [...eventScheduleRows.map(range => ({ facilityId: Number(range.facilityId), scheduleDate: range.date, startTime: range.startTime, endTime: range.endTime, rangePurpose: 'Event' })), ...setupSchedules.map(range => ({ facilityId: Number(range.facilityId), scheduleDate: range.date, startTime: range.startTime, endTime: range.endTime, rangePurpose: 'Setup' }))],
           bookingTitle: form.title.trim(),
           requesterName: requester.name.trim(),
           requesterContactNumber: requester.contactNumber.trim(),
@@ -320,6 +333,25 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
               const setRange = (key, value) => setExtraSchedules(current => current.map((item, i) => i === index ? { ...item, [key]: value, ...(key === 'date' ? { facilityId: '', startTime: '', endTime: '' } : {}) } : item))
               return <div className="user-schedule-extra-row" key={`extra-${index}`}><label className="user-form-field"><span>Additional event date</span><input type="date" min={earliestBookingDate} value={range.date} onChange={event => { setRange('date', event.target.value); loadDateAvailability(event.target.value) }} required /></label><div className="user-form-two-col"><label className="user-form-field"><span>Gym availability</span><input value={choices.length ? `${choices[0].facilityName} · up to ${choices[0].capacity} attendees` : range.date ? 'No open schedule for this date' : 'Choose a date'} readOnly /></label><label className="user-form-field"><span>Open window</span><select value="" onChange={event => { const [startTime, endTime] = event.target.value.split('|'); setRange('startTime', startTime); setRange('endTime', endTime) }}><option value="">Choose a window</option>{(facility?.windows || []).map(window => <option key={`${window.startTime}-${window.endTime}`} value={`${window.startTime}|${window.endTime}`}>{window.startTime}–{window.endTime}{window.requiresAdminApproval ? ' · after-hours approval required' : ''}</option>)}</select></label><label className="user-form-field"><span>Start time</span><input type="time" value={range.startTime} onChange={event => setRange('startTime', event.target.value)} required /></label><label className="user-form-field"><span>End time</span><input type="time" value={range.endTime} onChange={event => setRange('endTime', event.target.value)} required /></label></div>{(facility?.blocks || []).length > 0 && <aside className="user-field-help"><strong>Blocked times on this date</strong>{facility.blocks.map((block, blockIndex) => <p key={`${block.startTime}-${blockIndex}`}>{block.startTime}–{block.endTime}: {block.publicReason}{block.publicDescription ? ` — ${block.publicDescription}` : ''}</p>)}</aside>}<button type="button" className="admin-link-button" onClick={() => setExtraSchedules(current => current.filter((_, i) => i !== index))}>Remove date</button></div>
             })}<button type="button" className="admin-link-button" disabled={extraSchedules.length >= 29} onClick={() => setExtraSchedules(current => [...current, { date: '', facilityId: '', startTime: '', endTime: '' }])}>Add another event date{extraSchedules.length >= 29 ? ' · 30 date limit reached' : ''}</button></div>}
+            {!preview && <section className="user-booking-fields" aria-label="Optional setup access">
+              <strong>Optional setup access</strong>
+              {setupSchedules.map((range, index) => {
+                const choices = extraAvailability[range.date] || []
+                const facility = choices.find(item => item.facilityId === Number(range.facilityId))
+                const setRange = (key, value) => setSetupSchedules(current => current.map((item, i) => i === index ? { ...item, [key]: value, ...(key === 'date' ? { facilityId: '', startTime: '', endTime: '' } : {}) } : item))
+                return <div className="user-schedule-extra-row" key={`setup-${index}`}>
+                  <label className="user-form-field"><span>Setup date</span><input type="date" min={earliestBookingDate} value={range.date} onChange={event => { setRange('date', event.target.value); loadSetupAvailability(event.target.value) }} required /></label>
+                  <div className="user-form-two-col">
+                    <label className="user-form-field"><span>Gym availability</span><input value={choices.length ? `${facility?.facilityName || choices[0].facilityName} · up to ${facility?.capacity || choices[0].capacity} attendees` : range.date ? 'No open schedule for this date' : 'Choose a date'} readOnly /></label>
+                    <label className="user-form-field"><span>Open setup window</span><select value="" onChange={event => { const [startTime, endTime] = event.target.value.split('|'); setRange('startTime', startTime); setRange('endTime', endTime) }}><option value="">Choose a window</option>{(facility?.windows || []).map(window => <option key={`${window.startTime}-${window.endTime}`} value={`${window.startTime}|${window.endTime}`}>{window.startTime}–{window.endTime}{window.requiresAdminApproval ? ' · after-hours approval required' : ''}</option>)}</select></label>
+                    <label className="user-form-field"><span>Setup start</span><input type="time" value={range.startTime} onChange={event => setRange('startTime', event.target.value)} required /></label>
+                    <label className="user-form-field"><span>Setup end</span><input type="time" value={range.endTime} onChange={event => setRange('endTime', event.target.value)} required /></label>
+                  </div>
+                  <button type="button" className="admin-link-button" onClick={() => setSetupSchedules(current => current.filter((_, i) => i !== index))}>Remove setup time</button>
+                </div>
+              })}
+              <button type="button" className="admin-link-button" onClick={() => setSetupSchedules(current => [...current, { date: '', facilityId: '', startTime: '', endTime: '' }])}>Add setup access</button>
+            </section>}
           </div>
         </section>
       </div>}
@@ -371,7 +403,7 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
         <header><h2>Review your booking request</h2><p>Check the details before accepting the disclosure.</p></header>
         <div className="user-final-review-grid">
           <article className="user-final-review-section"><h3>EVENT & ORGANIZATION <button type="button" onClick={() => editBookingStep(1)}>Edit</button></h3><p>{form.title}</p><p>Booking for: {form.bookingFor}</p><p>{requester.organization === 'Other' ? organizationOther : requester.organization || 'Organization to be provided'}</p></article>
-          <article className="user-final-review-section"><h3>SCHEDULE & GYM <button type="button" onClick={() => editBookingStep(1)}>Edit</button></h3>{[{ date: form.date, startTime: form.startTime, endTime: form.endTime }, ...extraSchedules].map((row, index) => <p key={`${row.date}-${index}`}>{row.date ? new Date(`${row.date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'No date selected'} · {formatTime(row.startTime)}–{formatTime(row.endTime)}</p>)}<p>KALAMPUSAN Gym · CTU Argao</p><p>{requestTypes.some(type => type.toLowerCase().includes('air-conditioning')) ? 'Air-conditioning: Requested' : 'Air-conditioning: Not requested'} · {equipment.soundSystem ? 'Sound: Full Audio Setup' : requestTypes.some(type => type.toLowerCase().includes('sound system')) ? 'Sound: Requested' : 'Sound: Not requested'}</p></article>
+          <article className="user-final-review-section"><h3>SCHEDULE & GYM <button type="button" onClick={() => editBookingStep(1)}>Edit</button></h3>{allScheduleRows.map((row, index) => <p key={`${row.date}-${index}`}>{row.date ? new Date(`${row.date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'No date selected'} · {index >= eventScheduleRows.length ? 'Setup' : 'Event'} · {formatTime(row.startTime)}–{formatTime(row.endTime)}</p>)}<p>KALAMPUSAN Gym · CTU Argao</p><p>{requestTypes.some(type => type.toLowerCase().includes('air-conditioning')) ? 'Air-conditioning: Requested' : 'Air-conditioning: Not requested'} · {equipment.soundSystem ? 'Sound: Full Audio Setup' : requestTypes.some(type => type.toLowerCase().includes('sound system')) ? 'Sound: Requested' : 'Sound: Not requested'}</p></article>
           <article className="user-final-review-section"><h3>REQUESTER <button type="button" onClick={() => editBookingStep(2)}>Edit</button></h3><p>{requester.name} · {requester.classification}</p><p>Dept./Organization: {requester.organization === 'Other' ? organizationOther : requester.organization}</p><p>{requester.contactNumber} · {requester.address}</p></article>
           <article className="user-final-review-section"><h3>EQUIPMENT <button type="button" onClick={() => editBookingStep(3)}>Edit</button></h3><p>{equipmentRequisitionItems.filter(item => Number(equipment[item.key] || 0) > 0).map(item => `${equipment[item.key]} ${item.key === 'chairs' ? 'plastic chairs' : item.label.toLowerCase()}`).join(' · ') || 'No equipment requested'}</p>{equipment.soundSystem && <p>1 sound system · full sound system</p>}</article>
         </div>

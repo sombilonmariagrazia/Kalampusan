@@ -4,11 +4,12 @@ import { apiRequest } from '../../services/authApi'
 const pendingStatuses = ['Submitted', 'UnderReview', 'NeedsCorrection']
 const tabStatuses = {
   'Pending Requests': pendingStatuses,
-  'Approved Slots': ['Approved', 'Ready'],
+  'Approved Slots': ['Approved', 'Confirmed', 'Ready'],
   'Awaiting Deposit': ['AwaitingDeposit'],
   Confirmed: ['Confirmed'],
   'Rejected Log': ['Rejected'],
   Cancelled: ['Cancelled'],
+  Expired: ['Expired'],
   Completed: ['Completed'],
 }
 
@@ -39,6 +40,7 @@ export default function LiveBookingRequestsPage({ query = '' }) {
   const [operatorNotes, setOperatorNotes] = useState([])
   const [operatorNotesLoading, setOperatorNotesLoading] = useState(false)
   const [receiptNumber, setReceiptNumber] = useState('')
+  const [cancellationReason, setCancellationReason] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -96,16 +98,38 @@ export default function LiveBookingRequestsPage({ query = '' }) {
     }
   }
 
-  const verifyDeposit = async () => {
-    const paymentId = selected?.depositPayment?.paymentId
+  const recordPayment = async payment => {
+    const paymentId = payment?.paymentId
     if (!paymentId || !receiptNumber.trim() || saving) return
     setSaving(true); setError(''); setNotice('')
     try {
       await apiRequest(`/admin/payments/${paymentId}/verify`, { method: 'PUT', body: { receiptNumber: receiptNumber.trim() } })
-      setNotice(`${requestCode(selected)} deposit verified; booking confirmed.`)
+      setNotice(`${requestCode(selected)} ${payment.paymentType || 'payment'} was recorded.`)
       setSelectedId(null); setReceiptNumber('')
       await load()
-    } catch (problem) { setError(problem.message || 'Could not verify the cashier deposit.') }
+    } catch (problem) { setError(problem.message || 'Could not record this cashier payment.') }
+    finally { setSaving(false) }
+  }
+
+  const cancelBooking = async () => {
+    if (!selected || cancellationReason.trim().length < 5 || saving) return
+    setSaving(true); setError(''); setNotice('')
+    try {
+      const result = await apiRequest(`/operator/bookings/${selected.bookingId}/cancel`, { method: 'POST', body: { reason: cancellationReason.trim() } })
+      setNotice(`${requestCode(selected)} was cancelled${result.refundAmount ? `; PHP ${Number(result.refundAmount).toLocaleString()} refund is due` : ''}.`)
+      setCancellationReason(''); setSelectedId(null); await load()
+    } catch (problem) { setError(problem.message || 'Could not cancel this booking.') }
+    finally { setSaving(false) }
+  }
+
+  const completeBooking = async () => {
+    if (!selected || saving) return
+    setSaving(true); setError(''); setNotice('')
+    try {
+      const result = await apiRequest(`/operator/bookings/${selected.bookingId}/complete`, { method: 'POST' })
+      setNotice(`${requestCode(selected)} marked complete${result.balanceDue ? `; PHP ${Number(result.balanceDue).toLocaleString()} balance is due` : ''}.`)
+      setSelectedId(null); await load()
+    } catch (problem) { setError(problem.message || 'Could not complete this booking.') }
     finally { setSaving(false) }
   }
 
@@ -118,21 +142,28 @@ export default function LiveBookingRequestsPage({ query = '' }) {
         <dt>Activity purpose</dt><dd>{selected.purpose}</dd>
         <dt>Participants</dt><dd>{selected.numberOfAttendees}</dd>
         <dt>Facility</dt><dd>{selected.schedule?.facilityName}</dd>
-        <dt>Schedule</dt><dd>{(selected.schedules?.length ? selected.schedules : [selected.schedule]).filter(Boolean).map((schedule, index) => <div key={`${schedule.scheduleDate}-${index}`}>{dateLabel(schedule.scheduleDate)} · {timeLabel(schedule.startTime)}–{timeLabel(schedule.endTime)}{schedule.facilityName ? ` · ${schedule.facilityName}` : ''}</div>)}</dd>
+        <dt>Schedule</dt><dd>{(selected.schedules?.length ? selected.schedules : [selected.schedule]).filter(Boolean).map((schedule, index) => <div key={`${schedule.scheduleDate}-${index}`}>{dateLabel(schedule.scheduleDate)} · {schedule.rangePurpose || 'Event'} · {timeLabel(schedule.startTime)}–{timeLabel(schedule.endTime)}{schedule.facilityName ? ` · ${schedule.facilityName}` : ''}</div>)}</dd>
         {selected.requiresAfterHoursApproval && <><dt>After-hours</dt><dd>Requested; administrator approval is required.</dd></>}
         <dt>Submitted</dt><dd>{selected.dateSubmitted ? new Date(selected.dateSubmitted).toLocaleString() : '—'}</dd>
+        {selected.correctionDeadlineAt && <><dt>Correction deadline</dt><dd>{new Date(selected.correctionDeadlineAt).toLocaleString()}</dd></>}
+        {selected.depositDeadlineAt && <><dt>Deposit deadline</dt><dd>{new Date(selected.depositDeadlineAt).toLocaleString()}</dd></>}
+        {selected.cancellationReason && <><dt>Cancellation reason</dt><dd>{selected.cancellationReason}</dd></>}
         {Number(selected.totalFeeAmount) > 0 && <><dt>Fee / deposit</dt><dd>₱{Number(selected.totalFeeAmount).toLocaleString(undefined, { minimumFractionDigits: 2 })} total · ₱{Number(selected.depositRequiredAmount).toLocaleString(undefined, { minimumFractionDigits: 2 })} deposit</dd></>}
       </dl></section>
       {pendingStatuses.includes(selected.bookingStatus) && <section className="admin-card admin-live-booking-decision"><h3>Review request</h3><p>Approval reserves the slot. If a fee applies, payment still needs to be verified before confirmation. A correction request keeps the slot held while the requester replies; rejection releases it.</p><label className="admin-field"><span>Decision note <small>Required for rejection or corrections</small></span><textarea value={decisionNote} onChange={event => setDecisionNote(event.target.value)} maxLength={500} placeholder="Explain what needs to change, or why the request is rejected" disabled={saving} /></label><div><button type="button" className="admin-reject-button" onClick={() => decide('needs-correction')} disabled={saving}>{saving ? 'Saving…' : 'Request corrections'}</button><button type="button" className="admin-reject-button" onClick={() => decide('reject')} disabled={saving}>{saving ? 'Saving…' : 'Reject'}</button><button type="button" className="admin-approve-button" onClick={() => decide('approve')} disabled={saving}>{saving ? 'Saving…' : 'Approve request'}</button></div></section>}
-      {selected.bookingStatus === 'AwaitingDeposit' && <section className="admin-card admin-live-booking-decision"><h3>Verify campus cashier deposit</h3><p>Confirm the cashier payment against the receipt. Once verified, the booking moves to Confirmed.</p><p>Amount due: <strong>₱{Number(selected.depositPayment?.amountDue || selected.depositRequiredAmount).toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong></p><label className="admin-field"><span>Cashier receipt number</span><input value={receiptNumber} onChange={event => setReceiptNumber(event.target.value)} maxLength={100} required /></label><button type="button" className="admin-approve-button" onClick={verifyDeposit} disabled={saving || !receiptNumber.trim() || !selected.depositPayment?.paymentId}>{saving ? 'Verifying…' : 'Verify deposit & confirm booking'}</button></section>}
-      {!pendingStatuses.includes(selected.bookingStatus) && <section className="admin-card admin-live-booking-decision"><h3>Decision recorded</h3><p>This request has already been reviewed. Current status: <strong>{selected.bookingStatus}</strong>.</p></section>}
+      {selected.bookingStatus === 'AwaitingDeposit' && <section className="admin-card admin-live-booking-decision"><h3>Record campus cashier deposit</h3><p>Confirm the receipt before the deadline. The booking becomes confirmed after the deposit is recorded.</p><p>Amount due: <strong>₱{Number(selected.depositPayment?.amountDue || selected.depositRequiredAmount).toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong></p><label className="admin-field"><span>Cashier receipt number</span><input value={receiptNumber} onChange={event => setReceiptNumber(event.target.value)} maxLength={100} required /></label><button type="button" className="admin-approve-button" onClick={() => recordPayment({ ...selected.depositPayment, paymentType: 'Deposit' })} disabled={saving || !receiptNumber.trim() || !selected.depositPayment?.paymentId}>{saving ? 'Saving…' : 'Record deposit & confirm booking'}</button></section>}
+      {selected.bookingStatus === 'Completed' && selected.balancePayment?.paymentStatus === 'PendingVerification' && <section className="admin-card admin-live-booking-decision"><h3>Record remaining balance</h3><p>Amount due: <strong>₱{Number(selected.balancePayment.amountDue).toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong></p><label className="admin-field"><span>Cashier receipt number</span><input value={receiptNumber} onChange={event => setReceiptNumber(event.target.value)} maxLength={100} required /></label><button type="button" className="admin-approve-button" onClick={() => recordPayment({ ...selected.balancePayment, paymentType: 'Balance' })} disabled={saving || !receiptNumber.trim()}>{saving ? 'Saving…' : 'Record balance'}</button></section>}
+      {selected.bookingStatus === 'Cancelled' && selected.refundPayment?.paymentStatus === 'PendingVerification' && <section className="admin-card admin-live-booking-decision"><h3>Record eligible refund</h3><p>Refund due: <strong>₱{Number(selected.refundPayment.amountDue).toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong></p><label className="admin-field"><span>Cashier refund receipt</span><input value={receiptNumber} onChange={event => setReceiptNumber(event.target.value)} maxLength={100} required /></label><button type="button" className="admin-approve-button" onClick={() => recordPayment({ ...selected.refundPayment, paymentType: 'Refund' })} disabled={saving || !receiptNumber.trim()}>{saving ? 'Saving…' : 'Record refund'}</button></section>}
+      {['Confirmed', 'Ready'].includes(selected.bookingStatus) && <section className="admin-card admin-live-booking-decision"><h3>Event closeout</h3><p>Confirm the event has ended and Operator cleanup/equipment work is complete before closing the booking.</p><button type="button" className="admin-approve-button" onClick={completeBooking} disabled={saving}>{saving ? 'Saving…' : 'Mark booking completed'}</button></section>}
+      {!['Cancelled', 'Rejected', 'Expired', 'Completed'].includes(selected.bookingStatus) && <section className="admin-card admin-live-booking-decision"><h3>Cancel booking</h3><p>Cancellation releases future held times. The 48-hour deposit refund rule is applied automatically.</p><label className="admin-field"><span>Cancellation reason</span><textarea value={cancellationReason} onChange={event => setCancellationReason(event.target.value)} maxLength={1000} placeholder="Explain why the booking is being cancelled." /></label><button type="button" className="admin-reject-button" onClick={cancelBooking} disabled={saving || cancellationReason.trim().length < 5}>{saving ? 'Saving…' : 'Cancel booking'}</button></section>}
+      {!pendingStatuses.includes(selected.bookingStatus) && !['AwaitingDeposit', 'Confirmed', 'Ready', 'Completed', 'Cancelled'].includes(selected.bookingStatus) && <section className="admin-card admin-live-booking-decision"><h3>Decision recorded</h3><p>This request has already been reviewed. Current status: <strong>{selected.bookingStatus}</strong>.</p></section>}
     </div>
     <section className="admin-card admin-operator-notes"><h3>Operator feasibility notes</h3>{operatorNotesLoading ? <p className="admin-empty-message">Loading operations notes…</p> : operatorNotes.length ? <ul>{operatorNotes.map((item, index) => <li key={`${item.changedAt}-${index}`}><p>{item.note}</p><small>{item.author || 'Operations'} · {new Date(item.changedAt).toLocaleString()}</small></li>)}</ul> : <p className="admin-empty-message">No operator notes have been added.</p>}</section>
     {error && <p className="admin-organization-message is-error" role="alert">{error}</p>}
   </section>
 
   return <section className="admin-live-bookings-page">
-    <header className="admin-card-heading"><div><h2>Booking requests</h2><p>Live submissions from campus users. Organization and department requests appear first for review.</p></div><button type="button" className="admin-link-button" onClick={load} disabled={loading}>Refresh</button></header>
+    <header className="admin-card-heading"><div><h2>Booking requests</h2><p>Live submissions from campus users, ordered oldest first for review.</p></div><button type="button" className="admin-link-button" onClick={load} disabled={loading}>Refresh</button></header>
     {notice && <p className="admin-organization-message is-success" role="status">{notice}</p>}
     {error && <p className="admin-organization-message is-error" role="alert">{error}</p>}
     <div className="admin-live-booking-tabs">{Object.keys(tabStatuses).map(tab => <button key={tab} type="button" className={activeTab === tab ? 'is-active' : ''} onClick={() => setActiveTab(tab)}>{tab}<span>{counts[tab]}</span></button>)}</div>

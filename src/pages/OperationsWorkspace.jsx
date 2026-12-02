@@ -130,7 +130,7 @@ function Overview({ role, user, users, usersLoading, activeMembers, onNavigate, 
   }, [operator, preview])
 
   const openRequests = operatorBookings.filter(booking => ['Submitted', 'UnderReview', 'NeedsCorrection'].includes(booking.bookingStatus))
-  const confirmedToday = operatorBookings.filter(booking => booking.bookingStatus === 'Approved' && booking.schedule?.scheduleDate === new Date().toISOString().slice(0, 10)).length
+  const confirmedToday = operatorBookings.filter(booking => ['Approved', 'Confirmed', 'Ready'].includes(booking.bookingStatus) && booking.schedule?.scheduleDate === new Date().toISOString().slice(0, 10)).length
   const operatorPreviewRows = openRequests.slice(0, 3).map(booking => ({
     title: booking.bookingTitle,
     person: booking.organizationDepartment || booking.bookingFor,
@@ -174,7 +174,7 @@ function Overview({ role, user, users, usersLoading, activeMembers, onNavigate, 
       <section className="workspace-panel">
         <div className="workspace-panel-heading"><div><h2>Upcoming schedule</h2><p>{operator && !preview ? 'Approved facility bookings' : 'Preview of facility activity'}</p></div><button className="workspace-icon-button" aria-label="Open calendar" onClick={() => onNavigate('calendar')}><Icon name="fa-arrow-up-right-from-square" /></button></div>
         <div className="upcoming-list">{(operator && !preview
-          ? operatorBookings.filter(booking => booking.bookingStatus === 'Approved' && booking.schedule?.scheduleDate >= new Date().toISOString().slice(0, 10)).slice(0, 4).map(booking => ({ day: booking.schedule.scheduleDate, time: `${booking.schedule.startTime?.slice(0, 5)}–${booking.schedule.endTime?.slice(0, 5)}`, title: booking.bookingTitle, color: 'green', facility: booking.schedule.facilityName }))
+          ? operatorBookings.filter(booking => ['Approved', 'Confirmed', 'Ready'].includes(booking.bookingStatus) && booking.schedule?.scheduleDate >= new Date().toISOString().slice(0, 10)).slice(0, 4).map(booking => ({ day: booking.schedule.scheduleDate, time: `${booking.schedule.startTime?.slice(0, 5)}–${booking.schedule.endTime?.slice(0, 5)}`, title: booking.bookingTitle, color: 'green', facility: booking.schedule.facilityName }))
           : previewEvents.slice(0, 4)).map(event => {
           const scheduleStatus = event.color === 'green' ? 'confirmed' : event.color === 'amber' ? 'pending' : 'other'
           return <div className="upcoming-event" key={event.day}>
@@ -186,7 +186,7 @@ function Overview({ role, user, users, usersLoading, activeMembers, onNavigate, 
             </span>
             <i className={`event-dot event-dot-${scheduleStatus}`} aria-hidden="true" />
           </div>
-        })}{operator && !preview && !operatorBookingsLoading && (operatorBookingsError || !operatorBookings.some(booking => booking.bookingStatus === 'Approved' && booking.schedule?.scheduleDate >= new Date().toISOString().slice(0, 10))) && <div className="workspace-empty compact-empty"><strong>{operatorBookingsError ? 'Schedule unavailable' : 'No approved upcoming bookings'}</strong><span>{operatorBookingsError || 'Approved reservations will appear here.'}</span></div>}</div>
+        })}{operator && !preview && !operatorBookingsLoading && (operatorBookingsError || !operatorBookings.some(booking => ['Approved', 'Confirmed', 'Ready'].includes(booking.bookingStatus) && booking.schedule?.scheduleDate >= new Date().toISOString().slice(0, 10))) && <div className="workspace-empty compact-empty"><strong>{operatorBookingsError ? 'Schedule unavailable' : 'No confirmed upcoming bookings'}</strong><span>{operatorBookingsError || 'Approved and confirmed reservations will appear here.'}</span></div>}</div>
         <div className="schedule-footnote"><Icon name="fa-circle-info" /><span>{operator && !preview ? 'Approved reservations from live booking records.' : 'Sample schedule — real slots will come from the calendar API.'}</span></div>
       </section>
     </div>
@@ -412,7 +412,7 @@ function CalendarPage({ role, preview }) {
     return () => { active = false }
   }, [role, preview])
   const operatorCalendarEvents = role === 'Operator' && !preview
-    ? liveBookings.filter(booking => booking.bookingStatus === 'Approved' && booking.schedule?.scheduleDate).map(booking => ({ date: booking.schedule.scheduleDate.slice(0, 10), time: `${booking.schedule.startTime?.slice(0, 5)}–${booking.schedule.endTime?.slice(0, 5)}`, title: booking.bookingTitle, color: 'green' }))
+    ? liveBookings.filter(booking => ['Approved', 'Confirmed', 'Ready'].includes(booking.bookingStatus) && booking.schedule?.scheduleDate).map(booking => ({ date: booking.schedule.scheduleDate.slice(0, 10), time: `${booking.schedule.startTime?.slice(0, 5)}–${booking.schedule.endTime?.slice(0, 5)}`, title: booking.bookingTitle, color: 'green' }))
     : []
   const eventsOnDay = day => role === 'Operator' && !preview
     ? operatorCalendarEvents.filter(event => event.date === `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`)

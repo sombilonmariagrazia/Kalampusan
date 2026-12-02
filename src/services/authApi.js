@@ -60,6 +60,28 @@ export async function apiRequest(path, { method = 'GET', body } = {}) {
   return data
 }
 
+export async function downloadApiFile(path, fallbackName) {
+  const response = await fetch(`${API_URL}/api${path}`, {
+    credentials: 'include',
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+  })
+  if (!response.ok) {
+    const data = await readResponseBody(response)
+    throw new Error(getErrorMessage(data, response.status))
+  }
+  const blob = await response.blob()
+  const disposition = response.headers.get('Content-Disposition') || ''
+  const filename = disposition.match(/filename="?([^";]+)"?/i)?.[1] || fallbackName
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = filename
+  document.body.append(anchor)
+  anchor.click()
+  anchor.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 export async function fetchDevelopmentEmail(email) {
   const response = await fetch(`${API_URL}/api/auth/development-mailbox?email=${encodeURIComponent(email)}`, { credentials: 'include' })
   const data = await readResponseBody(response)

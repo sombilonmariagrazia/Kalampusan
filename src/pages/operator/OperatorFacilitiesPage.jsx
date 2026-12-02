@@ -28,7 +28,7 @@ export default function OperatorFacilitiesPage({ preview = false }) {
     setLoading(true)
     setError('')
     try {
-      const result = await apiRequest('/operator/facilities')
+      const result = await apiRequest('/operator/operations/facilities')
       const rows = Array.isArray(result) ? result : []
       setFacilities(rows)
       setSelectedId(current => rows.some(row => String(row.facilityId) === String(current)) ? current : String(rows[0]?.facilityId || ''))
@@ -45,7 +45,7 @@ export default function OperatorFacilitiesPage({ preview = false }) {
     if (preview || !selectedId) { if (!selectedId) setSlots([]); return undefined }
     let active = true
     setSlotsLoading(true)
-    apiRequest(`/operator/facilities/${selectedId}/schedules`)
+    apiRequest(`/operator/operations/facilities/${selectedId}/schedules`)
       .then(result => { if (active) setSlots(Array.isArray(result) ? result : []) })
       .catch(problem => { if (active) { setSlots([]); setError(problem.message || 'Could not load facility slots.') } })
       .finally(() => { if (active) setSlotsLoading(false) })

@@ -44,24 +44,33 @@ public static class AdminEndpoints
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["receiptNumber"] = ["Enter a cashier receipt number of up to 100 characters."] });
             await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
             var payment = await db.Payments.SingleOrDefaultAsync(item => item.PaymentId == paymentId, ct);
-            if (payment is null || payment.PaymentType != "Deposit") return Results.NotFound(new { message = "Pending deposit payment not found." });
+            if (payment is null || payment.PaymentType is not ("Deposit" or "Balance" or "Refund")) return Results.NotFound(new { message = "Pending booking payment not found." });
             if (payment.PaymentStatus != "PendingVerification") return Results.Conflict(new { message = "This payment has already been reviewed." });
             if (await db.Payments.AnyAsync(item => item.PaymentId != paymentId && item.ReceiptNumber == receiptNumber, ct))
                 return Results.Conflict(new { message = "That receipt number is already recorded. Check the cashier receipt and try again." });
             var booking = await db.Bookings.SingleOrDefaultAsync(item => item.BookingId == payment.BookingId, ct);
-            if (booking is null || booking.BookingStatus != "AwaitingDeposit") return Results.Conflict(new { message = "This booking is not waiting for a deposit." });
+            if (booking is null) return Results.NotFound(new { message = "Payment booking not found." });
+            if (payment.PaymentType == "Deposit" && (booking.BookingStatus != "AwaitingDeposit" || booking.DepositDeadlineAt <= DateTime.UtcNow)) return Results.Conflict(new { message = "This booking is no longer waiting for an in-time deposit." });
+            if (payment.PaymentType == "Balance" && booking.BookingStatus != "Completed") return Results.Conflict(new { message = "The remaining balance can be recorded after event completion." });
+            if (payment.PaymentType == "Refund" && booking.BookingStatus != "Cancelled") return Results.Conflict(new { message = "This refund is not attached to a cancelled booking." });
             var now = DateTime.UtcNow;
             payment.AmountPaid = payment.AmountDue;
             payment.ReceiptNumber = receiptNumber;
-            payment.PaymentStatus = "Verified";
+            payment.PaymentStatus = payment.PaymentType == "Refund" ? "Refunded" : "Verified";
             payment.VerifiedByUserId = adminId;
             payment.VerifiedAt = now;
-            var previous = booking.BookingStatus;
-            booking.BookingStatus = "Confirmed";
-            booking.ConfirmedAt = now;
-            db.BookingStatusHistory.Add(new BookingStatusHistoryRecord { BookingId = booking.BookingId, ChangedByUserId = adminId, PreviousStatus = previous, NewStatus = "Confirmed", Note = $"Cashier deposit verified. Receipt: {receiptNumber}.", ChangedAt = now });
-            db.Notifications.Add(new NotificationRecord { UserId = booking.UserId, NotificationTitle = "Booking confirmed", NotificationMessage = $"Your deposit was verified against receipt {receiptNumber}. Booking #{booking.BookingId} is confirmed.", NotificationType = "Booking", RelatedEntityType = "Booking", RelatedEntityId = booking.BookingId, DateCreated = now });
-            db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = "DepositVerified", EntityName = "Payment", RecordId = paymentId, ActionDescription = $"Verified deposit for booking #{booking.BookingId}; receipt {receiptNumber}.", NewValues = payment.AmountPaid?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), IPAddress = null, ActionDate = now });
+            var previousBookingStatus = booking.BookingStatus;
+            var isDeposit = payment.PaymentType == "Deposit";
+            if (isDeposit) { booking.BookingStatus = "Confirmed"; booking.ConfirmedAt = now; booking.DepositDeadlineAt = null; }
+            var paymentLabel = payment.PaymentType switch { "Deposit" => "deposit", "Balance" => "remaining balance", _ => "refund" };
+            var message = payment.PaymentType == "Deposit"
+                ? $"Your deposit was recorded against cashier receipt {receiptNumber}. Booking #{booking.BookingId} is confirmed."
+                : payment.PaymentType == "Balance"
+                    ? $"Your remaining balance was recorded against cashier receipt {receiptNumber}. Thank you for using the facility."
+                    : $"Your eligible deposit refund was recorded against receipt {receiptNumber}.";
+            db.BookingStatusHistory.Add(new BookingStatusHistoryRecord { BookingId = booking.BookingId, ChangedByUserId = adminId, PreviousStatus = previousBookingStatus, NewStatus = booking.BookingStatus, Note = $"Cashier {paymentLabel} recorded. Receipt: {receiptNumber}.", ChangedAt = now });
+            db.Notifications.Add(new NotificationRecord { UserId = booking.UserId, NotificationTitle = isDeposit ? "Booking confirmed" : payment.PaymentType == "Balance" ? "Balance recorded" : "Refund recorded", NotificationMessage = message, NotificationType = "Payment", RelatedEntityType = "Booking", RelatedEntityId = booking.BookingId, DateCreated = now });
+            db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = $"{payment.PaymentType}Recorded", EntityName = "Payment", RecordId = paymentId, ActionDescription = $"Recorded {paymentLabel} for booking #{booking.BookingId}; receipt {receiptNumber}.", NewValues = payment.AmountPaid?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), IPAddress = null, ActionDate = now });
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             return Results.Ok(new { payment.PaymentId, payment.PaymentStatus, booking.BookingId, booking.BookingStatus, payment.ReceiptNumber, payment.AmountPaid, payment.VerifiedAt });
@@ -77,7 +86,7 @@ public static class AdminEndpoints
                 from assignee in assignees.DefaultIfEmpty()
                 where !m.IsCalendarBlock
                 orderby m.DateReported descending
-                select new { m.MaintenanceId, m.MaintenanceTitle, m.Description, m.Priority, m.MaintenanceStatus, m.DateReported, m.ScheduledStartAt, m.ScheduledEndAt, m.CompletionDate, m.Remarks, category = category.CategoryName, reporter = reporter.FullName, reporterUserId = reporter.UserId, facilityName = facility == null ? null : facility.FacilityName, assignedToUserId = m.AssignedToUserId, assignedTo = assignee == null ? null : assignee.FullName })
+                select new { m.MaintenanceId, m.MaintenanceTitle, m.Description, m.Priority, m.MaintenanceStatus, m.DateReported, m.ScheduledStartAt, m.ScheduledEndAt, m.CompletionDate, m.Remarks, m.BookingId, bookingTitle = m.BookingId == null ? null : db.Bookings.Where(b => b.BookingId == m.BookingId).Select(b => b.BookingTitle).FirstOrDefault(), category = category.CategoryName, reporter = reporter.FullName, reporterUserId = reporter.UserId, facilityName = facility == null ? null : facility.FacilityName, assignedToUserId = m.AssignedToUserId, assignedTo = assignee == null ? null : assignee.FullName })
                 .ToListAsync(ct)));
 
         admin.MapPost("/maintenance", async (CreateMaintenanceTaskRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
@@ -93,9 +102,10 @@ public static class AdminEndpoints
             if (category is null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["categoryId"] = ["Choose an active maintenance category."] });
             var operatorUser = await db.Users.Include(x => x.Role).SingleOrDefaultAsync(x => x.UserId == request.AssignedToUserId && x.AccountStatus == AccountStates.Active && x.Role.Name == "Operator", ct);
             if (operatorUser is null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["assignedToUserId"] = ["Choose an active operator account."] });
+            if (request.BookingId is int bookingId && !await db.Bookings.AnyAsync(x => x.BookingId == bookingId && (x.BookingStatus == "Confirmed" || x.BookingStatus == "Ready"), ct)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["bookingId"] = ["Choose a confirmed booking for this assignment."] });
             if (request.FacilityId is int facilityId && !await db.Facilities.AnyAsync(x => x.FacilityId == facilityId, ct))
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["facilityId"] = ["Choose a valid facility."] });
-            var task = new MaintenanceBlockRecord { CategoryId = category.CategoryId, FacilityId = request.FacilityId, ReportedByUserId = adminId, AssignedToUserId = operatorUser.UserId, MaintenanceTitle = title, Description = description, Priority = request.Priority, MaintenanceStatus = "Assigned", DateReported = DateTime.UtcNow, ScheduledStartAt = request.ScheduledStartAt, ScheduledEndAt = request.ScheduledEndAt, Remarks = request.Remarks?.Trim(), IsCalendarBlock = false };
+            var task = new MaintenanceBlockRecord { CategoryId = category.CategoryId, FacilityId = request.FacilityId, BookingId = request.BookingId, ReportedByUserId = adminId, AssignedToUserId = operatorUser.UserId, MaintenanceTitle = title, Description = description, Priority = request.Priority, MaintenanceStatus = "Assigned", DateReported = DateTime.UtcNow, ScheduledStartAt = request.ScheduledStartAt, ScheduledEndAt = request.ScheduledEndAt, Remarks = request.Remarks?.Trim(), IsCalendarBlock = false };
             if (task.ScheduledStartAt.HasValue != task.ScheduledEndAt.HasValue || (task.ScheduledStartAt.HasValue && task.ScheduledEndAt <= task.ScheduledStartAt))
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["scheduledStartAt"] = ["Provide both scheduled date/time values and ensure the end is after the start."] });
             db.MaintenanceBlocks.Add(task);
@@ -243,7 +253,7 @@ public static class AdminEndpoints
 }
 
 public sealed record UpdateAccountStatusRequest(string AccountStatus);
-public sealed record CreateMaintenanceTaskRequest(string? Title, string? Description, string Priority, int CategoryId, int? FacilityId, int AssignedToUserId, DateTime? ScheduledStartAt, DateTime? ScheduledEndAt, string? Remarks);
+public sealed record CreateMaintenanceTaskRequest(string? Title, string? Description, string Priority, int CategoryId, int? FacilityId, int AssignedToUserId, DateTime? ScheduledStartAt, DateTime? ScheduledEndAt, string? Remarks, int? BookingId = null);
 public sealed record AssignMaintenanceRequest(int AssignedToUserId, string? Note);
 public sealed record UpdateMaintenanceStatusRequest(string Status);
 public sealed record CreateAnnouncementRequest(string? Title, string? Message, string? Type, string? TargetAudience, DateTime? ExpirationDate);

@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { apiRequest } from '../../services/authApi'
+import { apiRequest, downloadApiFile } from '../../services/authApi'
 
 const statusTone = status => {
   const value = String(status || '').toLowerCase()
   if (['approved', 'confirmed', 'completed', 'ready'].includes(value)) return 'success'
   if (['submitted', 'underreview', 'awaitingdeposit'].includes(value)) return 'warning'
-  if (['rejected', 'needscorrection', 'cancelled'].includes(value)) return 'danger'
+  if (['rejected', 'needscorrection', 'cancelled', 'expired'].includes(value)) return 'danger'
   return 'neutral'
 }
 
@@ -26,6 +26,8 @@ export default function MyBookingsPage({ preview, sampleBookings }) {
   const [bookings, setBookings] = useState([])
   const [loading, setLoading] = useState(!preview)
   const [error, setError] = useState('')
+  const [correction, setCorrection] = useState('')
+  const [savingCorrection, setSavingCorrection] = useState(false)
 
   useEffect(() => {
     if (preview) return
@@ -37,6 +39,17 @@ export default function MyBookingsPage({ preview, sampleBookings }) {
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [preview])
+
+  const submitCorrection = async booking => {
+    if (correction.trim().length < 5 || savingCorrection) return
+    setSavingCorrection(true); setError('')
+    try {
+      await apiRequest(`/bookings/${booking.bookingId}/correction-response`, { method: 'POST', body: { response: correction.trim() } })
+      setBookings(current => current.map(item => item.bookingId === booking.bookingId ? { ...item, bookingStatus: 'UnderReview', correctionDeadlineAt: null, rejectionReason: null } : item))
+      setCorrection('')
+    } catch (problem) { setError(problem.message || 'Could not submit the correction response.') }
+    finally { setSavingCorrection(false) }
+  }
 
   const shownBookings = preview ? sampleBookings.map(item => ({
     BookingTitle: item.title,
@@ -56,7 +69,11 @@ export default function MyBookingsPage({ preview, sampleBookings }) {
         <span className={`user-booking-status user-status-${statusTone(booking.bookingStatus || booking.BookingStatus)}`}>{statusLabel(booking.bookingStatus || booking.BookingStatus)}</span>
         {booking.requiresAfterHoursApproval && <p className="user-booking-notice">This booking includes after-hours time and needs administrator approval.</p>}
         {booking.rejectionReason && <p className="user-booking-notice">Staff note: {booking.rejectionReason}</p>}
+        {booking.bookingStatus === 'NeedsCorrection' && <div className="user-booking-notice"><strong>Reply with the requested information</strong>{booking.correctionDeadlineAt && <p>Deadline: {new Date(booking.correctionDeadlineAt).toLocaleString()}</p>}<textarea aria-label="Correction response" minLength={5} maxLength={1000} value={correction} onChange={event => setCorrection(event.target.value)} placeholder="Provide the missing details requested by Admin." /><button type="button" className="workspace-primary-button" disabled={savingCorrection || correction.trim().length < 5} onClick={() => submitCorrection(booking)}>{savingCorrection ? 'Sending…' : 'Send correction response'}</button></div>}
+        {booking.bookingStatus === 'AwaitingDeposit' && booking.depositDeadlineAt && <p className="user-booking-notice">Deposit due by {new Date(booking.depositDeadlineAt).toLocaleString()}. The request expires at this deadline if payment is not recorded.</p>}
+        {booking.bookingStatus === 'Cancelled' && booking.cancellationReason && <p className="user-booking-notice">Cancellation reason: {booking.cancellationReason}</p>}
         {Number(booking.totalFeeAmount) > 0 && <div className="user-booking-notice"><strong>Fee: ₱{Number(booking.totalFeeAmount).toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong><br />Deposit: ₱{Number(booking.depositRequiredAmount).toLocaleString(undefined, { minimumFractionDigits: 2 })}{booking.bookingStatus === 'AwaitingDeposit' ? <><br />Pay the deposit at the campus cashier, then give the receipt number to the administrator for verification. The booking is confirmed after verification.</> : booking.depositPayment?.paymentStatus === 'Verified' ? <><br />Deposit verified{booking.depositPayment.receiptNumber ? ` · receipt ${booking.depositPayment.receiptNumber}` : ''}. The remaining balance is due after the event.</> : null}</div>}
+        {!preview && ['Confirmed', 'Ready', 'Completed'].includes(booking.bookingStatus) && <button type="button" className="workspace-secondary-button" onClick={async () => { try { await downloadApiFile(`/bookings/${booking.bookingId}/pdf`, `Kalampusan-Booking-${booking.bookingId}.pdf`) } catch (problem) { setError(problem.message || 'Could not download the approved booking document.') } }}>Download approved booking PDF</button>}
       </article>})}</div>
       : <div className="user-home-empty"><span className="empty-state-icon"><i className="fa-solid fa-calendar-check" aria-hidden="true" /></span><strong>No bookings yet</strong><span>Your submitted booking requests will appear here.</span></div>}
   </>
