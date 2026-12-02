@@ -212,6 +212,10 @@ BEGIN TRY
         OrganizationId            int NULL,
         BookingTitle              nvarchar(200) NOT NULL,
         BookingFor                nvarchar(30) NOT NULL,
+        OrganizationDepartment   nvarchar(150) NULL,
+        RequesterName             nvarchar(150) NOT NULL,
+        RequesterContactNumber    nvarchar(30) NOT NULL,
+        RequesterAddress          nvarchar(255) NOT NULL,
         Purpose                   nvarchar(max) NOT NULL,
         NumberOfAttendees         int NOT NULL,
         BookingStatus             nvarchar(30) NOT NULL CONSTRAINT DF_Booking_Status DEFAULT (N'Submitted'),
@@ -475,6 +479,23 @@ BEGIN TRY
            (N'Repair', N'Facility or equipment repair'),
            (N'Damage', N'Inspection and reporting of damage');
 
+    /* The project has one known gym. Seed it once; users do not manage a
+       collection of facilities. 06:00-22:00 is the provisional daily window
+       and can be adjusted per day in Admin > Calendar. */
+    INSERT INTO dbo.Facility (FacilityName, CampusName, BuildingOrArea, Capacity, Description, FacilityStatus)
+    VALUES (N'KALAMPUSAN Gym', N'CTU Argao', N'Gymnasium', 1000,
+            N'Single campus gym used for school and personal booking requests.', N'Active');
+
+    DECLARE @KalampusanGymId int = CONVERT(int, SCOPE_IDENTITY());
+    INSERT INTO dbo.FacilityOperatingHours (FacilityId, DayOfWeek, OpeningTime, ClosingTime, IsActive)
+    VALUES (@KalampusanGymId, 0, '06:00', '22:00', 1),
+           (@KalampusanGymId, 1, '06:00', '22:00', 1),
+           (@KalampusanGymId, 2, '06:00', '22:00', 1),
+           (@KalampusanGymId, 3, '06:00', '22:00', 1),
+           (@KalampusanGymId, 4, '06:00', '22:00', 1),
+           (@KalampusanGymId, 5, '06:00', '22:00', 1),
+           (@KalampusanGymId, 6, '06:00', '22:00', 1);
+
     COMMIT TRANSACTION;
 END TRY
 BEGIN CATCH
@@ -483,8 +504,9 @@ BEGIN CATCH
 END CATCH;
 GO
 
-/* Confirm the empty baseline was created. No sample colleges, organizations,
-   facilities, users, bookings, or payments are inserted. */
+/* Confirm the clean baseline was created. Only the single known KALAMPUSAN
+   Gym and its provisional weekly hours are seeded; no sample bookings,
+   organizations, users, or payments are inserted. */
 SELECT s.name AS SchemaName, t.name AS TableName
 FROM sys.tables AS t
 JOIN sys.schemas AS s ON s.schema_id = t.schema_id

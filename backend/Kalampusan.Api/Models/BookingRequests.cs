@@ -5,15 +5,21 @@ namespace Kalampusan.Api.Models;
 public sealed record CreateBookingRequest(
     [property: Required, MinLength(1), MaxLength(30)] IReadOnlyList<BookingScheduleSelectionRequest> Schedules,
     [property: Required, StringLength(150, MinimumLength = 2)] string BookingTitle,
+    [property: Required, StringLength(150, MinimumLength = 2)] string RequesterName,
+    [property: Required, StringLength(30, MinimumLength = 7)] string RequesterContactNumber,
+    [property: Required, StringLength(255, MinimumLength = 3)] string RequesterAddress,
     [property: Required, StringLength(40)] string BookingFor,
     int? OrganizationId,
     [property: StringLength(150)] string? OrganizationDepartment,
     [property: Required, StringLength(1000, MinimumLength = 5)] string Purpose,
-    [property: Range(1, 2000)] int NumberOfAttendees,
+    [property: Range(1, 1000)] int NumberOfAttendees,
     [property: Required, MinLength(1), MaxLength(8)] IReadOnlyList<string> FacilityRequests,
     [property: StringLength(250)] string? OtherFacilityRequest,
     [property: Required] bool DisclosureAccepted,
     IReadOnlyList<EquipmentSelectionRequest>? Equipment);
+
+public sealed record VerifyPaymentRequest(
+    [property: Required, StringLength(100, MinimumLength = 1)] string ReceiptNumber);
 
 public sealed record BookingScheduleSelectionRequest(
     [property: Range(1, int.MaxValue)] int FacilityId,
@@ -32,14 +38,6 @@ public sealed record BookingDecisionRequest(
 public sealed record OperatorBookingNoteRequest(
     [property: Required, StringLength(450, MinimumLength = 5)] string Note);
 
-public sealed record CreateFacilityRequest(
-    [property: Required, StringLength(150, MinimumLength = 2)] string FacilityName,
-    [property: Required, StringLength(150, MinimumLength = 2)] string CampusName,
-    [property: Required, StringLength(150, MinimumLength = 2)] string BuildingOrArea,
-    [property: Range(1, 10000)] int Capacity,
-    [property: StringLength(255)] string? LocationNotes,
-    [property: StringLength(1000)] string? Description);
-
 public sealed record CreateScheduleRequest(
     DateOnly ScheduleDate,
     TimeOnly StartTime,
@@ -53,6 +51,8 @@ public sealed record OperatingHoursRequest(
     bool IsActive = true,
     DateOnly? EffectiveFrom = null,
     DateOnly? EffectiveTo = null);
+
+public sealed record UpdateFacilityCapacityRequest([property: Range(1, 1000)] int Capacity);
 
 public sealed record FacilityBlockRequest(
     [property: Required] DateOnly ScheduleDate,

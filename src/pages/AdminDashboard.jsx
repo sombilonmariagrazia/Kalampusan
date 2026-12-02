@@ -342,7 +342,7 @@ function CalendarSection({ preview }) {
     </div>
     {calendarError && <p className="admin-organization-message is-error" role="alert">{calendarError}</p>}
     <details className="admin-card admin-calendar-setup">
-      <summary><span><strong>Facility setup & schedule blocks</strong><small>Add the gym, set weekly opening hours, or block time for maintenance and events.</small></span><i className="fa-solid fa-chevron-down" aria-hidden="true" /></summary>
+      <summary><span><strong>KALAMPUSAN Gym hours & schedule blocks</strong><small>Set weekly opening hours or block time for maintenance and events.</small></span><i className="fa-solid fa-chevron-down" aria-hidden="true" /></summary>
       <FacilitySchedulingPage embedded initialBlockDate={selectedDate} onScheduleChange={() => setCalendarRevision(value => value + 1)} />
     </details>
   </div>

@@ -16,6 +16,7 @@ public/         Static files served as-is
 backend/
   Kalampusan.Api/
     Data/        Entity Framework database context
+    Migrations/  EF Core schema migrations
     Models/      Database entities and API request/response models
     Services/    Email and assistant services
     Database/    SQL scripts for schema updates
@@ -35,6 +36,16 @@ dotnet run
 ```
 
 The development API connects directly to `NL100P` and the `KalampusanDB` database configured in `appsettings.Development.json`. The API rejects any connection string whose database name is not `KalampusanDB`; it does not fall back to LocalDB or create another database. The API does not create tables or apply EF Core migrations on startup. Run `backend/Kalampusan.Api/Database/KalampusanDB_Final.sql` once in SSMS to create the clean schema, then start the API. The schema already uses one `FullName` column. Swagger is available at `http://localhost:5080/swagger` when running in Development.
+
+## EF Core migrations
+
+The first migration is `20261202025033_InitialCreate`. It represents the current 22-table EF model.
+
+- **Fresh database:** run `backend/Kalampusan.Api/Database/EFMigrations.sql` against an empty database named `KalampusanDB`. It creates the schema and records the migration. Do not also run `KalampusanDB_Final.sql` on that same fresh database.
+- **Existing database created from `KalampusanDB_Final.sql`:** do not run the initial migration script directly; it would try to create tables that already exist. First review that the existing schema matches the current model, then run `backend/Kalampusan.Api/Database/BaselineExistingKalampusanDB.sql` in SSMS. It checks for the required tables and key columns and only records the initial migration in `dbo.__EFMigrationsHistory`; it does not change application tables or data.
+- **Future model changes:** from `backend\Kalampusan.Api`, run `dotnet ef migrations add DescriptiveChangeName`. Review the generated migration, then run `dotnet ef database update` to apply it. Install the matching tool if needed with `dotnet tool install --global dotnet-ef --version 8.0.22`.
+
+The design-time context factory reads the configured `KalampusanDB` connection string and does not start API bootstrap provisioning. EF migrations are explicit; the API still does not modify the schema at startup.
 
 If an older User Secrets value overrides the development connection string, update it from `backend\Kalampusan.Api`:
 

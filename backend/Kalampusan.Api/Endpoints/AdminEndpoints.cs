@@ -36,6 +36,37 @@ public static class AdminEndpoints
             return Results.Ok(new { userId, accountStatus = account.AccountStatus });
         });
 
+        admin.MapPut("/payments/{paymentId:int}/verify", async (int paymentId, VerifyPaymentRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
+        {
+            if (!TryUserId(principal, out var adminId)) return Results.Unauthorized();
+            var receiptNumber = request.ReceiptNumber?.Trim();
+            if (string.IsNullOrWhiteSpace(receiptNumber) || receiptNumber.Length > 100)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["receiptNumber"] = ["Enter a cashier receipt number of up to 100 characters."] });
+            await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
+            var payment = await db.Payments.SingleOrDefaultAsync(item => item.PaymentId == paymentId, ct);
+            if (payment is null || payment.PaymentType != "Deposit") return Results.NotFound(new { message = "Pending deposit payment not found." });
+            if (payment.PaymentStatus != "PendingVerification") return Results.Conflict(new { message = "This payment has already been reviewed." });
+            if (await db.Payments.AnyAsync(item => item.PaymentId != paymentId && item.ReceiptNumber == receiptNumber, ct))
+                return Results.Conflict(new { message = "That receipt number is already recorded. Check the cashier receipt and try again." });
+            var booking = await db.Bookings.SingleOrDefaultAsync(item => item.BookingId == payment.BookingId, ct);
+            if (booking is null || booking.BookingStatus != "AwaitingDeposit") return Results.Conflict(new { message = "This booking is not waiting for a deposit." });
+            var now = DateTime.UtcNow;
+            payment.AmountPaid = payment.AmountDue;
+            payment.ReceiptNumber = receiptNumber;
+            payment.PaymentStatus = "Verified";
+            payment.VerifiedByUserId = adminId;
+            payment.VerifiedAt = now;
+            var previous = booking.BookingStatus;
+            booking.BookingStatus = "Confirmed";
+            booking.ConfirmedAt = now;
+            db.BookingStatusHistory.Add(new BookingStatusHistoryRecord { BookingId = booking.BookingId, ChangedByUserId = adminId, PreviousStatus = previous, NewStatus = "Confirmed", Note = $"Cashier deposit verified. Receipt: {receiptNumber}.", ChangedAt = now });
+            db.Notifications.Add(new NotificationRecord { UserId = booking.UserId, NotificationTitle = "Booking confirmed", NotificationMessage = $"Your deposit was verified against receipt {receiptNumber}. Booking #{booking.BookingId} is confirmed.", NotificationType = "Booking", RelatedEntityType = "Booking", RelatedEntityId = booking.BookingId, DateCreated = now });
+            db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = "DepositVerified", EntityName = "Payment", RecordId = paymentId, ActionDescription = $"Verified deposit for booking #{booking.BookingId}; receipt {receiptNumber}.", NewValues = payment.AmountPaid?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), IPAddress = null, ActionDate = now });
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return Results.Ok(new { payment.PaymentId, payment.PaymentStatus, booking.BookingId, booking.BookingStatus, payment.ReceiptNumber, payment.AmountPaid, payment.VerifiedAt });
+        });
+
         admin.MapGet("/maintenance", async (KalampusanDbContext db, CancellationToken ct) =>
             Results.Ok(await (from m in db.MaintenanceBlocks.AsNoTracking()
                 join category in db.MaintenanceCategories.AsNoTracking() on m.CategoryId equals category.CategoryId

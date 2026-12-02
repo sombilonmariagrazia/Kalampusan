@@ -4,6 +4,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.RateLimiting;
+using Kalampusan.Api;
 using Kalampusan.Api.Data;
 using Kalampusan.Api.Endpoints;
 using Kalampusan.Api.Models;
@@ -12,6 +13,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 var signingKey = builder.Configuration["Jwt:SigningKey"];
@@ -82,7 +84,19 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
 });
 builder.Services.AddAuthorization();
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+    {
+        Name = "Authorization",
+        Description = "Use the accessToken returned by /api/auth/login. Enter the token only; Swagger adds the Bearer prefix.",
+        In = ParameterLocation.Header,
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT"
+    });
+    options.OperationFilter<JwtBearerOperationFilter>();
+});
 
 var app = builder.Build();
 if (builder.Configuration.GetValue<bool>("BootstrapAccounts:Enabled"))
@@ -367,20 +381,23 @@ app.MapGet("/api/admin/colleges", async (KalampusanDbContext db, CancellationTok
     Results.Ok(await db.Colleges.AsNoTracking().OrderBy(item => item.CollegeName).Select(item => new { item.CollegeId, item.CollegeName }).ToListAsync(ct)))
     .RequireAuthorization(policy => policy.RequireRole("Admin"));
 
-app.MapPost("/api/admin/colleges", async (CreateCollegeRequest request, KalampusanDbContext db, CancellationToken ct) =>
+app.MapPost("/api/admin/colleges", async (CreateCollegeRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
 {
+    if (!TryGetUserId(principal, out var adminId)) return Results.Unauthorized();
     var errors = Validate(request);
     if (errors is not null) return Results.ValidationProblem(errors);
     var name = request.CollegeName.Trim();
     if (await db.Colleges.AnyAsync(item => item.CollegeName.ToUpper() == name.ToUpper(), ct)) return Results.Conflict(new { message = "That college is already listed." });
     var college = new CollegeRecord { CollegeName = name };
     db.Colleges.Add(college);
+    db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = "CollegeCreated", EntityName = "College", ActionDescription = $"Added college '{name}'." });
     await db.SaveChangesAsync(ct);
     return Results.Created($"/api/admin/colleges/{college.CollegeId}", new { college.CollegeId, college.CollegeName });
 }).RequireAuthorization(policy => policy.RequireRole("Admin"));
 
-app.MapPost("/api/admin/organizations", async (CreateOrganizationRequest request, KalampusanDbContext db, CancellationToken ct) =>
+app.MapPost("/api/admin/organizations", async (CreateOrganizationRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
 {
+    if (!TryGetUserId(principal, out var adminId)) return Results.Unauthorized();
     var errors = Validate(request);
     if (errors is not null) return Results.ValidationProblem(errors);
     var name = request.OrganizationName.Trim();
@@ -389,18 +406,22 @@ app.MapPost("/api/admin/organizations", async (CreateOrganizationRequest request
     if (!await db.Colleges.AnyAsync(item => item.CollegeId == request.CollegeId, ct)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["collegeId"] = ["Select a college in the catalog."] });
     var organization = new OrganizationRecord { OrganizationName = name, CollegeId = request.CollegeId };
     db.Organizations.Add(organization);
+    db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = "OrganizationCreated", EntityName = "Organization", ActionDescription = $"Added organization '{name}' to college #{request.CollegeId}." });
     try { await db.SaveChangesAsync(ct); }
     catch (DbUpdateException) { return Results.Conflict(new { message = "An organization with that name was just added. Refresh the list." }); }
     return Results.Created($"/api/admin/organizations/{organization.OrganizationId}", new { organizationId = organization.OrganizationId, organizationName = organization.OrganizationName, adviserUserId = (int?)null, adviserName = (string?)null });
 }).RequireAuthorization(policy => policy.RequireRole("Admin"));
 
-app.MapPut("/api/admin/organizations/{organizationId:int}/adviser", async (int organizationId, AssignOrganizationAdviserRequest request, KalampusanDbContext db, CancellationToken ct) =>
+app.MapPut("/api/admin/organizations/{organizationId:int}/adviser", async (int organizationId, AssignOrganizationAdviserRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
 {
+    if (!TryGetUserId(principal, out var adminId)) return Results.Unauthorized();
     var organization = await db.Organizations.SingleOrDefaultAsync(item => item.OrganizationId == organizationId, ct);
     if (organization is null) return Results.NotFound(new { message = "Organization not found." });
     var adviser = await db.Users.SingleOrDefaultAsync(item => item.UserId == request.AdviserUserId && item.AccountStatus == AccountStates.Active && item.AccountType == "FacultyStaff" && item.Role.Name == "Member", ct);
     if (adviser is null) return Results.ValidationProblem(new Dictionary<string, string[]> { ["adviserUserId"] = ["Select an active faculty / staff member account. Admin and Operator accounts cannot be organization advisers."] });
+    var previousAdviserId = organization.AdviserUserId;
     organization.AdviserUserId = adviser.UserId;
+    db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = "OrganizationAdviserAssigned", EntityName = "Organization", RecordId = organizationId, ActionDescription = $"Assigned {adviser.FullName} as adviser for '{organization.OrganizationName}'.", OldValues = previousAdviserId?.ToString(), NewValues = adviser.UserId.ToString() });
     await db.SaveChangesAsync(ct);
     return Results.Ok(new { organization.OrganizationId, organization.OrganizationName, adviserUserId = adviser.UserId, adviserName = adviser.FullName });
 }).RequireAuthorization(policy => policy.RequireRole("Admin"));
@@ -506,6 +527,17 @@ auth.MapPost("/login", async (LoginRequest request, HttpContext http, Kalampusan
         return Results.Json(new { message = "Unable to sign in. Check your email, password, and email verification." }, statusCode: 401);
     var lifetime = request.RememberMe ? TimeSpan.FromDays(30) : TimeSpan.FromDays(1);
     var issued = await IssueSessionAsync(db, user, http, lifetime, ct);
+    db.AuditLogs.Add(new AuditLogRecord
+    {
+        UserId = user.UserId,
+        ActionType = "LoginSucceeded",
+        EntityName = "User",
+        RecordId = user.UserId,
+        ActionDescription = "User signed in successfully.",
+        IPAddress = http.Connection.RemoteIpAddress?.ToString(),
+        ActionDate = DateTime.UtcNow
+    });
+    await db.SaveChangesAsync(ct);
     SetRefreshCookie(http, issued.RefreshToken, lifetime);
     return Results.Ok(new AuthResponse(issued.AccessToken, issued.ExpiresAtUtc, ToUserResponse(user)));
 });
@@ -533,8 +565,15 @@ auth.MapPost("/logout", async (HttpContext http, KalampusanDbContext db, Cancell
     if (http.Request.Cookies.TryGetValue("kalampusan_refresh", out var refresh))
     {
         var hash = HashToken(refresh);
-        var session = await db.UserSessions.SingleOrDefaultAsync(s => s.RefreshTokenHash == hash && s.RevokedAtUtc == null, ct);
-        if (session is not null) { session.RevokedAtUtc = DateTime.UtcNow; await db.SaveChangesAsync(ct); }
+        var session = await db.UserSessions.Include(s => s.User).ThenInclude(u => u.Role)
+            .SingleOrDefaultAsync(s => s.RefreshTokenHash == hash && s.RevokedAtUtc == null, ct);
+        if (session is not null)
+        {
+            session.RevokedAtUtc = DateTime.UtcNow;
+            if (session.User.Role.Name == "Admin")
+                db.AuditLogs.Add(new AuditLogRecord { UserId = session.UserId, ActionType = "LogoutSucceeded", EntityName = "User", RecordId = session.UserId, ActionDescription = "Administrator signed out.", IPAddress = http.Connection.RemoteIpAddress?.ToString(), ActionDate = DateTime.UtcNow });
+            await db.SaveChangesAsync(ct);
+        }
     }
     ClearRefreshCookie(http);
     return Results.Ok(new { message = "You have signed out." });

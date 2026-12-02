@@ -148,8 +148,10 @@ public sealed class BookingRecord
     public int? OrganizationId { get; set; }
     public string BookingTitle { get; set; } = "";
     public string BookingFor { get; set; } = "";
-    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     public string? OrganizationDepartment { get; set; }
+    public string RequesterName { get; set; } = "";
+    public string RequesterContactNumber { get; set; } = "";
+    public string RequesterAddress { get; set; } = "";
     public string Purpose { get; set; } = "";
     public int NumberOfAttendees { get; set; }
     public string BookingStatus { get; set; } = "Submitted";

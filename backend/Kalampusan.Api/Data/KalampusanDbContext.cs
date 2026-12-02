@@ -182,6 +182,10 @@ public sealed class KalampusanDbContext(DbContextOptions<KalampusanDbContext> op
             entity.HasKey(booking => booking.BookingId);
             entity.Property(booking => booking.BookingTitle).HasMaxLength(200).IsRequired();
             entity.Property(booking => booking.BookingFor).HasMaxLength(30).IsRequired();
+            entity.Property(booking => booking.OrganizationDepartment).HasMaxLength(150);
+            entity.Property(booking => booking.RequesterName).HasMaxLength(150).IsRequired();
+            entity.Property(booking => booking.RequesterContactNumber).HasMaxLength(30).IsRequired();
+            entity.Property(booking => booking.RequesterAddress).HasMaxLength(255).IsRequired();
             entity.Property(booking => booking.BookingStatus).HasMaxLength(30).IsRequired();
             entity.Property(booking => booking.DisclosureVersion).HasMaxLength(50).IsRequired();
             entity.Property(booking => booking.TotalFeeAmount).HasPrecision(12, 2);
@@ -305,7 +309,7 @@ public sealed class KalampusanDbContext(DbContextOptions<KalampusanDbContext> op
             entity.Property(log => log.ActionType).HasMaxLength(100).IsRequired();
             entity.Property(log => log.EntityName).HasMaxLength(100).IsRequired();
             entity.Property(log => log.IPAddress).HasMaxLength(50);
-            entity.Property(log => log.ActionDate).HasColumnType("datetime2");
+            entity.Property(log => log.ActionDate).HasColumnType("datetime2(0)").HasDefaultValueSql("SYSUTCDATETIME()").ValueGeneratedOnAdd();
             entity.HasIndex(log => log.ActionDate);
             entity.HasIndex(log => new { log.EntityName, log.RecordId, log.ActionDate });
             entity.HasOne<User>().WithMany().HasForeignKey(log => log.UserId).OnDelete(DeleteBehavior.Restrict);

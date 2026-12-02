@@ -2,6 +2,25 @@ const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
 let accessToken = null
 let refreshInFlight = null
 
+async function readResponseBody(response) {
+  if (response.status === 204) return null
+  const text = await response.text()
+  if (!text) return null
+  try {
+    return JSON.parse(text)
+  } catch {
+    return { responseText: text }
+  }
+}
+
+function getErrorMessage(data, status) {
+  if (status >= 500) return 'The server could not complete the request. Check that the API is running and review its terminal logs.'
+  const validationMessage = Object.values(data?.errors || {}).flat().find(Boolean)
+  const message = data?.message || data?.detail || validationMessage || data?.responseText
+  if (message) return message
+  return `Request failed (${status}). Please try again.`
+}
+
 export function setAccessToken(token) {
   accessToken = token
 }
@@ -17,10 +36,9 @@ export async function authRequest(path, { body, method = 'POST' } = {}) {
     ...(body ? { body: JSON.stringify(body) } : {}),
   })
 
-  const data = response.status === 204 ? null : await response.json().catch(() => null)
+  const data = await readResponseBody(response)
   if (!response.ok) {
-    const detail = data?.message || data?.detail || Object.values(data?.errors || {}).flat()[0]
-    throw new Error(detail || `Request failed (${response.status}). Please try again.`)
+    throw new Error(getErrorMessage(data, response.status))
   }
   return data
 }
@@ -35,17 +53,16 @@ export async function apiRequest(path, { method = 'GET', body } = {}) {
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
   })
-  const data = response.status === 204 ? null : await response.json().catch(() => null)
+  const data = await readResponseBody(response)
   if (!response.ok) {
-    const detail = data?.message || data?.detail || Object.values(data?.errors || {}).flat()[0]
-    throw new Error(detail || `Request failed (${response.status}). Please try again.`)
+    throw new Error(getErrorMessage(data, response.status))
   }
   return data
 }
 
 export async function fetchDevelopmentEmail(email) {
   const response = await fetch(`${API_URL}/api/auth/development-mailbox?email=${encodeURIComponent(email)}`, { credentials: 'include' })
-  const data = await response.json().catch(() => null)
+  const data = await readResponseBody(response)
   if (!response.ok) throw new Error(data?.detail || 'The local development inbox is unavailable.')
   return data
 }
