@@ -978,7 +978,10 @@ namespace Kalampusan.Api.Migrations
 
                     b.HasIndex("RoleId");
 
-                    b.ToTable("User", (string)null);
+                    b.ToTable("User", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_User_AccountType", "[AccountType] IN (N'Student', N'FacultyStaff', N'Outsider', N'Operator')");
+                        });
                 });
 
             modelBuilder.Entity("Kalampusan.Api.Models.UserSession", b =>

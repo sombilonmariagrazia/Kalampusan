@@ -80,7 +80,7 @@ BEGIN TRY
         TermsAcceptedAt    datetime2(0) NULL,
         CONSTRAINT FK_User_Role FOREIGN KEY (RoleId) REFERENCES dbo.Role(RoleId),
         CONSTRAINT UQ_User_Email UNIQUE (Email),
-        CONSTRAINT CK_User_AccountType CHECK (AccountType IN (N'Student', N'FacultyStaff', N'Outsider')),
+        CONSTRAINT CK_User_AccountType CHECK (AccountType IN (N'Student', N'FacultyStaff', N'Outsider', N'Operator')),
         CONSTRAINT CK_User_AccountStatus CHECK (AccountStatus IN (N'PendingVerification', N'Active', N'Suspended')),
         CONSTRAINT CK_User_FullName CHECK (LEN(LTRIM(RTRIM(FullName))) > 0),
         CONSTRAINT CK_User_StudentId CHECK (AccountType <> N'Student' OR StudentId IS NOT NULL)

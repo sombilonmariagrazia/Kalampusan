@@ -3,8 +3,7 @@
    Adds KALAMPUSAN Gym only when dbo.Facility is empty; refuses to create a
    duplicate if multiple facility rows already exist. Existing hours are kept.
 
-   Provisional project settings: capacity 1,000; open daily 06:00-22:00.
-   Adjust the weekly hours in Admin > Calendar if actual campus hours differ.
+   Confirmed settings: capacity 1,000; open daily 06:00-22:00.
 */
 USE [KalampusanDB];
 GO
@@ -43,6 +42,7 @@ BEGIN TRY
         SET FacilityName = N'KALAMPUSAN Gym',
             CampusName = N'CTU Argao',
             BuildingOrArea = N'Gymnasium',
+            Capacity = 1000,
             FacilityStatus = N'Active'
         WHERE FacilityId = @FacilityId;
     END;

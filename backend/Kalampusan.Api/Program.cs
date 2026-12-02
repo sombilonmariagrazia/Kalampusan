@@ -186,7 +186,7 @@ app.MapPost("/api/admin/operators", async (CreateOperatorRequest request, Claims
         FullName = fullName,
         Email = email,
         PasswordHash = HashPassword(randomPassword),
-        AccountType = "FacultyStaff",
+        AccountType = "Operator",
         ProgramDepartment = department,
         AccountStatus = AccountStates.Active,
         RoleId = operatorRole.RoleId
@@ -539,7 +539,7 @@ auth.MapPost("/login", async (LoginRequest request, HttpContext http, Kalampusan
     });
     await db.SaveChangesAsync(ct);
     SetRefreshCookie(http, issued.RefreshToken, lifetime);
-    return Results.Ok(new AuthResponse(issued.AccessToken, issued.ExpiresAtUtc, ToUserResponse(user)));
+    return Results.Ok(new AccessTokenResponse(issued.AccessToken));
 });
 
 auth.MapPost("/refresh", async (HttpContext http, KalampusanDbContext db, CancellationToken ct) =>
@@ -557,7 +557,7 @@ auth.MapPost("/refresh", async (HttpContext http, KalampusanDbContext db, Cancel
     session.LastUsedAtUtc = DateTime.UtcNow;
     var issued = await IssueSessionAsync(db, session.User, http, session.ExpiresAtUtc - DateTime.UtcNow, ct);
     SetRefreshCookie(http, issued.RefreshToken, session.ExpiresAtUtc - DateTime.UtcNow);
-    return Results.Ok(new AuthResponse(issued.AccessToken, issued.ExpiresAtUtc, ToUserResponse(session.User)));
+    return Results.Ok(new AccessTokenResponse(issued.AccessToken));
 });
 
 auth.MapPost("/logout", async (HttpContext http, KalampusanDbContext db, CancellationToken ct) =>
@@ -579,10 +579,13 @@ auth.MapPost("/logout", async (HttpContext http, KalampusanDbContext db, Cancell
     return Results.Ok(new { message = "You have signed out." });
 });
 
-auth.MapGet("/me", (ClaimsPrincipal principal) =>
+auth.MapGet("/me", async (ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
 {
     var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
-    return Results.Ok(new { userId, fullName = principal.FindFirstValue(ClaimTypes.Name), email = principal.FindFirstValue(ClaimTypes.Email), role = principal.FindFirstValue(ClaimTypes.Role) });
+    if (!int.TryParse(userId, out var id)) return Results.Unauthorized();
+    var user = await db.Users.AsNoTracking().Include(item => item.Role)
+        .SingleOrDefaultAsync(item => item.UserId == id && item.AccountStatus == AccountStates.Active, ct);
+    return user is null ? Results.Unauthorized() : Results.Ok(ToUserResponse(user));
 }).RequireAuthorization();
 
 auth.MapPost("/change-password", async (ChangePasswordRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
@@ -751,8 +754,6 @@ static async Task<(string AccessToken, string RefreshToken, DateTime ExpiresAtUt
     var claims = new[]
     {
         new Claim(ClaimTypes.NameIdentifier, user.UserId.ToString()),
-        new Claim(ClaimTypes.Name, user.FullName),
-        new Claim(ClaimTypes.Email, user.Email),
         new Claim(ClaimTypes.Role, user.Role.Name)
     };
     var token = new JwtSecurityToken(

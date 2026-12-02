@@ -39,7 +39,9 @@ public sealed class KalampusanDbContext(DbContextOptions<KalampusanDbContext> op
 
         modelBuilder.Entity<User>(entity =>
         {
-            entity.ToTable("User");
+            entity.ToTable("User", table => table.HasCheckConstraint(
+                "CK_User_AccountType",
+                "[AccountType] IN (N'Student', N'FacultyStaff', N'Outsider', N'Operator')"));
             entity.Property(user => user.FullName).HasColumnName("FullName").HasMaxLength(150).IsRequired();
             entity.Property(user => user.Email).HasMaxLength(255).IsRequired();
             entity.Property(user => user.PasswordHash).HasMaxLength(255).IsRequired();

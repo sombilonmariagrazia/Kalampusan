@@ -43,6 +43,10 @@ export async function authRequest(path, { body, method = 'POST' } = {}) {
   return data
 }
 
+export function fetchCurrentUser() {
+  return authRequest('/me', { method: 'GET' })
+}
+
 export async function apiRequest(path, { method = 'GET', body } = {}) {
   const response = await fetch(`${API_URL}/api${path}`, {
     method,
@@ -76,9 +80,10 @@ export async function developmentMailboxEnabled() {
 
 export function readAuthResponse(path = '/refresh') {
   if (path === '/refresh' && refreshInFlight) return refreshInFlight
-  const request = authRequest(path).then(data => {
+  const request = authRequest(path).then(async data => {
     setAccessToken(data.accessToken)
-    return data
+    const user = await fetchCurrentUser()
+    return { accessToken: data.accessToken, user }
   })
   if (path !== '/refresh') return request
   refreshInFlight = request.finally(() => { refreshInFlight = null })

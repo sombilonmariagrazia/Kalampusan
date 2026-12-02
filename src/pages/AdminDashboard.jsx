@@ -31,7 +31,7 @@ const navigation = [
 const previewUsers = [
   { userId: 'preview-1', fullName: 'Alex Student', email: 'alex.student@example.invalid', accountType: 'Student', programDepartment: 'BSIT', role: 'Member', accountStatus: 'Active' },
   { userId: 'preview-2', fullName: 'Jamie Leader', email: 'jamie.leader@example.invalid', accountType: 'Student', programDepartment: 'BSIT', role: 'Member', accountStatus: 'Active' },
-  { userId: 'preview-3', fullName: 'Taylor Faculty', email: 'taylor.faculty@example.invalid', accountType: 'Faculty / Staff', programDepartment: 'CITE', role: 'Operator', accountStatus: 'Active' },
+  { userId: 'preview-3', fullName: 'Taylor Operator', email: 'taylor.operator@example.invalid', accountType: 'Operator', programDepartment: 'Gym Operations', role: 'Operator', accountStatus: 'Active' },
   { userId: 'preview-4', fullName: 'Morgan Outsider', email: 'morgan.outsider@example.invalid', accountType: 'Outsider', programDepartment: '', role: 'Member', accountStatus: 'PendingVerification' },
 ]
 
@@ -215,7 +215,7 @@ function UsersSection({ users, loading, error, query, onNotice, onRefresh, onTog
           <tbody>{filteredUsers.map(account => <tr key={account.userId}>
             <td><span className="admin-user-cell"><span className="admin-user-avatar">{initials(account.fullName)}</span><strong>{account.fullName}</strong></span></td>
             <td>{account.email}</td>
-            <td><span className={`admin-type-badge type-${account.accountType?.toLowerCase().replace(/[^a-z]+/g, '-')}`}>{account.accountType === 'FacultyStaff' ? 'Faculty' : account.accountType}</span></td>
+            <td><span className={`admin-type-badge type-${account.accountType?.toLowerCase().replace(/[^a-z]+/g, '-')}`}>{account.accountType === 'FacultyStaff' ? 'Faculty / Staff' : account.accountType}</span></td>
             <td><span className="admin-role-badge">{account.role}</span></td>
             <td>{account.programDepartment || '—'}</td>
             <td><span className={`admin-status ${statusClass(account.accountStatus)}`}>{account.accountStatus}</span></td>
@@ -232,7 +232,7 @@ function UsersSection({ users, loading, error, query, onNotice, onRefresh, onTog
           <label>Full name<input required maxLength={100} value={operatorForm.fullName} onChange={event => setOperatorForm(current => ({ ...current, fullName: event.target.value }))} placeholder="Operator name" disabled={creatingOperator} /></label>
           <label>Email address<input required type="email" maxLength={254} value={operatorForm.email} onChange={event => setOperatorForm(current => ({ ...current, email: event.target.value }))} placeholder="operator@school.edu" disabled={creatingOperator} /></label>
           <label>Department / Office<input required maxLength={150} value={operatorForm.programDepartment} onChange={event => setOperatorForm(current => ({ ...current, programDepartment: event.target.value }))} placeholder="Gym Operations" disabled={creatingOperator} /></label>
-          <p className="admin-operator-modal-note">The account is created with the Operator role and Faculty / Staff account type. For security, no password is shown or shared. The operator sets their own password with <strong>Forgot Password</strong> on the login page.</p>
+          <p className="admin-operator-modal-note">The account type and access role will both be Operator. For security, no password is shown or shared. The operator sets their own password with <strong>Forgot Password</strong> on the login page.</p>
           {operatorFormNotice && <p className="admin-operator-form-message is-success" role="status">{operatorFormNotice}</p>}
           {operatorFormError && <p className="admin-operator-form-message is-error" role="alert">{operatorFormError}</p>}
           <footer><button type="button" className="admin-operator-cancel" onClick={() => setShowOperatorForm(false)} disabled={creatingOperator}>Cancel</button><button type="submit" className="admin-primary-button" disabled={creatingOperator}>{creatingOperator ? 'Creating…' : 'Create Operator'}</button></footer>

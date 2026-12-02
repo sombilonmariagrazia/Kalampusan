@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import AuthLayout from '../components/AuthLayout'
 import { FormNotice, PasswordField, TextField } from '../components/AuthFields'
-import { authRequest, setAccessToken } from '../services/authApi'
+import { authRequest, fetchCurrentUser, setAccessToken } from '../services/authApi'
 import '../styles/AuthPages.css'
 
 export default function LoginPage({ navigate, onSuccess }) {
@@ -17,7 +17,7 @@ export default function LoginPage({ navigate, onSuccess }) {
     try {
       const data = await authRequest('/login', { body: form })
       setAccessToken(data.accessToken)
-      onSuccess(data)
+      onSuccess(await fetchCurrentUser())
     } catch (error) {
       setFeedback(error.message)
     } finally {

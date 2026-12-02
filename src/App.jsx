@@ -59,8 +59,8 @@ export default function App() {
   }
 
   const finishLogin = response => {
-    userRef.current = response.user
-    setUser(response.user)
+    userRef.current = response
+    setUser(response)
     navigate('account')
   }
 

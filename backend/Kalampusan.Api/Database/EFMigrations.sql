@@ -700,3 +700,44 @@ BEGIN
     VALUES (N'20261202025033_InitialCreate', N'8.0.22');
 END;
 COMMIT;
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202055711_AddOperatorAccountType'
+)
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM sys.check_constraints
+        WHERE name = N'CK_User_AccountType'
+          AND parent_object_id = OBJECT_ID(N'dbo.[User]')
+    )
+        ALTER TABLE dbo.[User] DROP CONSTRAINT CK_User_AccountType;
+END;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202055711_AddOperatorAccountType'
+)
+BEGIN
+    EXEC(N'ALTER TABLE [User] ADD CONSTRAINT [CK_User_AccountType] CHECK ([AccountType] IN (N''Student'', N''FacultyStaff'', N''Outsider'', N''Operator''))');
+END;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202055711_AddOperatorAccountType'
+)
+BEGIN
+    UPDATE account
+    SET AccountType = N'Operator'
+    FROM dbo.[User] AS account
+    INNER JOIN dbo.Role AS role ON role.RoleId = account.RoleId
+    WHERE role.RoleName = N'Operator'
+      AND account.AccountType = N'FacultyStaff';
+END;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261202055711_AddOperatorAccountType'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261202055711_AddOperatorAccountType', N'8.0.22');
+END;
+COMMIT;

@@ -2,8 +2,8 @@
    Mark the existing, manually-created KalampusanDB schema as represented by
    EF Core migration 20261202025033_InitialCreate.
 
-   Run only after confirming the existing schema matches KalampusanDB_Final.sql
-   and the current EF model. This does not create, alter, or delete application
+   Run only after confirming the existing schema matches the original
+   KalampusanDB_Final.sql baseline. This does not create, alter, or delete application
    tables or rows; it only records the baseline in __EFMigrationsHistory.
 */
 USE [KalampusanDB];

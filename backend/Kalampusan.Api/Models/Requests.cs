@@ -21,7 +21,7 @@ public sealed record ResetPasswordRequest([property: Required, EmailAddress] str
 public sealed record ChangePasswordRequest([property: Required] string CurrentPassword, [property: Required, StringLength(64, MinimumLength = 8)] string NewPassword);
 public sealed record UpdateProfileRequest([property: Required, StringLength(100, MinimumLength = 1)] string FullName, [property: StringLength(200)] string? Address, [property: StringLength(20)] string? ContactNumber, [property: StringLength(120)] string? ProgramDepartment);
 public sealed record UserResponse(int UserId, string FullName, string Email, string AccountType, string? ProgramDepartment, string Role, string? Address, string? ContactNumber, DateTime CreatedAtUtc, DateTime UpdatedAtUtc);
-public sealed record AuthResponse(string AccessToken, DateTime ExpiresAtUtc, UserResponse User);
+public sealed record AccessTokenResponse(string AccessToken);
 public sealed record AssistantChatMessage(string Role, string Content);
 public sealed record AssistantChatRequest(IReadOnlyList<AssistantChatMessage>? Messages);
 public sealed record AssistantBookingDraft(string Title, string Purpose, string Date, string StartTime, string EndTime, int Attendees);

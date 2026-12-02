@@ -39,10 +39,10 @@ The development API connects directly to `NL100P` and the `KalampusanDB` databas
 
 ## EF Core migrations
 
-The first migration is `20261202025033_InitialCreate`. It represents the current 22-table EF model.
+The first migration is `20261202025033_InitialCreate`. `20261202055711_AddOperatorAccountType` adds `Operator` as a valid `User.AccountType` and converts existing accounts with the `Operator` role.
 
-- **Fresh database:** run `backend/Kalampusan.Api/Database/EFMigrations.sql` against an empty database named `KalampusanDB`. It creates the schema and records the migration. Do not also run `KalampusanDB_Final.sql` on that same fresh database.
-- **Existing database created from `KalampusanDB_Final.sql`:** do not run the initial migration script directly; it would try to create tables that already exist. First review that the existing schema matches the current model, then run `backend/Kalampusan.Api/Database/BaselineExistingKalampusanDB.sql` in SSMS. It checks for the required tables and key columns and only records the initial migration in `dbo.__EFMigrationsHistory`; it does not change application tables or data.
+- **Fresh database:** run `backend/Kalampusan.Api/Database/EFMigrations.sql` against an empty database named `KalampusanDB`. It creates the schema and applies both migrations. Do not also run `KalampusanDB_Final.sql` on that same fresh database.
+- **Existing database created from `KalampusanDB_Final.sql`:** if the initial migration is not already in `dbo.__EFMigrationsHistory`, review that the database matches the original schema and run `backend/Kalampusan.Api/Database/BaselineExistingKalampusanDB.sql` in SSMS. It checks required tables and key columns and records the initial migration without changing application data. Then run the updated `EFMigrations.sql` to apply any pending migrations; it skips the initial migration already recorded and applies the Operator account type update.
 - **Future model changes:** from `backend\Kalampusan.Api`, run `dotnet ef migrations add DescriptiveChangeName`. Review the generated migration, then run `dotnet ef database update` to apply it. Install the matching tool if needed with `dotnet tool install --global dotnet-ef --version 8.0.22`.
 
 The design-time context factory reads the configured `KalampusanDB` connection string and does not start API bootstrap provisioning. EF migrations are explicit; the API still does not modify the schema at startup.
