@@ -2,13 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import DashboardLayout from '../components/DashboardLayout'
 import Profile from '../components/Profile'
 import OperatorBookingsPage from './operator/OperatorBookingsPage'
-import OperatorFacilitiesPage from './operator/OperatorFacilitiesPage'
 import OperatorEquipmentPage from './operator/OperatorEquipmentPage'
 import OperatorMaintenancePage from './operator/OperatorMaintenancePage'
 import NotificationsPage from './user/NotificationsPage'
 import { apiRequest } from '../services/authApi'
 import '../styles/Dashboard.css'
-import '../styles/OperatorFacilitiesPage.css'
 
 const userSections = [
   { id: 'overview', label: 'Home', icon: 'fa-house' },
@@ -481,6 +479,21 @@ export default function OperationsWorkspace({ role, user, onLogout, preview = fa
   const [menuOpen, setMenuOpen] = useState(false)
   const [userQuery, setUserQuery] = useState('')
   const [profileView, setProfileView] = useState('overview')
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0)
+
+  useEffect(() => {
+    if (role !== 'Operator' || preview) return undefined
+    let active = true
+    const refreshUnreadCount = async () => {
+      try {
+        const items = await apiRequest('/notifications/mine')
+        if (active) setUnreadNotificationCount((Array.isArray(items) ? items : []).filter(item => !item.isRead).length)
+      } catch { /* Keep the last known count when the notification service is temporarily unavailable. */ }
+    }
+    refreshUnreadCount()
+    const interval = window.setInterval(refreshUnreadCount, 30000)
+    return () => { active = false; window.clearInterval(interval) }
+  }, [role, preview])
 
   const navigate = id => { setActiveSection(id); setMenuOpen(false) }
   const selectedSection = useMemo(() => sections.some(item => item.id === activeSection) ? activeSection : 'overview', [sections, activeSection])
@@ -490,14 +503,13 @@ export default function OperationsWorkspace({ role, user, onLogout, preview = fa
   else if (selectedSection === 'overview') page = <Overview role={role} user={workspaceUser} users={adminUsers} usersLoading={adminUsersLoading} activeMembers={activeMembers} onNavigate={navigate} preview={preview} />
   else if (selectedSection === 'bookings' && role === 'Operator') page = <OperatorBookingsPage preview={preview} />
   else if (selectedSection === 'calendar') page = <CalendarPage role={role} preview={preview} />
-  else if (selectedSection === 'facilities' && role === 'Operator') page = <OperatorFacilitiesPage preview={preview} />
   else if (selectedSection === 'equipment' && role === 'Operator') page = <OperatorEquipmentPage preview={preview} />
   else if (selectedSection === 'maintenance' && role === 'Operator' && !preview) page = <OperatorMaintenancePage />
-  else if (selectedSection === 'notifications' && role === 'Operator' && !preview) page = <NotificationsPage preview={false} notifications={[]} />
+  else if (selectedSection === 'notifications' && role === 'Operator' && !preview) page = <NotificationsPage preview={false} notifications={[]} onLiveUnreadChange={setUnreadNotificationCount} />
   else if (selectedSection === 'accounts' && role === 'Admin') page = <AccountsPage users={adminUsers} loading={adminUsersLoading} error={adminUsersError} query={userQuery} onQuery={setUserQuery} preview={preview} />
   else if (selectedSection === 'profile') page = <Profile user={workspaceUser} preview={preview} onUserUpdate={updated => setWorkspaceUser(current => ({ ...current, ...updated }))} view={profileView} setView={setProfileView} role={role} />
   else page = <DataPage section={selectedSection} role={role} />
 
   const profileTitle = profileView === 'password' ? 'Change Password' : profileView === 'details' ? 'Change Details' : 'My Profile'
-  return <DashboardLayout user={workspaceUser} role={role} sections={sections} activeSection={selectedSection} onNavigate={navigate} onLogout={onLogout} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(open => !open)} preview={preview} pageTitleOverride={selectedSection === 'profile' ? profileTitle : undefined}>{page}</DashboardLayout>
+  return <DashboardLayout user={workspaceUser} role={role} sections={sections} activeSection={selectedSection} onNavigate={navigate} onLogout={onLogout} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(open => !open)} preview={preview} notificationCount={role === 'Operator' ? unreadNotificationCount : 0} pageTitleOverride={selectedSection === 'profile' ? profileTitle : undefined}>{page}</DashboardLayout>
 }

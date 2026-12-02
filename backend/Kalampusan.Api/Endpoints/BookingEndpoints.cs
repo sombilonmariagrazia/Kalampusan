@@ -351,12 +351,6 @@ public static class BookingEndpoints
 
         var operations = endpoints.MapGroup("/api/operator/operations").WithTags("Operator Operations")
             .RequireAuthorization(policy => policy.RequireRole("Operator", "Admin"));
-        operations.MapGet("/facilities", async (KalampusanDbContext db, CancellationToken ct) => Results.Ok(await db.Facilities.AsNoTracking()
-            .Where(facility => facility.FacilityStatus == "Active")
-            .OrderBy(facility => facility.FacilityName)
-            .Select(facility => new { facility.FacilityId, facility.FacilityName, facility.CampusName, facility.BuildingOrArea, facility.Capacity, facility.Description, facility.FacilityStatus })
-            .ToListAsync(ct)));
-        operations.MapGet("/facilities/{facilityId:int}/schedules", GetOperatorFacilityScheduleAsync);
         operations.MapGet("/bookings", async (KalampusanDbContext db, CancellationToken ct) => Results.Ok(await db.Bookings.AsNoTracking()
             .OrderByDescending(b => b.DateSubmitted).Select(b => new
             {
@@ -600,68 +594,6 @@ public static class BookingEndpoints
             if (closingTimes.Count == 0 || range.EndTime > closingTimes.Max()) return true;
         }
         return false;
-    }
-
-    private static async Task<IResult> GetOperatorFacilityScheduleAsync(int facilityId, KalampusanDbContext db, CancellationToken ct)
-    {
-        var facility = await db.Facilities.AsNoTracking().SingleOrDefaultAsync(item => item.FacilityId == facilityId && item.FacilityStatus == "Active", ct);
-        if (facility is null) return Results.NotFound(new { message = "Active facility not found." });
-        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8));
-        var through = today.AddDays(30);
-        var hours = await db.FacilityOperatingHours.AsNoTracking().Where(row => row.FacilityId == facilityId && row.IsActive
-                && (!row.EffectiveFrom.HasValue || row.EffectiveFrom <= through) && (!row.EffectiveTo.HasValue || row.EffectiveTo >= today))
-            .ToListAsync(ct);
-        var reservations = await db.BookingSchedules.AsNoTracking().Where(schedule => schedule.FacilityId == facilityId
-                && schedule.ScheduleDate >= today && schedule.ScheduleDate <= through
-                && BlockingBookingStatuses.Contains(schedule.Booking.BookingStatus))
-            .Select(schedule => new { schedule.ScheduleId, schedule.ScheduleDate, schedule.StartTime, schedule.EndTime, schedule.Booking.BookingTitle, schedule.Booking.BookingStatus })
-            .ToListAsync(ct);
-        var blocks = await db.MaintenanceBlocks.AsNoTracking().Where(block => block.IsCalendarBlock && block.FacilityId == facilityId
-                && block.MaintenanceStatus != "Cancelled" && block.MaintenanceStatus != "Completed"
-                && block.ScheduledStartAt >= today.ToDateTime(TimeOnly.MinValue).AddDays(-1)
-                && block.ScheduledStartAt < through.AddDays(1).ToDateTime(TimeOnly.MinValue))
-            .Select(block => new { block.MaintenanceId, block.ScheduledStartAt, block.ScheduledEndAt, block.PublicReason })
-            .ToListAsync(ct);
-
-        var output = new List<(DateOnly Date, TimeOnly Start, string Key, object Row)>();
-        for (var day = today; day <= through; day = day.AddDays(1))
-        {
-            var intervals = hours.Where(row => row.DayOfWeek == (byte)day.DayOfWeek
-                    && (!row.EffectiveFrom.HasValue || row.EffectiveFrom <= day) && (!row.EffectiveTo.HasValue || row.EffectiveTo >= day))
-                .Select(row => (Start: row.OpeningTime, End: row.ClosingTime)).OrderBy(range => range.Start).ToList();
-            var busy = reservations.Where(row => row.ScheduleDate == day)
-                .Select(row => (row.StartTime, row.EndTime, Key: $"booking-{row.ScheduleId}", Status: row.BookingStatus is "Confirmed" or "Ready" or "Approved" ? "Booked" : "Held"))
-                .Concat(blocks.Where(block => block.ScheduledStartAt.HasValue && block.ScheduledEndAt.HasValue
-                    && DateOnly.FromDateTime(block.ScheduledStartAt.Value) == day)
-                    .Select(block => (TimeOnly.FromDateTime(block.ScheduledStartAt!.Value), TimeOnly.FromDateTime(block.ScheduledEndAt!.Value), Key: $"block-{block.MaintenanceId}", Status: "Blocked")))
-                .OrderBy(row => row.Item1).ToList();
-
-            foreach (var interval in intervals)
-            {
-                var cursor = interval.Start;
-                foreach (var item in busy.Where(item => item.Item2 > interval.Start && item.Item1 < interval.End))
-                {
-                    if (item.Item1 > cursor)
-                    {
-                        var freeEnd = item.Item1 < interval.End ? item.Item1 : interval.End;
-                        if (freeEnd > cursor) AddSlot(day, cursor, freeEnd, "Available", $"free-{day:yyyyMMdd}-{cursor:HHmm}");
-                    }
-                    var start = item.Item1 > interval.Start ? item.Item1 : interval.Start;
-                    var end = item.Item2 < interval.End ? item.Item2 : interval.End;
-                    if (end > start) AddSlot(day, start, end, item.Status, item.Key);
-                    if (item.Item2 > cursor) cursor = item.Item2;
-                    if (cursor >= interval.End) break;
-                }
-                if (cursor < interval.End) AddSlot(day, cursor, interval.End, "Available", $"free-{day:yyyyMMdd}-{cursor:HHmm}");
-            }
-        }
-        return Results.Ok(output.OrderBy(item => item.Date).ThenBy(item => item.Start).Select(item => item.Row));
-
-        void AddSlot(DateOnly date, TimeOnly start, TimeOnly end, string status, string id)
-        {
-            var row = new { scheduleId = id, date, startTime = start.ToString("HH:mm"), endTime = end.ToString("HH:mm"), availabilityStatus = status };
-            output.Add((date, start, id, row));
-        }
     }
 
     private static async Task<IResult> UpdateEquipmentFulfillmentAsync(int requestId, EquipmentFulfillmentRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct)

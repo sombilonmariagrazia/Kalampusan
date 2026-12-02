@@ -14,7 +14,7 @@ function profilePhoto(user) {
   try { return localStorage.getItem(`kalampusan.profile-photo.${user.userId || user.email}`) || '' } catch { return '' }
 }
 
-export default function DashboardLayout({ user, role, sections, activeSection, onNavigate, onLogout, menuOpen, onToggleMenu, preview = false, headerTitle, pageTitleOverride, notificationCount = 3, searchPlaceholder = 'Search bookings, codes...', layoutClassName = '', children }) {
+export default function DashboardLayout({ user, role, sections, activeSection, onNavigate, onLogout, menuOpen, onToggleMenu, preview = false, headerTitle, pageTitleOverride, notificationCount = 0, searchPlaceholder = 'Search bookings, codes...', layoutClassName = '', children }) {
   const [currentYear] = useState(() => new Date().getFullYear())
   const [photo, setPhoto] = useState(() => profilePhoto(user))
   useEffect(() => {
