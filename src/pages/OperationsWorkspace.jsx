@@ -2,13 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import DashboardLayout from '../components/DashboardLayout'
 import Profile from '../components/Profile'
 import OperatorBookingsPage from './operator/OperatorBookingsPage'
-import OperatorFacilitiesPage from './operator/OperatorFacilitiesPage'
 import OperatorEquipmentPage from './operator/OperatorEquipmentPage'
 import OperatorMaintenancePage from './operator/OperatorMaintenancePage'
 import NotificationsPage from './user/NotificationsPage'
 import { apiRequest } from '../services/authApi'
 import '../styles/Dashboard.css'
-import '../styles/OperatorFacilitiesPage.css'
 
 const userSections = [
   { id: 'overview', label: 'Home', icon: 'fa-house' },
@@ -130,7 +128,7 @@ function Overview({ role, user, users, usersLoading, activeMembers, onNavigate, 
   }, [operator, preview])
 
   const openRequests = operatorBookings.filter(booking => ['Submitted', 'UnderReview', 'NeedsCorrection'].includes(booking.bookingStatus))
-  const confirmedToday = operatorBookings.filter(booking => booking.bookingStatus === 'Approved' && booking.schedule?.scheduleDate === new Date().toISOString().slice(0, 10)).length
+  const confirmedToday = operatorBookings.filter(booking => ['Approved', 'Confirmed', 'Ready'].includes(booking.bookingStatus) && booking.schedule?.scheduleDate === new Date().toISOString().slice(0, 10)).length
   const operatorPreviewRows = openRequests.slice(0, 3).map(booking => ({
     title: booking.bookingTitle,
     person: booking.organizationDepartment || booking.bookingFor,
@@ -174,7 +172,7 @@ function Overview({ role, user, users, usersLoading, activeMembers, onNavigate, 
       <section className="workspace-panel">
         <div className="workspace-panel-heading"><div><h2>Upcoming schedule</h2><p>{operator && !preview ? 'Approved facility bookings' : 'Preview of facility activity'}</p></div><button className="workspace-icon-button" aria-label="Open calendar" onClick={() => onNavigate('calendar')}><Icon name="fa-arrow-up-right-from-square" /></button></div>
         <div className="upcoming-list">{(operator && !preview
-          ? operatorBookings.filter(booking => booking.bookingStatus === 'Approved' && booking.schedule?.scheduleDate >= new Date().toISOString().slice(0, 10)).slice(0, 4).map(booking => ({ day: booking.schedule.scheduleDate, time: `${booking.schedule.startTime?.slice(0, 5)}–${booking.schedule.endTime?.slice(0, 5)}`, title: booking.bookingTitle, color: 'green', facility: booking.schedule.facilityName }))
+          ? operatorBookings.filter(booking => ['Approved', 'Confirmed', 'Ready'].includes(booking.bookingStatus) && booking.schedule?.scheduleDate >= new Date().toISOString().slice(0, 10)).slice(0, 4).map(booking => ({ day: booking.schedule.scheduleDate, time: `${booking.schedule.startTime?.slice(0, 5)}–${booking.schedule.endTime?.slice(0, 5)}`, title: booking.bookingTitle, color: 'green', facility: booking.schedule.facilityName }))
           : previewEvents.slice(0, 4)).map(event => {
           const scheduleStatus = event.color === 'green' ? 'confirmed' : event.color === 'amber' ? 'pending' : 'other'
           return <div className="upcoming-event" key={event.day}>
@@ -186,7 +184,7 @@ function Overview({ role, user, users, usersLoading, activeMembers, onNavigate, 
             </span>
             <i className={`event-dot event-dot-${scheduleStatus}`} aria-hidden="true" />
           </div>
-        })}{operator && !preview && !operatorBookingsLoading && (operatorBookingsError || !operatorBookings.some(booking => booking.bookingStatus === 'Approved' && booking.schedule?.scheduleDate >= new Date().toISOString().slice(0, 10))) && <div className="workspace-empty compact-empty"><strong>{operatorBookingsError ? 'Schedule unavailable' : 'No approved upcoming bookings'}</strong><span>{operatorBookingsError || 'Approved reservations will appear here.'}</span></div>}</div>
+        })}{operator && !preview && !operatorBookingsLoading && (operatorBookingsError || !operatorBookings.some(booking => ['Approved', 'Confirmed', 'Ready'].includes(booking.bookingStatus) && booking.schedule?.scheduleDate >= new Date().toISOString().slice(0, 10))) && <div className="workspace-empty compact-empty"><strong>{operatorBookingsError ? 'Schedule unavailable' : 'No confirmed upcoming bookings'}</strong><span>{operatorBookingsError || 'Approved and confirmed reservations will appear here.'}</span></div>}</div>
         <div className="schedule-footnote"><Icon name="fa-circle-info" /><span>{operator && !preview ? 'Approved reservations from live booking records.' : 'Sample schedule — real slots will come from the calendar API.'}</span></div>
       </section>
     </div>
@@ -412,7 +410,7 @@ function CalendarPage({ role, preview }) {
     return () => { active = false }
   }, [role, preview])
   const operatorCalendarEvents = role === 'Operator' && !preview
-    ? liveBookings.filter(booking => booking.bookingStatus === 'Approved' && booking.schedule?.scheduleDate).map(booking => ({ date: booking.schedule.scheduleDate.slice(0, 10), time: `${booking.schedule.startTime?.slice(0, 5)}–${booking.schedule.endTime?.slice(0, 5)}`, title: booking.bookingTitle, color: 'green' }))
+    ? liveBookings.filter(booking => ['Approved', 'Confirmed', 'Ready'].includes(booking.bookingStatus) && booking.schedule?.scheduleDate).map(booking => ({ date: booking.schedule.scheduleDate.slice(0, 10), time: `${booking.schedule.startTime?.slice(0, 5)}–${booking.schedule.endTime?.slice(0, 5)}`, title: booking.bookingTitle, color: 'green' }))
     : []
   const eventsOnDay = day => role === 'Operator' && !preview
     ? operatorCalendarEvents.filter(event => event.date === `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`)
@@ -481,6 +479,21 @@ export default function OperationsWorkspace({ role, user, onLogout, preview = fa
   const [menuOpen, setMenuOpen] = useState(false)
   const [userQuery, setUserQuery] = useState('')
   const [profileView, setProfileView] = useState('overview')
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0)
+
+  useEffect(() => {
+    if (role !== 'Operator' || preview) return undefined
+    let active = true
+    const refreshUnreadCount = async () => {
+      try {
+        const items = await apiRequest('/notifications/mine')
+        if (active) setUnreadNotificationCount((Array.isArray(items) ? items : []).filter(item => !item.isRead).length)
+      } catch { /* Keep the last known count when the notification service is temporarily unavailable. */ }
+    }
+    refreshUnreadCount()
+    const interval = window.setInterval(refreshUnreadCount, 30000)
+    return () => { active = false; window.clearInterval(interval) }
+  }, [role, preview])
 
   const navigate = id => { setActiveSection(id); setMenuOpen(false) }
   const selectedSection = useMemo(() => sections.some(item => item.id === activeSection) ? activeSection : 'overview', [sections, activeSection])
@@ -490,14 +503,13 @@ export default function OperationsWorkspace({ role, user, onLogout, preview = fa
   else if (selectedSection === 'overview') page = <Overview role={role} user={workspaceUser} users={adminUsers} usersLoading={adminUsersLoading} activeMembers={activeMembers} onNavigate={navigate} preview={preview} />
   else if (selectedSection === 'bookings' && role === 'Operator') page = <OperatorBookingsPage preview={preview} />
   else if (selectedSection === 'calendar') page = <CalendarPage role={role} preview={preview} />
-  else if (selectedSection === 'facilities' && role === 'Operator') page = <OperatorFacilitiesPage preview={preview} />
   else if (selectedSection === 'equipment' && role === 'Operator') page = <OperatorEquipmentPage preview={preview} />
   else if (selectedSection === 'maintenance' && role === 'Operator' && !preview) page = <OperatorMaintenancePage />
-  else if (selectedSection === 'notifications' && role === 'Operator' && !preview) page = <NotificationsPage preview={false} notifications={[]} />
+  else if (selectedSection === 'notifications' && role === 'Operator' && !preview) page = <NotificationsPage preview={false} notifications={[]} onLiveUnreadChange={setUnreadNotificationCount} />
   else if (selectedSection === 'accounts' && role === 'Admin') page = <AccountsPage users={adminUsers} loading={adminUsersLoading} error={adminUsersError} query={userQuery} onQuery={setUserQuery} preview={preview} />
   else if (selectedSection === 'profile') page = <Profile user={workspaceUser} preview={preview} onUserUpdate={updated => setWorkspaceUser(current => ({ ...current, ...updated }))} view={profileView} setView={setProfileView} role={role} />
   else page = <DataPage section={selectedSection} role={role} />
 
   const profileTitle = profileView === 'password' ? 'Change Password' : profileView === 'details' ? 'Change Details' : 'My Profile'
-  return <DashboardLayout user={workspaceUser} role={role} sections={sections} activeSection={selectedSection} onNavigate={navigate} onLogout={onLogout} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(open => !open)} preview={preview} pageTitleOverride={selectedSection === 'profile' ? profileTitle : undefined}>{page}</DashboardLayout>
+  return <DashboardLayout user={workspaceUser} role={role} sections={sections} activeSection={selectedSection} onNavigate={navigate} onLogout={onLogout} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(open => !open)} preview={preview} notificationCount={role === 'Operator' ? unreadNotificationCount : 0} pageTitleOverride={selectedSection === 'profile' ? profileTitle : undefined}>{page}</DashboardLayout>
 }

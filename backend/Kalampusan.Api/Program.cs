@@ -40,6 +40,7 @@ if (!string.Equals(sqlConnection.InitialCatalog, "KalampusanDB", StringCompariso
 builder.Services.AddDbContext<KalampusanDbContext>(options => options.UseSqlServer(connectionString));
 builder.Services.AddSingleton<DevelopmentMailbox>();
 builder.Services.AddScoped<IEmailSender, EmailSender>();
+builder.Services.AddHostedService<BookingDeadlineService>();
 builder.Services.AddHttpClient<GeminiAssistantService>(client => client.Timeout = TimeSpan.FromSeconds(25));
 builder.Services.AddCors(options => options.AddPolicy("frontend", policy => policy
     .WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:5173"])

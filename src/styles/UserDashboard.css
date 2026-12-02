@@ -1609,3 +1609,53 @@
     bottom: 16px;
   }
 }
+
+/* Operator-only profile information card */
+.workspace-role-operator .user-profile-page-operator .user-profile-columns { grid-template-columns: minmax(0, 1fr); }
+.workspace-role-operator .user-profile-page-operator .user-profile-account { position: relative; overflow: hidden; padding: 24px; border-color: #d6e6dc; border-radius: 14px; background: linear-gradient(135deg, #fff 65%, #f0f8f3); box-shadow: 0 10px 28px rgb(16 78 54 / 7%); }
+.workspace-role-operator .user-profile-page-operator .user-profile-account::before { position: absolute; inset: 0 0 auto; height: 4px; background: linear-gradient(90deg, #176b4d, #85c7a5 65%, #e5b93f); content: ''; }
+.workspace-role-operator .user-profile-page-operator .user-profile-card-heading { align-items: center; margin-bottom: 20px; }
+.operator-profile-info-title { display: flex; min-width: 0; align-items: center; gap: 12px; }
+.operator-profile-info-title > span { display: grid; width: 46px; height: 46px; flex: 0 0 46px; place-items: center; border: 1px solid #d7ebdf; border-radius: 12px; color: #176b4d; background: #eaf6ef; font-size: 19px; }
+.operator-profile-info-title > div { min-width: 0; }
+.operator-profile-info-title small { display: block; margin-bottom: 4px; color: #54816b; font-size: 10px; font-weight: 750; letter-spacing: .12em; }
+.operator-profile-info-title h3 { color: #183c2c; font-size: 21px; line-height: 1.2; }
+.operator-profile-info-title p { margin: 4px 0 0; color: #728078; font-size: 12px; line-height: 1.4; }
+.workspace-role-operator .user-profile-page-operator .user-profile-account form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.workspace-role-operator .user-profile-page-operator .user-profile-detail-field { gap: 8px; padding: 14px; border: 1px solid #e3ece6; border-radius: 10px; background: rgb(255 255 255 / 85%); }
+.workspace-role-operator .user-profile-page-operator .user-profile-detail-field > span { color: #708077; font-size: 11px; font-weight: 700; }
+.workspace-role-operator .user-profile-page-operator .user-profile-detail-field input { height: 30px; padding: 0; border: 0; color: #263a30; background: transparent; font-size: 14px; font-weight: 650; }
+.workspace-role-operator .user-profile-page-operator .user-profile-detail-field input:focus { box-shadow: none; }
+.workspace-role-operator .user-profile-page-operator .user-profile-updated,
+.workspace-role-operator .user-profile-page-operator .user-profile-account-actions { grid-column: 1 / -1; }
+.workspace-role-operator .user-profile-page-operator .user-profile-updated { margin: 4px 0 0; padding-top: 12px; border-top: 1px solid #e4eee7; color: #7d8982; }
+@media (max-width: 720px) {
+  .workspace-role-operator .user-profile-page-operator .user-profile-account { padding: 20px; }
+  .workspace-role-operator .user-profile-page-operator .user-profile-account form { grid-template-columns: minmax(0, 1fr); }
+}
+.workspace-role-operator .user-profile-page-operator .user-profile-password { position: relative; overflow: hidden; width: 100%; padding: 24px; border-color: #d6e6dc; border-radius: 14px; background: linear-gradient(135deg, #fff 65%, #f0f8f3); box-shadow: 0 10px 28px rgb(16 78 54 / 7%); }
+.workspace-role-operator .user-profile-page-operator .user-profile-password::before { position: absolute; inset: 0 0 auto; height: 4px; background: linear-gradient(90deg, #176b4d, #85c7a5 65%, #e5b93f); content: ''; }
+.operator-password-heading { display: flex; min-width: 0; align-items: center; gap: 12px; margin-bottom: 20px; }
+.operator-password-icon { display: grid; width: 46px; height: 46px; flex: 0 0 46px; place-items: center; border: 1px solid #d7ebdf; border-radius: 12px; color: #176b4d; background: #eaf6ef; font-size: 18px; }
+.operator-password-heading > div { min-width: 0; }
+.operator-password-heading small { display: block; margin-bottom: 4px; color: #54816b; font-size: 10px; font-weight: 750; letter-spacing: .12em; }
+.operator-password-heading h3 { color: #183c2c; font-size: 21px; line-height: 1.2; }
+.operator-password-heading p { margin: 4px 0 0; color: #728078; font-size: 12px; line-height: 1.4; }
+.operator-password-private { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; margin-left: auto; padding: 7px 10px; border: 1px solid #d7ebdf; border-radius: 999px; color: #176b4d; background: #f6fbf8; font-size: 11px; font-weight: 700; }
+.workspace-role-operator .user-profile-page-operator .user-profile-password form { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; }
+.workspace-role-operator .user-profile-page-operator .user-profile-password .user-profile-field { gap: 8px; }
+.workspace-role-operator .user-profile-page-operator .user-profile-password .user-profile-field > span:first-child { color: #42554a; font-size: 12px; font-weight: 700; }
+.workspace-role-operator .user-profile-page-operator .user-profile-input-wrap input { height: 48px; padding: 0 48px 0 14px; border-color: #dce8e0; border-radius: 10px; font-size: 14px; }
+.workspace-role-operator .user-profile-page-operator .user-profile-input-wrap button { right: 7px; width: 34px; height: 34px; color: #48705a; }
+.operator-password-guidance { align-self: stretch; padding: 14px 16px; border: 1px solid #dcebe1; border-radius: 10px; color: #52665a; background: rgb(255 255 255 / 82%); }
+.operator-password-guidance > strong { display: flex; align-items: center; gap: 8px; color: #176b4d; font-size: 12px; }
+.operator-password-guidance ul { display: grid; gap: 7px; margin: 12px 0 0; padding: 0; list-style: none; }
+.operator-password-guidance li { position: relative; padding-left: 18px; font-size: 11px; line-height: 1.45; }
+.operator-password-guidance li::before { position: absolute; top: 0; left: 0; color: #60a47c; content: '✓'; font-weight: 800; }
+.workspace-role-operator .user-profile-page-operator .user-profile-password .user-profile-save { grid-column: 1 / -1; justify-self: end; min-width: 190px; min-height: 42px; border-radius: 9px; font-size: 13px; }
+@media (max-width: 720px) {
+  .workspace-role-operator .user-profile-page-operator .user-profile-password { width: 100%; padding: 20px; }
+  .workspace-role-operator .user-profile-page-operator .user-profile-password form { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .workspace-role-operator .user-profile-page-operator .user-profile-password .user-profile-save { grid-column: 1; width: 100%; }
+  .operator-password-private { padding: 6px 8px; font-size: 10px; }
+}

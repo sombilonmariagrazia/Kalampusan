@@ -24,6 +24,8 @@ export default function OperatorEquipmentPage({ preview = false }) {
   const [loading, setLoading] = useState(!preview)
   const [error, setError] = useState('')
   const [tab, setTab] = useState('All requests')
+  const [fulfillment, setFulfillment] = useState({})
+  const [savingRequestId, setSavingRequestId] = useState(null)
 
   const load = useCallback(async () => {
     if (preview) return
@@ -31,7 +33,15 @@ export default function OperatorEquipmentPage({ preview = false }) {
     setError('')
     try {
       const result = await apiRequest('/operator/operations/equipment')
-      setData({ inventory: result?.inventory || [], requests: result?.requests || [] })
+      const requests = result?.requests || []
+      setData({ inventory: result?.inventory || [], requests })
+      setFulfillment(Object.fromEntries(requests.map(item => [item.requestDetailId, {
+        quantityApproved: item.quantityApproved ?? item.quantityRequested,
+        quantityIssued: item.quantityIssued || 0,
+        quantityReturned: item.quantityReturned || 0,
+        returnCondition: item.returnCondition || '',
+        remarks: item.remarks || '',
+      }])))
     } catch (problem) {
       setError(problem.message || 'Could not load equipment information.')
     } finally {
@@ -40,7 +50,18 @@ export default function OperatorEquipmentPage({ preview = false }) {
   }, [preview])
   useEffect(() => { load() }, [load])
 
-  const requests = data.requests.filter(item => tab === 'All requests' || (tab === 'Awaiting decision' ? ['Submitted', 'UnderReview', 'NeedsCorrection'].includes(item.bookingStatus) : item.bookingStatus === tab))
+  const saveFulfillment = async requestId => {
+    const items = data.requests.filter(item => item.requestId === requestId)
+    if (!items.length || savingRequestId) return
+    setSavingRequestId(requestId); setError('')
+    try {
+      await apiRequest(`/operator/operations/equipment/requests/${requestId}`, { method: 'PUT', body: { details: items.map(item => ({ requestDetailId: item.requestDetailId, ...fulfillment[item.requestDetailId], quantityApproved: Number(fulfillment[item.requestDetailId]?.quantityApproved || 0), quantityIssued: Number(fulfillment[item.requestDetailId]?.quantityIssued || 0), quantityReturned: Number(fulfillment[item.requestDetailId]?.quantityReturned || 0) })) } })
+      await load()
+    } catch (problem) { setError(problem.message || 'Could not save equipment fulfillment.') }
+    finally { setSavingRequestId(null) }
+  }
+
+  const requests = data.requests.filter(item => tab === 'All requests' || (tab === 'Awaiting decision' ? ['Submitted', 'UnderReview', 'NeedsCorrection'].includes(item.bookingStatus) : ['Confirmed', 'Ready', 'Completed'].includes(item.bookingStatus)))
   return <div className="operator-bookings-page">
     <header className="workspace-page-heading"><div><p className="workspace-eyebrow">OPERATIONS</p><h1>Equipment</h1><p>Check inventory and requested equipment while preparing facility feasibility notes.</p></div><button className="workspace-secondary-button" type="button" onClick={load} disabled={preview || loading}><Icon name="fa-arrows-rotate" /> Refresh</button></header>
     {preview && <div className="workspace-preview-notice"><Icon name="fa-flask" /><span><strong>Preview data</strong> — example inventory only.</span></div>}
@@ -53,7 +74,8 @@ export default function OperatorEquipmentPage({ preview = false }) {
         <div className="operator-booking-filters" aria-label="Filter equipment requests">{['All requests', 'Awaiting decision', 'Approved'].map(option => <button key={option} type="button" className={tab === option ? 'is-active' : ''} onClick={() => setTab(option)}>{option}</button>)}</div>
         {requests.length ? <div className="operator-booking-table-scroll"><table className="workspace-table operator-booking-table operator-equipment-requests-table"><thead><tr><th>BOOKING</th><th>DATE</th><th>EQUIPMENT</th><th>REQUESTED</th><th>APPROVED / ISSUED / RETURNED</th></tr></thead><tbody>{requests.map((item, index) => <tr key={`${item.requestId}-${item.equipmentName}-${index}`}><td><strong className="operator-equipment-name">{item.bookingTitle}</strong><small className="operator-equipment-description">{item.bookingStatus}</small></td><td>{dateLabel(item.date)}</td><td>{item.equipmentName}</td><td>{item.quantityRequested}</td><td>{item.quantityApproved ?? '—'} / {item.quantityIssued} / {item.quantityReturned}</td></tr>)}</tbody></table></div> : <div className="workspace-empty compact-empty"><strong>No equipment requests in this view</strong><span>Booking equipment requests will appear here when submitted.</span></div>}
       </section>
-      <p className="calendar-role-note">This view is read-only. Equipment approval, issuing, return condition, and Admin verification actions are not implemented yet.</p>
+      {requests.length > 0 && <section className="workspace-panel operator-equipment-panel"><div className="workspace-panel-heading"><div><h2>Equipment issue and return log</h2><p>Record approved quantities, issuing, returns, and any damage for Admin review.</p></div></div><div className="operator-slot-list">{requests.map(item => { const values = fulfillment[item.requestDetailId] || {}; return <article key={`fulfillment-${item.requestDetailId}`} className="operator-equipment-fulfillment-row"><div><strong>{item.bookingTitle} · {item.equipmentName}</strong><small>Requested {item.quantityRequested} · {item.bookingStatus}</small><div className="user-form-two-col"><label>Approved<input type="number" min="0" max={item.quantityRequested} value={values.quantityApproved ?? 0} onChange={event => setFulfillment(current => ({ ...current, [item.requestDetailId]: { ...current[item.requestDetailId], quantityApproved: event.target.value } }))} /></label><label>Issued<input type="number" min="0" max={item.quantityRequested} value={values.quantityIssued ?? 0} onChange={event => setFulfillment(current => ({ ...current, [item.requestDetailId]: { ...current[item.requestDetailId], quantityIssued: event.target.value } }))} /></label><label>Returned<input type="number" min="0" max={item.quantityRequested} value={values.quantityReturned ?? 0} onChange={event => setFulfillment(current => ({ ...current, [item.requestDetailId]: { ...current[item.requestDetailId], quantityReturned: event.target.value } }))} /></label><label>Return condition<select value={values.returnCondition || ''} onChange={event => setFulfillment(current => ({ ...current, [item.requestDetailId]: { ...current[item.requestDetailId], returnCondition: event.target.value } }))}><option value="">Not returned</option><option>Good</option><option>Damaged</option><option>Missing</option></select></label><label>Return notes<input value={values.remarks || ''} maxLength={500} onChange={event => setFulfillment(current => ({ ...current, [item.requestDetailId]: { ...current[item.requestDetailId], remarks: event.target.value } }))} placeholder="Damage or return details" /></label><button type="button" className="workspace-secondary-button" disabled={savingRequestId === item.requestId} onClick={() => saveFulfillment(item.requestId)}>{savingRequestId === item.requestId ? 'Saving…' : 'Save equipment update'}</button></div></div></article>})}</div></section>}
+      <p className="calendar-role-note">Operators record equipment issue and return condition. Damage or missing-item notes are sent to Admin for review.</p>
     </>}
   </div>
 }
