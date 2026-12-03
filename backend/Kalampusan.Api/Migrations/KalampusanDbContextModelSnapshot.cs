@@ -523,6 +523,40 @@ namespace Kalampusan.Api.Migrations
                     b.ToTable("Facility", (string)null);
                 });
 
+            modelBuilder.Entity("Kalampusan.Api.Models.FeedbackPhotoRecord", b =>
+                {
+                    b.Property<int>("FeedbackPhotoId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("FeedbackPhotoId"));
+
+                    b.Property<string>("ContentType")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("DateUploaded")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("FeedbackId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OriginalFileName")
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<string>("PhotoPath")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("FeedbackPhotoId");
+
+                    b.HasIndex("FeedbackId");
+
+                    b.ToTable("FeedbackPhoto", (string)null);
+                });
+
             modelBuilder.Entity("Kalampusan.Api.Models.FeedbackRecord", b =>
                 {
                     b.Property<int>("FeedbackId")
@@ -534,7 +568,7 @@ namespace Kalampusan.Api.Migrations
                     b.Property<string>("AdminResponse")
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<int>("BookingId")
+                    b.Property<int?>("BookingId")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("DateSubmitted")
@@ -573,7 +607,8 @@ namespace Kalampusan.Api.Migrations
                     b.HasIndex("RespondedByUserId");
 
                     b.HasIndex("UserId", "BookingId", "FeedbackType")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[BookingId] IS NOT NULL");
 
                     b.ToTable("Feedback", (string)null);
                 });
@@ -947,8 +982,16 @@ namespace Kalampusan.Api.Migrations
                         .HasColumnType("nvarchar(150)")
                         .HasColumnName("FullName");
 
+                    b.Property<string>("NotificationPreferencesJson")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<string>("ProfilePhotoPath")
                         .HasMaxLength(255)
                         .HasColumnType("nvarchar(255)");
 
@@ -1183,13 +1226,21 @@ namespace Kalampusan.Api.Migrations
                     b.Navigation("Facility");
                 });
 
+            modelBuilder.Entity("Kalampusan.Api.Models.FeedbackPhotoRecord", b =>
+                {
+                    b.HasOne("Kalampusan.Api.Models.FeedbackRecord", null)
+                        .WithMany()
+                        .HasForeignKey("FeedbackId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Kalampusan.Api.Models.FeedbackRecord", b =>
                 {
                     b.HasOne("Kalampusan.Api.Models.BookingRecord", null)
                         .WithMany()
                         .HasForeignKey("BookingId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Kalampusan.Api.Models.User", null)
                         .WithMany()

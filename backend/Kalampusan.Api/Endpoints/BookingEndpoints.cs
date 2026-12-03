@@ -352,6 +352,7 @@ public static class BookingEndpoints
         var operations = endpoints.MapGroup("/api/operator/operations").WithTags("Operator Operations")
             .RequireAuthorization(policy => policy.RequireRole("Operator", "Admin"));
         operations.MapGet("/bookings", async (KalampusanDbContext db, CancellationToken ct) => Results.Ok(await db.Bookings.AsNoTracking()
+            .Where(b => b.BookingStatus == "Confirmed" || b.BookingStatus == "Ready")
             .OrderByDescending(b => b.DateSubmitted).Select(b => new
             {
                 b.BookingId, b.BookingTitle, b.BookingFor, b.Purpose, b.NumberOfAttendees, b.BookingStatus, b.DateSubmitted,
@@ -375,8 +376,6 @@ public static class BookingEndpoints
             return Results.Ok(new { inventory, requests = requests.Select(x => new { x.RequestId, x.RequestStatus, x.BookingId, x.BookingTitle, x.BookingStatus, date = x.ScheduleDate, x.RequestDetailId, x.EquipmentName, x.quantityRequested, x.QuantityApproved, x.QuantityIssued, x.QuantityReturned, x.ReturnCondition, x.Remarks }) });
         });
         operations.MapPut("/equipment/requests/{requestId:int}", UpdateEquipmentFulfillmentAsync);
-        operations.MapGet("/bookings/{bookingId:int}/notes", GetOperatorNotesAsync);
-        operations.MapPost("/bookings/{bookingId:int}/notes", AddOperatorNoteAsync);
         operations.MapGet("/maintenance", async (ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
         {
             if (!TryGetUserId(principal, out var operatorId)) return Results.Unauthorized();
@@ -410,32 +409,14 @@ public static class BookingEndpoints
         return endpoints;
     }
 
-    private static async Task<IResult> GetApprovedBookingPdfAsync(int bookingId, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct)
+    private static async Task<IResult> GetApprovedBookingPdfAsync(int bookingId, ClaimsPrincipal principal, KalampusanDbContext db, BookingDocumentService documents, CancellationToken ct)
     {
         if (!TryGetUserId(principal, out var userId)) return Results.Unauthorized();
-        var booking = await db.Bookings.AsNoTracking().Include(item => item.User).Include(item => item.Schedules).ThenInclude(schedule => schedule.Facility)
+        var booking = await db.Bookings.AsNoTracking()
             .SingleOrDefaultAsync(item => item.BookingId == bookingId && item.UserId == userId, ct);
         if (booking is null) return Results.NotFound(new { message = "Booking not found." });
         if (booking.BookingStatus is not ("Confirmed" or "Ready" or "Completed")) return Results.Conflict(new { message = "The approved booking document is available after the booking is confirmed." });
-
-        var organization = booking.OrganizationId is int organizationId
-            ? await db.Organizations.AsNoTracking().Where(item => item.OrganizationId == organizationId).Select(item => item.OrganizationName).SingleOrDefaultAsync(ct)
-            : booking.OrganizationDepartment;
-        var approver = booking.ApprovedByUserId is int approverId
-            ? await db.Users.AsNoTracking().Where(user => user.UserId == approverId).Select(user => user.FullName).SingleOrDefaultAsync(ct) ?? "Administrator"
-            : "Administrator";
-        var deposit = await db.Payments.AsNoTracking().Where(payment => payment.BookingId == bookingId && payment.PaymentType == "Deposit")
-            .OrderByDescending(payment => payment.PaymentId).FirstOrDefaultAsync(ct);
-        var equipment = await (from detail in db.EquipmentRequestDetails.AsNoTracking()
-            join request in db.EquipmentRequests.AsNoTracking() on detail.RequestId equals request.RequestId
-            join item in db.Equipment.AsNoTracking() on detail.EquipmentId equals item.EquipmentId
-            where request.BookingId == bookingId
-            select new { item.EquipmentName, detail.QuantityRequested }).ToListAsync(ct);
-        var scheduleRows = booking.Schedules.OrderBy(schedule => schedule.ScheduleDate).ThenBy(schedule => schedule.StartTime)
-            .Select(schedule => (schedule.ScheduleDate, schedule.StartTime, schedule.EndTime, schedule.Facility.FacilityName,
-                schedule.Remarks == "RangePurpose:Setup" ? "Setup" : "Event")).ToArray();
-        var content = BookingPdfDocument.Create(booking, booking.RequesterName, organization, approver, scheduleRows,
-            equipment.Select(item => (item.EquipmentName, item.QuantityRequested)).ToArray(), deposit);
+        var content = await documents.CreateApprovedPdfAsync(bookingId, ct);
         return Results.File(content, "application/pdf", $"Kalampusan-Booking-{bookingId}.pdf");
     }
 
@@ -662,7 +643,7 @@ public static class BookingEndpoints
         return TimeZoneInfo.ConvertTimeToUtc(local, zone);
     }
 
-    private static async Task<IResult> DecideBookingAsync(int bookingId, BookingDecisionRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct)
+    private static async Task<IResult> DecideBookingAsync(int bookingId, BookingDecisionRequest request, ClaimsPrincipal principal, KalampusanDbContext db, BookingDocumentService documents, IEmailSender mailer, ILoggerFactory loggerFactory, CancellationToken ct)
     {
         if (!TryGetUserId(principal, out var reviewerId)) return Results.Unauthorized();
         var decision = request.Decision.Trim().ToLowerInvariant();
@@ -715,7 +696,19 @@ public static class BookingEndpoints
         db.AuditLogs.Add(new AuditLogRecord { UserId = reviewerId, ActionType = $"Booking{status}", EntityName = "Booking", RecordId = bookingId, ActionDescription = $"Booking request #{bookingId} changed from {previous} to {status}.{(string.IsNullOrWhiteSpace(request.Note) ? "" : $" Note: {request.Note.Trim()}")}" });
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return Results.Ok(new { booking.BookingId, booking.BookingStatus, booking.DecisionDate, booking.RejectionReason, booking.TotalFeeAmount, booking.DepositRequiredAmount });
+        var confirmationEmailSent = false;
+        if (booking.BookingStatus == "Confirmed")
+        {
+            try
+            {
+                var recipient = await db.Users.AsNoTracking().Where(user => user.UserId == booking.UserId).Select(user => new { user.Email, user.FullName }).SingleAsync(ct);
+                var pdf = await documents.CreateApprovedPdfAsync(bookingId, ct);
+                await mailer.SendBookingConfirmationAsync(recipient.Email, recipient.FullName, bookingId, pdf, ct);
+                confirmationEmailSent = true;
+            }
+            catch (Exception exception) { loggerFactory.CreateLogger("Kalampusan.Api.Endpoints.BookingEndpoints").LogError(exception, "Could not email the approved PDF for booking {BookingId}; the booking remains confirmed.", bookingId); }
+        }
+        return Results.Ok(new { booking.BookingId, booking.BookingStatus, booking.DecisionDate, booking.RejectionReason, booking.TotalFeeAmount, booking.DepositRequiredAmount, confirmationEmailSent });
     }
 
     private static async Task<IResult> CancelBookingAsync(int bookingId, CancelBookingRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct)
@@ -726,7 +719,8 @@ public static class BookingEndpoints
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var booking = await db.Bookings.SingleOrDefaultAsync(item => item.BookingId == bookingId, ct);
         if (booking is null) return Results.NotFound(new { message = "Booking not found." });
-        if (booking.BookingStatus is "Cancelled" or "Rejected" or "Expired" or "Completed") return Results.Conflict(new { message = "This booking can no longer be cancelled." });
+        if (booking.BookingStatus is not ("Approved" or "AwaitingDeposit" or "Confirmed" or "Ready"))
+            return Results.Conflict(new { message = "Only an approved booking can be cancelled. Reject a pending request instead." });
         var previousStatus = booking.BookingStatus;
         var now = DateTime.UtcNow;
         var firstUse = await db.BookingSchedules.Where(schedule => schedule.BookingId == bookingId && schedule.Remarks != "RangePurpose:Setup")
@@ -790,28 +784,6 @@ public static class BookingEndpoints
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Results.Ok(new { booking.BookingId, booking.BookingStatus, balanceDue = balance });
-    }
-
-    private static async Task<IResult> GetOperatorNotesAsync(int bookingId, KalampusanDbContext db, CancellationToken ct)
-    {
-        if (!await db.Bookings.AnyAsync(x => x.BookingId == bookingId, ct)) return Results.NotFound(new { message = "Booking not found." });
-        const string prefix = "Operator feasibility note: ";
-        return Results.Ok(await db.BookingStatusHistory.AsNoTracking().Where(x => x.BookingId == bookingId && x.Note != null && x.Note.StartsWith(prefix))
-            .OrderBy(x => x.ChangedAt).Select(x => new { note = x.Note!.Substring(prefix.Length), x.ChangedAt }).ToListAsync(ct));
-    }
-
-    private static async Task<IResult> AddOperatorNoteAsync(int bookingId, OperatorBookingNoteRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct)
-    {
-        var errors = Validate(request);
-        if (errors is not null) return Results.ValidationProblem(errors);
-        if (!TryGetUserId(principal, out var operatorId)) return Results.Unauthorized();
-        var booking = await db.Bookings.SingleOrDefaultAsync(x => x.BookingId == bookingId, ct);
-        if (booking is null) return Results.NotFound(new { message = "Booking not found." });
-        if (booking.BookingStatus is not ("Submitted" or "UnderReview")) return Results.Conflict(new { message = "Notes can only be added while a booking is awaiting review." });
-        const string prefix = "Operator feasibility note: ";
-        db.BookingStatusHistory.Add(new BookingStatusHistoryRecord { BookingId = bookingId, ChangedByUserId = operatorId, PreviousStatus = booking.BookingStatus, NewStatus = booking.BookingStatus, Note = prefix + request.Note.Trim(), ChangedAt = DateTime.UtcNow });
-        await db.SaveChangesAsync(ct);
-        return Results.Created($"/api/operator/operations/bookings/{bookingId}/notes", new { note = request.Note.Trim() });
     }
 
     private static async Task<IResult> SubmitCorrectionResponseAsync(int bookingId, BookingCorrectionResponseRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct)

@@ -34,6 +34,8 @@ public sealed class User
     [MaxLength(150)] public string? ProgramDepartment { get; set; }
     [MaxLength(255)] public string? Address { get; set; }
     [MaxLength(30)] public string? ContactNumber { get; set; }
+    [MaxLength(255)] public string? ProfilePhotoPath { get; set; }
+    [MaxLength(500)] public string? NotificationPreferencesJson { get; set; }
     [MaxLength(30)] public string AccountStatus { get; set; } = AccountStates.PendingVerification;
     public DateTime? EmailVerifiedAtUtc { get; set; }
     public int RoleId { get; set; }
@@ -277,7 +279,7 @@ public sealed class FeedbackRecord
 {
     public int FeedbackId { get; set; }
     public int UserId { get; set; }
-    public int BookingId { get; set; }
+    public int? BookingId { get; set; }
     public string FeedbackType { get; set; } = "";
     public int Rating { get; set; }
     public string Message { get; set; } = "";
@@ -286,6 +288,16 @@ public sealed class FeedbackRecord
     public string? AdminResponse { get; set; }
     public int? RespondedByUserId { get; set; }
     public DateTime? RespondedAt { get; set; }
+}
+
+public sealed class FeedbackPhotoRecord
+{
+    public int FeedbackPhotoId { get; set; }
+    public int FeedbackId { get; set; }
+    public string PhotoPath { get; set; } = "";
+    public string? OriginalFileName { get; set; }
+    public string? ContentType { get; set; }
+    public DateTime DateUploaded { get; set; }
 }
 
 public sealed class AnnouncementRecord

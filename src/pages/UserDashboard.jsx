@@ -4,7 +4,7 @@ import Profile from '../components/Profile'
 import NotificationsPage, { previewNotifications } from './user/NotificationsPage'
 import BookingDetailsPage from './user/BookingDetailsPage'
 import MyBookingsPage from './user/MyBookingsPage'
-import { apiRequest } from '../services/authApi'
+import { fetchApiAsset, apiRequest } from '../services/authApi'
 import '../styles/Dashboard.css'
 import '../styles/UserDashboard.css'
 
@@ -68,6 +68,7 @@ function UserOverview({ user, preview, onNavigate }) {
   const [liveBookings, setLiveBookings] = useState([])
   const [bookingsLoading, setBookingsLoading] = useState(!preview)
   const [bookingsError, setBookingsError] = useState('')
+  const [liveAnnouncements, setLiveAnnouncements] = useState([])
   const campusGalleryRef = useRef(null)
   useEffect(() => {
     if (preview) return
@@ -78,8 +79,23 @@ function UserOverview({ user, preview, onNavigate }) {
       .finally(() => { if (active) setBookingsLoading(false) })
     return () => { active = false }
   }, [preview])
+  useEffect(() => {
+    if (preview) return undefined
+    let active = true
+    const refresh = () => apiRequest('/notifications/mine').then(items => {
+      if (active) setLiveAnnouncements((Array.isArray(items) ? items : []).filter(item => item.notificationType === 'Announcement').slice(0, 3))
+    }).catch(() => {})
+    refresh()
+    const timer = window.setInterval(refresh, 30000)
+    return () => { active = false; window.clearInterval(timer) }
+  }, [preview])
   const pendingCount = liveBookings.filter(booking => ['Submitted', 'UnderReview', 'NeedsCorrection'].includes(booking.bookingStatus)).length
-  const upcomingCount = liveBookings.filter(booking => booking.bookingStatus === 'Approved' && booking.schedule?.scheduleDate >= new Date().toISOString().slice(0, 10)).length
+  const today = new Date().toISOString().slice(0, 10)
+  const upcomingCount = liveBookings.filter(booking => {
+    if (!['Approved', 'Confirmed', 'Ready'].includes(booking.bookingStatus)) return false
+    const schedules = booking.schedules?.length ? booking.schedules : booking.schedule ? [booking.schedule] : []
+    return schedules.some(schedule => (schedule.scheduleDate || schedule.ScheduleDate || '') >= today)
+  }).length
   const monthlyCount = liveBookings.filter(booking => booking.schedule?.scheduleDate?.slice(0, 7) === new Date().toISOString().slice(0, 7)).length
   const scrollCampusGallery = direction => campusGalleryRef.current?.scrollBy({ left: direction * 420, behavior: 'smooth' })
   return <div className="user-home-content">
@@ -114,7 +130,7 @@ function UserOverview({ user, preview, onNavigate }) {
     </section>
 
     <section className="user-stat-grid" aria-label="Booking summary">
-      <article className="user-stat-card"><p>Upcoming Bookings</p><strong className="user-stat-green">{preview ? '1 Active' : bookingsLoading ? '…' : `${upcomingCount} Active`}</strong><small>{preview ? 'Next event: Dec 2' : bookingsError || 'Approved future reservations'}</small></article>
+      <article className="user-stat-card"><p>Upcoming Bookings</p><strong className="user-stat-green">{preview ? '1 Active' : bookingsLoading ? '…' : `${upcomingCount} Active`}</strong><small>{preview ? 'Next event: Dec 2' : bookingsError || 'Confirmed future reservations'}</small></article>
       <article className="user-stat-card"><p>Pending Requests</p><strong className="user-stat-gold">{preview ? '2 Requests' : bookingsLoading ? '…' : `${pendingCount} Requests`}</strong><small>{preview ? 'Awaiting staff review' : 'Awaiting staff review'}</small></article>
       <article className="user-stat-card"><p>Total Monthly Bookings</p><strong className="user-stat-blue">{preview ? '14 Bookings' : bookingsLoading ? '…' : `${monthlyCount} Bookings`}</strong><small>{preview ? `Student & organization events · ${monthName}` : `Gym bookings · ${monthName}`}</small></article>
     </section>
@@ -133,7 +149,7 @@ function UserOverview({ user, preview, onNavigate }) {
         {preview ? <div className="user-announcement-list">
           <div className="user-announcement-card"><div><span className="announcement-tag tag-maintenance">Maintenance</span><small>Today</small></div><strong>Gym Floor Repainting Schedule</strong><p>The facility will undergo maintenance and repainting. Bookings may be suspended during the work.</p></div>
           <div className="user-announcement-card"><div><span className="announcement-tag tag-advisory">Advisory</span><small>Today</small></div><strong>Equipment Security Protocol</strong><p>Please sign the equipment log before and after using school gear.</p></div>
-        </div> : <div className="user-home-empty"><Icon name="fa-bullhorn" /><strong>No announcements yet</strong><span>Campus advisories will appear here.</span></div>}
+        </div> : liveAnnouncements.length ? <div className="user-announcement-list">{liveAnnouncements.map(item => <button type="button" className={`user-announcement-card ${!item.isRead ? 'is-unread' : ''}`} key={item.id} onClick={() => onNavigate('notifications')}><div><span className="announcement-tag tag-advisory">{!item.isRead ? 'New' : 'Announcement'}</span><small>{new Date(item.dateCreated).toLocaleDateString()}</small></div><strong>{item.notificationTitle}</strong><p>{item.notificationMessage}</p></button>)}</div> : <div className="user-home-empty"><Icon name="fa-bullhorn" /><strong>No announcements yet</strong><span>Campus advisories will appear here.</span></div>}
       </article>
     </section>
   </div>
@@ -337,6 +353,8 @@ function UserCalendar({ onNavigate, preview }) {
 
 function UserFeedback({ onNavigate, preview }) {
   const [feedbacks, setFeedbacks] = useState(() => preview ? initialFeedbackRecords : [])
+  const [loadingFeedback, setLoadingFeedback] = useState(!preview)
+  const [submittingFeedback, setSubmittingFeedback] = useState(false)
   const [form, setForm] = useState({
     type: '',
     experience: 'Excellent',
@@ -344,9 +362,44 @@ function UserFeedback({ onNavigate, preview }) {
     details: preview ? 'The gym was well-ventilated today. The basketball hoops were perfectly aligned, and the floor was clean. However, the water fountain near the entrance was out of order.' : '',
   })
   const [photos, setPhotos] = useState([])
+  const photoUrlsRef = useRef([])
   const [isReadingPhotos, setIsReadingPhotos] = useState(false)
   const [notice, setNotice] = useState('')
   const [submittedFeedback, setSubmittedFeedback] = useState(null)
+
+  useEffect(() => {
+    if (preview) return
+    let active = true
+    const objectUrls = []
+    setLoadingFeedback(true)
+    apiRequest('/feedback/mine')
+      .then(async items => {
+        if (!active) return
+        const mappedItems = await Promise.all((Array.isArray(items) ? items : []).map(async item => ({
+          id: item.feedbackId,
+          title: item.feedbackType,
+          detail: item.message,
+          status: item.feedbackStatus === 'Visible' ? 'Submitted' : item.feedbackStatus,
+          date: new Date(item.dateSubmitted).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+          adminResponse: item.adminResponse,
+          photos: (await Promise.all((item.photoIds || []).map(async photoId => {
+            try {
+              const url = await fetchApiAsset(`/feedback/photos/${photoId}`)
+              objectUrls.push(url)
+              return url
+            } catch { return '' }
+          }))).filter(Boolean),
+        })))
+        if (!active) { objectUrls.forEach(URL.revokeObjectURL); return }
+        photoUrlsRef.current.forEach(URL.revokeObjectURL)
+        photoUrlsRef.current = objectUrls
+        setFeedbacks(mappedItems)
+        setNotice('')
+      })
+      .catch(error => { if (active) setNotice(error.message || 'Could not load your submitted feedback.') })
+      .finally(() => { if (active) setLoadingFeedback(false) })
+    return () => { active = false; objectUrls.forEach(URL.revokeObjectURL) }
+  }, [preview])
 
   const handlePhotoSelection = async event => {
     const selected = Array.from(event.target.files || [])
@@ -374,7 +427,7 @@ function UserFeedback({ onNavigate, preview }) {
     const results = await Promise.all(filesToRead.map(file => new Promise(resolve => {
       const reader = new FileReader()
       reader.onload = () => resolve(typeof reader.result === 'string'
-        ? { photo: { dataUrl: reader.result, id: `${Date.now()}-${file.name}` } }
+        ? { photo: { dataUrl: reader.result, fileName: file.name, id: `${Date.now()}-${file.name}` } }
         : { error: `Could not read ${file.name}. Please choose another photo.` })
       reader.onerror = () => resolve({ error: `Could not read ${file.name}. Please choose another photo.` })
       reader.readAsDataURL(file)
@@ -386,7 +439,7 @@ function UserFeedback({ onNavigate, preview }) {
     setIsReadingPhotos(false)
   }
 
-  const submitFeedback = event => {
+  const submitFeedback = async event => {
     event.preventDefault()
     const result = {
       type: form.type.trim(),
@@ -396,16 +449,36 @@ function UserFeedback({ onNavigate, preview }) {
       date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
       photos: photos.length,
     }
-    const record = {
-      id: `FB-${Date.now()}`,
-      title: result.type,
-      detail: result.details,
-      status: 'Pending Review',
-      date: 'Just now',
-    }
-    setFeedbacks(current => [record, ...current])
-    setSubmittedFeedback(result)
     setNotice('')
+    if (preview) {
+      setFeedbacks(current => [{ id: `FB-${Date.now()}`, title: result.type, detail: result.details, status: 'Pending Review', date: 'Just now', photos: photos.map(photo => photo.dataUrl) }, ...current])
+      setSubmittedFeedback(result)
+      return
+    }
+    setSubmittingFeedback(true)
+    try {
+      const saved = await apiRequest('/feedback', {
+        method: 'POST',
+        body: {
+          feedbackType: result.type,
+          experience: result.experience,
+          cleanliness: result.cleanliness,
+          details: result.details,
+          photos: photos.map(photo => ({
+            fileName: photo.fileName || 'facility-photo',
+            contentType: photo.dataUrl.match(/^data:(image\/(?:png|jpeg));base64,/)?.[1] || 'image/jpeg',
+            dataBase64: photo.dataUrl.split(',')[1] || '',
+          })),
+        },
+      })
+      const savedRow = { id: saved.feedbackId, title: saved.feedbackType, detail: saved.message, status: 'Submitted', date: 'Just now', photos: photos.map(photo => photo.dataUrl) }
+      setFeedbacks(current => [savedRow, ...current])
+      setSubmittedFeedback(result)
+    } catch (error) {
+      setNotice(error.message || 'Could not save your feedback. Please try again.')
+    } finally {
+      setSubmittingFeedback(false)
+    }
   }
 
   const resetForm = () => {
@@ -423,14 +496,14 @@ function UserFeedback({ onNavigate, preview }) {
   if (submittedFeedback) return <section className="user-feedback-success">
     <span className="user-feedback-success-icon"><Icon name="fa-check" /></span>
     <h2>Feedback Submitted!</h2>
-    <p>The feedback service is not connected yet, so this submission has not been sent to Admin or saved to your account.</p>
+    <p>{preview ? 'This is a preview only; no feedback was saved.' : 'Your feedback was saved to your account and sent to Admin for review.'}</p>
     <article className="user-feedback-summary">
       <h3>Feedback Summary</h3>
       <div><small>FEEDBACK</small><strong>{submittedFeedback.type}</strong></div>
-      <div><small>SESSION TYPE</small><strong>Basketball Session</strong></div>
       <div><small>OVERALL EXPERIENCE</small><strong>{submittedFeedback.experience}</strong></div>
       <div><small>CLEANLINESS</small><strong>{submittedFeedback.cleanliness}</strong></div>
       <div><small>SUBMITTED</small><strong>{submittedFeedback.date}</strong></div>
+      <div className="user-feedback-summary-details"><small>YOUR FEEDBACK</small><strong>{submittedFeedback.details}</strong></div>
       {submittedFeedback.photos > 0 && <div><small>PHOTOS</small><strong>{submittedFeedback.photos} photo{submittedFeedback.photos === 1 ? '' : 's'}</strong></div>}
     </article>
     <div className="user-feedback-success-actions"><button type="button" className="user-feedback-secondary" onClick={() => onNavigate('overview')}>Back to Home</button><button type="button" className="user-feedback-primary" onClick={resetForm}>Submit Another</button></div>
@@ -439,26 +512,28 @@ function UserFeedback({ onNavigate, preview }) {
   return <div className="user-feedback-layout">
     <form className="user-feedback-form" onSubmit={submitFeedback}>
       <header><h2>Share Your Gym Experience</h2><p>Send ratings, suggestions, booking concerns, or facility issues. Admin reviews submissions and assigns maintenance work when needed.</p></header>
-      <label className="user-feedback-field">Feedback Type <b>*</b><input value={form.type} onChange={event => setForm(current => ({ ...current, type: event.target.value }))} placeholder="e.g., General, Suggestion, Booking, Cleanliness, Equipment" required /></label>
+      <label className="user-feedback-field">Feedback Type <b>*</b><input maxLength={50} value={form.type} onChange={event => setForm(current => ({ ...current, type: event.target.value }))} placeholder="e.g., General, Suggestion, Booking, Cleanliness, Equipment" required /></label>
       <div className="user-feedback-rating-grid">
         <label className="user-feedback-field">Overall Experience <b>*</b><select value={form.experience} onChange={event => setForm(current => ({ ...current, experience: event.target.value }))}><option>Excellent</option><option>Good</option><option>Fair</option><option>Poor</option></select></label>
         <label className="user-feedback-field">Cleanliness <b>*</b><select value={form.cleanliness} onChange={event => setForm(current => ({ ...current, cleanliness: event.target.value }))}><option>Very Clean</option><option>Clean</option><option>Fair</option><option>Needs Attention</option></select></label>
       </div>
-      <label className="user-feedback-field">Detailed Feedback <b>*</b><textarea value={form.details} onChange={event => setForm(current => ({ ...current, details: event.target.value }))} placeholder="Tell us about your experience or suggestions..." rows="4" required /></label>
+      <label className="user-feedback-field">Detailed Feedback <b>*</b><textarea maxLength={4000} value={form.details} onChange={event => setForm(current => ({ ...current, details: event.target.value }))} placeholder="Tell us about your experience or suggestions..." rows="4" required /></label>
       <div className="user-feedback-photo-section">
         <span>Photos of Facility (Optional)</span>
         {photos.length > 0 && <div className="user-feedback-photos">{photos.map((photo, index) => <article key={photo.id}><img src={photo.dataUrl} alt={`Feedback attachment ${index + 1}`} /><div><button type="button" aria-label={`Remove photo ${index + 1}`} onClick={() => setPhotos(current => current.filter((_, photoIndex) => photoIndex !== index))}><Icon name="fa-trash" /></button></div></article>)}</div>}
         {photos.length < 3 && <label className="user-feedback-upload"><input type="file" accept="image/png,image/jpeg" multiple disabled={isReadingPhotos} onChange={handlePhotoSelection} /><Icon name="fa-upload" /><strong>{isReadingPhotos ? 'Loading photos…' : 'Upload photos of the gym'}</strong><small>PNG, JPG up to 10MB (Max 3 files)</small></label>}
       </div>
       {notice && <p className="user-feedback-notice" role="status">{notice}</p>}
-      <footer><p>Admin reviews feedback and assigns facility issues to maintenance staff when needed.</p><button type="submit" className="user-feedback-primary">Submit</button></footer>
+      <footer><p>Admin reviews feedback and assigns facility issues to maintenance staff when needed.</p><button type="submit" className="user-feedback-primary" disabled={submittingFeedback || isReadingPhotos}>{submittingFeedback ? 'Submitting…' : 'Submit'}</button></footer>
     </form>
     <aside className="user-feedback-history">
       <h2>My Submitted Feedback</h2>
-      <div>{feedbacks.length ? feedbacks.map(item => <article key={item.id}>
+      <div>{loadingFeedback ? <p className="user-feedback-notice" role="status">Loading submitted feedback…</p> : feedbacks.length ? feedbacks.map(item => <article key={item.id}>
         <div><span className={`feedback-status feedback-status-${item.status.toLowerCase().replace(/\s+/g, '-')}`}>{item.status}</span><time>{item.date}</time></div>
         <strong>{item.title}</strong><p>{item.detail}</p>
-      </article>) : <p className="user-feedback-notice">No feedback submitted from this account yet. The feedback service is not connected, so submissions are not retained after leaving this page.</p>}</div>
+        {item.photos?.length > 0 && <div className="user-feedback-photos">{item.photos.map((photo, index) => <img key={`${photo}-${index}`} src={photo} alt={`Facility feedback attachment ${index + 1}`} />)}</div>}
+        {item.adminResponse && <p className="user-feedback-admin-response"><strong>Admin response:</strong> {item.adminResponse}</p>}
+      </article>) : <p className="user-feedback-notice">No feedback has been submitted from this account yet.</p>}</div>
     </aside>
   </div>
 }
@@ -559,8 +634,10 @@ export default function UserDashboard({ user, onLogout, onUserUpdate, preview = 
   useEffect(() => {
     if (preview) return undefined
     let active = true
-    apiRequest('/notifications/mine').then(items => { if (active) setLiveUnreadNotifications((Array.isArray(items) ? items : []).filter(item => !item.isRead).length) }).catch(() => {})
-    return () => { active = false }
+    const refresh = () => apiRequest('/notifications/mine').then(items => { if (active) setLiveUnreadNotifications((Array.isArray(items) ? items : []).filter(item => !item.isRead).length) }).catch(() => {})
+    refresh()
+    const timer = window.setInterval(refresh, 30000)
+    return () => { active = false; window.clearInterval(timer) }
   }, [preview, activeSection])
   const selectedSection = userSections.some(section => section.id === activeSection) ? activeSection : 'overview'
   const calendarPage = selectedSection === 'calendar'
@@ -573,7 +650,7 @@ export default function UserDashboard({ user, onLogout, onUserUpdate, preview = 
   let page
   if (selectedSection === 'overview') page = <UserOverview user={user} preview={preview} onNavigate={navigate} />
   else if (selectedSection === 'book') page = <BookingDetailsPage key={draftVersion} user={user} preview={preview} onBack={() => navigate('overview')} onSubmitted={() => setBookingSubmitted(true)} bookingDraft={bookingDraft} />
-  else if (selectedSection === 'my-bookings') page = <MyBookingsPage preview={preview} sampleBookings={sampleBookings} />
+  else if (selectedSection === 'my-bookings') page = <MyBookingsPage preview={preview} sampleBookings={sampleBookings} onNavigate={navigate} />
   else if (selectedSection === 'notifications') page = <NotificationsPage
     preview={preview}
     notifications={notifications}

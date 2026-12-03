@@ -1,9 +1,71 @@
 import { useEffect, useRef, useState } from 'react'
-import { authRequest } from '../services/authApi'
+import { authRequest, fetchAuthAsset } from '../services/authApi'
+import ProfilePhotoViewer from './ProfilePhotoViewer'
 import '../styles/UserDashboard.css'
 
 function Icon({ name }) {
   return <i className={`fa-solid ${name}`} aria-hidden="true" />
+}
+
+function legacyProfilePhoto(user) {
+  try {
+    return [user.userId, user.email]
+      .filter(Boolean)
+      .map(id => localStorage.getItem(`kalampusan.profile-photo.${id}`))
+      .find(Boolean) || ''
+  } catch { return '' }
+}
+
+function clearLegacyProfilePhoto(user) {
+  try {
+    [user.userId, user.email].filter(Boolean).forEach(id => localStorage.removeItem(`kalampusan.profile-photo.${id}`))
+  } catch { /* Legacy browser storage may be unavailable. */ }
+}
+
+function legacyPreferences(user) {
+  try {
+    const stored = localStorage.getItem(`kalampusan.profile-preferences.${user.userId || user.email}`)
+    return stored ? JSON.parse(stored) : null
+  } catch { return null }
+}
+
+function clearLegacyPreferences(user) {
+  try { localStorage.removeItem(`kalampusan.profile-preferences.${user.userId || user.email}`) } catch { /* Legacy browser storage may be unavailable. */ }
+}
+
+function legacyPhotoAsJpeg(dataUrl) {
+  if (dataUrl.startsWith('data:image/jpeg;base64,')) return Promise.resolve(dataUrl)
+  return new Promise((resolve, reject) => {
+    const image = new Image()
+    image.onload = () => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 512
+      canvas.height = 512
+      const context = canvas.getContext('2d')
+      if (!context) return reject(new Error('Photo conversion is unavailable.'))
+      const scale = Math.max(512 / image.naturalWidth, 512 / image.naturalHeight)
+      const cropWidth = 512 / scale
+      const cropHeight = 512 / scale
+      const cropX = (image.naturalWidth - cropWidth) / 2
+      const cropY = (image.naturalHeight - cropHeight) / 2
+      context.drawImage(image, cropX, cropY, cropWidth, cropHeight, 0, 0, 512, 512)
+      resolve(canvas.toDataURL('image/jpeg', 0.88))
+    }
+    image.onerror = () => reject(new Error('The saved browser photo could not be converted.'))
+    image.src = dataUrl
+  })
+}
+
+const profilePhotoSyncs = new Map()
+
+function syncLocalProfilePhoto(userKey, dataUrl) {
+  const key = String(userKey)
+  if (profilePhotoSyncs.has(key)) return profilePhotoSyncs.get(key)
+  const sync = authRequest('/profile/photo', { body: { dataUrl } }).then(() => fetchAuthAsset('/profile/photo'))
+  profilePhotoSyncs.set(key, sync)
+  return sync.finally(() => {
+    if (profilePhotoSyncs.get(key) === sync) profilePhotoSyncs.delete(key)
+  })
 }
 
 function ProfilePhotoEditor({ source, onCancel, onSave }) {
@@ -44,7 +106,8 @@ function ProfilePhotoEditor({ source, onCancel, onSave }) {
     }
   }
 
-  const saveCrop = () => {
+  const [savingPhoto, setSavingPhoto] = useState(false)
+  const saveCrop = async () => {
     if (!imageRef.current || !dimensions) return
     try {
       const outputSize = 512
@@ -57,9 +120,13 @@ function ProfilePhotoEditor({ source, onCancel, onSave }) {
       const sourceStartY = (cropStart - imageTop) / scale
       const sourceSize = cropSize / scale
       context.drawImage(imageRef.current, sourceStartX, sourceStartY, sourceSize, sourceSize, 0, 0, outputSize, outputSize)
-      if (onSave(canvas.toDataURL('image/jpeg', 0.88)) === false) setError('This photo could not be saved in your browser. Try a smaller image.')
+      setSavingPhoto(true)
+      const saved = await onSave(canvas.toDataURL('image/jpeg', 0.88))
+      if (saved === false) setError('This photo could not be saved. Please try again.')
     } catch (cropError) {
       setError(cropError.message || 'Could not save this profile photo.')
+    } finally {
+      setSavingPhoto(false)
     }
   }
 
@@ -108,7 +175,7 @@ function ProfilePhotoEditor({ source, onCancel, onSave }) {
         <output>{zoom.toFixed(1)}×</output>
       </label>
       {error && <p className="profile-photo-editor-error" role="alert">{error}</p>}
-      <footer><button type="button" className="profile-photo-cancel" onClick={onCancel}>Cancel</button><button type="button" className="user-profile-save" onClick={saveCrop} disabled={!dimensions}>Save Photo</button></footer>
+      <footer><button type="button" className="profile-photo-cancel" onClick={onCancel} disabled={savingPhoto}>Cancel</button><button type="button" className="user-profile-save" onClick={saveCrop} disabled={!dimensions || savingPhoto}>{savingPhoto ? 'Saving…' : 'Save Photo'}</button></footer>
     </section>
   </div>
 }
@@ -116,25 +183,83 @@ function ProfilePhotoEditor({ source, onCancel, onSave }) {
 export default function Profile({ user, preview, onUserUpdate, view, setView, role = 'User', organizationContent }) {
   const [passwordVisible, setPasswordVisible] = useState({ current: false, next: false, confirm: false })
   const [editing, setEditing] = useState(false)
-  const [photo, setPhoto] = useState(() => { try { return localStorage.getItem(`kalampusan.profile-photo.${user.userId || user.email}`) || '' } catch { return '' } })
+  const [photo, setPhoto] = useState('')
+  useEffect(() => {
+    if (preview) return undefined
+    let active = true
+    let objectUrl = ''
+    const loadOrRestorePhoto = async () => {
+      try {
+        objectUrl = await fetchAuthAsset('/profile/photo')
+        clearLegacyProfilePhoto(user)
+        if (active) setPhoto(objectUrl)
+        else URL.revokeObjectURL(objectUrl)
+        return
+      } catch { /* Older profile photos may still be stored in this browser. */ }
+      const localPhoto = legacyProfilePhoto(user)
+      if (!localPhoto.startsWith('data:image/')) return
+      try {
+        objectUrl = await syncLocalProfilePhoto(user.userId || user.email, await legacyPhotoAsJpeg(localPhoto))
+        clearLegacyProfilePhoto(user)
+        if (active) {
+          setPhoto(objectUrl)
+          window.dispatchEvent(new CustomEvent('kalampusan:profile-photo', { detail: objectUrl }))
+        } else URL.revokeObjectURL(objectUrl)
+      } catch { /* Keep showing the local copy; a later visit can retry the sync. */ }
+    }
+    loadOrRestorePhoto()
+    return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl) }
+  }, [preview, user.userId, user.email])
   const [pendingPhoto, setPendingPhoto] = useState('')
   const [notice, setNotice] = useState('')
   const [noticeType, setNoticeType] = useState('success')
   const [saving, setSaving] = useState(false)
   const [details, setDetails] = useState({ fullName: user.fullName || '', address: user.address || '', contactNumber: user.contactNumber || '', programDepartment: user.programDepartment || '' })
-  const [preferences, setPreferences] = useState(() => {
-    try { return { language: 'English (United States)', theme: 'System Adaptive (Light Theme)', emailUpdates: true, maintenanceAlerts: true, eventReminders: false, ...JSON.parse(localStorage.getItem(`kalampusan.profile-preferences.${user.userId || user.email}`) || '{}') } }
-    catch { return { language: 'English (United States)', theme: 'System Adaptive (Light Theme)', emailUpdates: true, maintenanceAlerts: true, eventReminders: false } }
-  })
+  const [preferences, setPreferences] = useState({ emailUpdates: true, maintenanceAlerts: true, eventReminders: false })
+  const [savingPreferences, setSavingPreferences] = useState(false)
+  const [preferencesLoaded, setPreferencesLoaded] = useState(preview)
   const passwordFields = [
     { id: 'current', label: 'Current Password' },
     { id: 'next', label: 'New Password' },
     { id: 'confirm', label: 'Confirm Password' },
   ]
 
-  const savePreferences = next => {
-    setPreferences(next)
-    try { localStorage.setItem(`kalampusan.profile-preferences.${user.userId || user.email}`, JSON.stringify(next)) } catch { /* Preferences stay available for this session. */ }
+  useEffect(() => {
+    if (preview) return undefined
+    let active = true
+    const loadPreferences = async () => {
+      try {
+        const result = await authRequest('/profile/preferences', { method: 'GET' })
+        let next = result.preferences || { emailUpdates: true, maintenanceAlerts: true, eventReminders: false }
+        if (!result.configured) {
+          const oldPreferences = legacyPreferences(user)
+          if (oldPreferences) {
+            next = { ...next, ...oldPreferences }
+            await authRequest('/profile/preferences', { method: 'PUT', body: next })
+          }
+        }
+        clearLegacyPreferences(user)
+        if (active) setPreferences(next)
+      } catch { /* Keep the toggles disabled until preferences can be loaded from the database. */ }
+      finally { if (active) setPreferencesLoaded(true) }
+    }
+    loadPreferences()
+    return () => { active = false }
+  }, [preview, user.userId, user.email])
+
+  const savePreferences = async next => {
+    if (preview) { setPreferences(next); return }
+    setSavingPreferences(true)
+    try {
+      const result = await authRequest('/profile/preferences', { method: 'PUT', body: next })
+      setPreferences(result.preferences || next)
+      clearLegacyPreferences(user)
+      setNoticeType('success')
+      setNotice('Notification preferences saved to your account.')
+    } catch (error) {
+      setNoticeType('error')
+      setNotice(error.message || 'Could not save notification preferences. Please try again.')
+    } finally { setSavingPreferences(false) }
   }
   const handlePhoto = event => {
     const file = event.target.files?.[0]
@@ -151,18 +276,19 @@ export default function Profile({ user, preview, onUserUpdate, view, setView, ro
     reader.onerror = () => { setNoticeType('error'); setNotice('This image could not be read. Please choose another photo.') }
     reader.readAsDataURL(file)
   }
-  const savePhoto = image => {
+  const savePhoto = async image => {
     try {
-      localStorage.setItem(`kalampusan.profile-photo.${user.userId || user.email}`, image)
+      if (!preview) await authRequest('/profile/photo', { body: { dataUrl: image } })
+      if (!preview) clearLegacyProfilePhoto(user)
       setPhoto(image)
       window.dispatchEvent(new CustomEvent('kalampusan:profile-photo', { detail: image }))
       setPendingPhoto('')
       setNoticeType('success')
-      setNotice('Profile picture updated on this device.')
+      setNotice(preview ? 'Profile picture updated in preview.' : 'Profile picture updated and saved to your account.')
       return true
     } catch {
       setNoticeType('error')
-      setNotice('This image could not be saved in this browser. Try another photo.')
+      setNotice('This image could not be saved to your account. Please try again.')
       return false
     }
   }
@@ -193,10 +319,10 @@ export default function Profile({ user, preview, onUserUpdate, view, setView, ro
     finally { setSaving(false) }
   }
 
-  return <section className={`user-profile-page user-profile-page-${view}${role === 'Operator' ? ' user-profile-page-operator' : ''}`}>
+  return <section className={`user-profile-page user-profile-page-${role.toLowerCase()} user-profile-page-${view}${role === 'Operator' ? ' user-profile-page-operator' : ''}`}>
     {view !== 'overview' && <div className="user-profile-subpage-heading"><button type="button" className="user-profile-back-button" onClick={() => { setEditing(false); setView('overview') }} aria-label="Back to My Profile"><Icon name="fa-arrow-left" /></button><div><h2>{view === 'password' ? 'Change Password' : 'Change Profile Details'}</h2><p>{view === 'password' ? 'Choose a new password to keep your account secure.' : 'Update your account information below.'}</p></div></div>}
     <section className="user-profile-banner">
-      <div className="user-profile-picture-wrap">{photo ? <img src={photo} alt="Profile" className="user-profile-picture" /> : <span className="user-profile-picture user-profile-initials">{(user.fullName || 'User').split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase()}</span>}
+      <div className="user-profile-picture-wrap">{photo ? <ProfilePhotoViewer src={photo} alt="Profile photo" className="user-profile-picture" /> : <span className="user-profile-picture user-profile-initials">{(user.fullName || 'User').split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase()}</span>}
         <label className="user-profile-photo-button" title="Change profile picture"><Icon name="fa-camera" /><span>Change photo</span><input type="file" accept="image/*" onChange={handlePhoto} aria-label="Choose a profile picture" /></label>
       </div>
       <div className="user-profile-identity"><div className="user-profile-name-row"><h2>{user.fullName || 'Campus User'}</h2><span className="user-profile-verified"><Icon name="fa-circle-check" /> {role === 'User' ? 'VERIFIED USER' : role.toUpperCase()}</span></div><p>{user.studentId ? `Student ID: ${user.studentId} · ` : ''}{user.programDepartment || (role === 'User' ? 'College of Technology · Bachelor of Science in Information Technology (BSIT)' : 'Campus Operations · Argao Campus')}</p><p>{role === 'User' ? (user.accountType === 'FacultyStaff' ? 'Faculty / Staff' : user.accountType || 'Student') : user.role || role}{user.organizationName ? ` · ${user.organizationName}` : ''}</p></div>
@@ -219,11 +345,8 @@ export default function Profile({ user, preview, onUserUpdate, view, setView, ro
         </form>
       </section>
       {role === 'User' && <section className="user-profile-card user-profile-preferences">
-        <h3>System Preferences</h3>
-        <label className="user-profile-detail-field"><span>Default Display Language</span><select value={preferences.language} onChange={event => savePreferences({ ...preferences, language: event.target.value })}><option>English (United States)</option><option>Filipino</option></select></label>
-        <label className="user-profile-detail-field"><span>Portal Theme Mode</span><select value={preferences.theme} onChange={event => savePreferences({ ...preferences, theme: event.target.value })}><option>System Adaptive (Light Theme)</option><option>Light Theme</option><option>Dark Theme</option></select></label>
-        <h4>Notification Rules</h4>
-        {[['emailUpdates', 'School Email Updates', 'Receive booking approvals and status logs immediately.'], ['maintenanceAlerts', 'Real-time Maintenance Alerts', 'Get urgent notifications on physical facility closures.'], ['eventReminders', 'Event Reminders', 'Receive a reminder email 2 hours before your schedule.']].map(([key, title, description]) => <label className="user-profile-toggle-row" key={key}><span><strong>{title}</strong><small>{description}</small></span><input type="checkbox" checked={preferences[key]} onChange={event => savePreferences({ ...preferences, [key]: event.target.checked })} /></label>)}
+        <h3>Notification Preferences</h3>
+        {[['emailUpdates', 'School Email Updates', 'Receive booking approvals and status logs immediately.'], ['maintenanceAlerts', 'Real-time Maintenance Alerts', 'Get urgent notifications on physical facility closures.'], ['eventReminders', 'Event Reminders', 'Receive a reminder email 2 hours before your schedule.']].map(([key, title, description]) => <label className="user-profile-toggle-row" key={key}><span><strong>{title}</strong><small>{description}</small></span><input type="checkbox" disabled={savingPreferences || (!preview && !preferencesLoaded)} checked={preferences[key]} onChange={event => savePreferences({ ...preferences, [key]: event.target.checked })} /></label>)}
       </section>}
     </div>
     {view === 'overview' && organizationContent}

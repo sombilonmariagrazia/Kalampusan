@@ -1,0 +1,41 @@
+using Kalampusan.Api.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace Kalampusan.Api.Services;
+
+public sealed class BookingDocumentService(KalampusanDbContext db)
+{
+    public async Task<byte[]> CreateApprovedPdfAsync(int bookingId, CancellationToken cancellationToken)
+    {
+        var booking = await db.Bookings.AsNoTracking()
+            .Include(item => item.Schedules).ThenInclude(schedule => schedule.Facility)
+            .SingleOrDefaultAsync(item => item.BookingId == bookingId, cancellationToken)
+            ?? throw new InvalidOperationException("Booking was not found while creating its approved document.");
+        if (booking.BookingStatus is not ("Confirmed" or "Ready" or "Completed"))
+            throw new InvalidOperationException("The approved booking document is available after the booking is confirmed.");
+
+        var organization = booking.OrganizationId is int organizationId
+            ? await db.Organizations.AsNoTracking().Where(item => item.OrganizationId == organizationId).Select(item => item.OrganizationName).SingleOrDefaultAsync(cancellationToken)
+            : booking.OrganizationDepartment;
+        var requesterEmail = await db.Users.AsNoTracking().Where(user => user.UserId == booking.UserId)
+            .Select(user => user.Email).SingleOrDefaultAsync(cancellationToken);
+        var approver = booking.ApprovedByUserId is int approverId
+            ? await db.Users.AsNoTracking().Where(user => user.UserId == approverId).Select(user => user.FullName).SingleOrDefaultAsync(cancellationToken) ?? "Administrator"
+            : "Administrator";
+        var deposit = await db.Payments.AsNoTracking().Where(payment => payment.BookingId == bookingId && payment.PaymentType == "Deposit")
+            .OrderByDescending(payment => payment.PaymentId).FirstOrDefaultAsync(cancellationToken);
+        var equipment = await (from detail in db.EquipmentRequestDetails.AsNoTracking()
+            join request in db.EquipmentRequests.AsNoTracking() on detail.RequestId equals request.RequestId
+            join item in db.Equipment.AsNoTracking() on detail.EquipmentId equals item.EquipmentId
+            where request.BookingId == bookingId
+            select new { item.EquipmentName, detail.QuantityRequested }).ToListAsync(cancellationToken);
+        var requestRemarks = await db.EquipmentRequests.AsNoTracking().Where(request => request.BookingId == bookingId)
+            .Select(request => request.Remarks).SingleOrDefaultAsync(cancellationToken);
+        var facilityRequests = requestRemarks?.Split("; Equipment:", StringSplitOptions.None)[0].Trim();
+        var scheduleRows = booking.Schedules.OrderBy(schedule => schedule.ScheduleDate).ThenBy(schedule => schedule.StartTime)
+            .Select(schedule => (schedule.ScheduleDate, schedule.StartTime, schedule.EndTime, schedule.Facility.FacilityName,
+                schedule.Remarks == "RangePurpose:Setup" ? "Setup" : "Event")).ToArray();
+        return BookingPdfDocument.Create(booking, booking.RequesterName, requesterEmail, organization, facilityRequests, approver, scheduleRows,
+            equipment.Select(item => (item.EquipmentName, item.QuantityRequested)).ToArray(), deposit);
+    }
+}

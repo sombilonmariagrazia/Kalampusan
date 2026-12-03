@@ -36,9 +36,6 @@ public sealed record BookingDecisionRequest(
     [property: Required] string Decision,
     [property: StringLength(500)] string? Note);
 
-public sealed record OperatorBookingNoteRequest(
-    [property: Required, StringLength(450, MinimumLength = 5)] string Note);
-
 public sealed record BookingCorrectionResponseRequest([property: Required, StringLength(1000, MinimumLength = 5)] string Response);
 public sealed record CancelBookingRequest([property: Required, StringLength(1000, MinimumLength = 5)] string Reason);
 public sealed record EquipmentFulfillmentRequest([property: Required, MinLength(1), MaxLength(100)] IReadOnlyList<EquipmentFulfillmentLineRequest> Details);

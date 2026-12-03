@@ -24,6 +24,7 @@ public sealed class KalampusanDbContext(DbContextOptions<KalampusanDbContext> op
     public DbSet<EquipmentRequestDetailRecord> EquipmentRequestDetails => Set<EquipmentRequestDetailRecord>();
     public DbSet<PaymentRecord> Payments => Set<PaymentRecord>();
     public DbSet<FeedbackRecord> Feedback => Set<FeedbackRecord>();
+    public DbSet<FeedbackPhotoRecord> FeedbackPhotos => Set<FeedbackPhotoRecord>();
     public DbSet<AnnouncementRecord> Announcements => Set<AnnouncementRecord>();
     public DbSet<NotificationRecord> Notifications => Set<NotificationRecord>();
     public DbSet<AuditLogRecord> AuditLogs => Set<AuditLogRecord>();
@@ -49,6 +50,8 @@ public sealed class KalampusanDbContext(DbContextOptions<KalampusanDbContext> op
             entity.Property(user => user.ProgramDepartment).HasMaxLength(150);
             entity.Property(user => user.Address).HasMaxLength(255);
             entity.Property(user => user.ContactNumber).HasMaxLength(30);
+            entity.Property(user => user.ProfilePhotoPath).HasMaxLength(255);
+            entity.Property(user => user.NotificationPreferencesJson).HasMaxLength(500);
             entity.Property(user => user.CreatedAtUtc).HasColumnName("CreatedAt");
             entity.Property(user => user.UpdatedAtUtc).HasColumnName("UpdatedAt");
             entity.Property(user => user.TermsAcceptedAtUtc).HasColumnName("TermsAcceptedAt");
@@ -271,10 +274,22 @@ public sealed class KalampusanDbContext(DbContextOptions<KalampusanDbContext> op
             entity.Property(feedback => feedback.DateSubmitted).HasColumnType("datetime2");
             entity.Property(feedback => feedback.FeedbackStatus).HasMaxLength(30).IsRequired();
             entity.Property(feedback => feedback.RespondedAt).HasColumnType("datetime2");
-            entity.HasIndex(feedback => new { feedback.UserId, feedback.BookingId, feedback.FeedbackType }).IsUnique();
+            entity.HasIndex(feedback => new { feedback.UserId, feedback.BookingId, feedback.FeedbackType }).IsUnique().HasFilter("[BookingId] IS NOT NULL");
             entity.HasOne<User>().WithMany().HasForeignKey(feedback => feedback.UserId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<BookingRecord>().WithMany().HasForeignKey(feedback => feedback.BookingId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<User>().WithMany().HasForeignKey(feedback => feedback.RespondedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<FeedbackPhotoRecord>(entity =>
+        {
+            entity.ToTable("FeedbackPhoto");
+            entity.HasKey(photo => photo.FeedbackPhotoId);
+            entity.Property(photo => photo.PhotoPath).HasMaxLength(500).IsRequired();
+            entity.Property(photo => photo.OriginalFileName).HasMaxLength(255);
+            entity.Property(photo => photo.ContentType).HasMaxLength(100);
+            entity.Property(photo => photo.DateUploaded).HasColumnType("datetime2");
+            entity.HasIndex(photo => photo.FeedbackId);
+            entity.HasOne<FeedbackRecord>().WithMany().HasForeignKey(photo => photo.FeedbackId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<AnnouncementRecord>(entity =>

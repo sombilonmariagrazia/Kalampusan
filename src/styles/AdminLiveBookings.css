@@ -131,8 +131,18 @@
   align-items: start;
 }
 
+.admin-live-booking-actions {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  align-content: start;
+}
+
 .admin-live-booking-info h3,
 .admin-live-booking-decision h3 { margin: 0 0 14px; color: #2c3d34; font-size: 17px; }
+
+.admin-live-booking-info,
+.admin-live-booking-decision { min-width: 0; padding: 18px; }
 
 .admin-live-booking-info dl {
   display: grid;
@@ -144,18 +154,23 @@
 
 .admin-live-booking-info dt { color: #718078; }
 .admin-live-booking-info dd { margin: 0; color: #2c3d34; font-weight: 600; overflow-wrap: anywhere; }
-.admin-live-booking-decision > p { color: #718078; font-size: 14px; line-height: 1.5; }
+.admin-live-booking-decision > p { margin: 0 0 12px; color: #718078; font-size: 14px; line-height: 1.5; }
+.admin-live-booking-decision > p + p { margin-top: -2px; }
+.admin-live-booking-detail .admin-field { gap: 7px; font-size: 12px; }
+.admin-live-booking-detail .admin-field > span { line-height: 1.4; }
+.admin-live-booking-detail .admin-field > span small { display: block; margin-top: 3px; color: #75847c; font-size: 11px; font-weight: 400; }
+.admin-live-booking-detail .admin-field input,
+.admin-live-booking-detail .admin-field textarea { width: 100%; min-height: 42px; padding: 10px 12px; border: 1px solid #dce5de; border-radius: 7px; outline: none; color: #334139; background: #fbfcfb; font: inherit; font-size: 13px; font-weight: 400; }
+.admin-live-booking-detail .admin-field textarea { min-height: 92px; resize: vertical; line-height: 1.5; }
+.admin-live-booking-detail .admin-field input:focus,
+.admin-live-booking-detail .admin-field textarea:focus { border-color: #176b4d; box-shadow: 0 0 0 3px rgb(23 107 77 / 10%); }
 .admin-live-booking-decision > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .admin-live-booking-decision button { min-height: 40px; border-radius: 8px; padding: 8px 14px; font: inherit; font-weight: 700; cursor: pointer; }
 .admin-live-booking-decision button:disabled { opacity: .6; cursor: wait; }
 .admin-live-booking-decision .admin-reject-button { border: 1px solid #c94a43; background: #fff; color: #a93630; }
 .admin-live-booking-decision .admin-approve-button { border: 1px solid #0d704c; background: #0d704c; color: #fff; }
-.admin-operator-notes { margin-top: 16px; padding: 18px 20px; }
-.admin-operator-notes h3 { margin: 0 0 12px; color: #2c3d34; font-size: 15px; }
-.admin-operator-notes ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.admin-operator-notes li { padding: 11px 12px; border: 1px solid #e6ece7; border-radius: 7px; background: #fbfdfb; }
-.admin-operator-notes li p { margin: 0; color: #46544b; font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-.admin-operator-notes li small { display: block; margin-top: 6px; color: #929d95; font-size: 10px; }
+.admin-live-booking-cancel { border-color: #ead9ca; }
+.admin-live-booking-cancel h3 { color: #855322; }
 
 @media (max-width: 900px) {
   .admin-live-booking-detail-grid { grid-template-columns: 1fr; }

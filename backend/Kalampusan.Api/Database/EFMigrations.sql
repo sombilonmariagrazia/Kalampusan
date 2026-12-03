@@ -160,6 +160,8 @@ BEGIN
         [ProgramDepartment] nvarchar(150) NULL,
         [Address] nvarchar(255) NULL,
         [ContactNumber] nvarchar(30) NULL,
+        [ProfilePhotoPath] nvarchar(255) NULL,
+        [NotificationPreferencesJson] nvarchar(500) NULL,
         [AccountStatus] nvarchar(30) NOT NULL,
         [EmailVerifiedAt] datetime2 NULL,
         [RoleId] int NOT NULL,

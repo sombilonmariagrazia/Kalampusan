@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
-import { apiRequest } from '../services/authApi'
+import { apiRequest, fetchApiAsset } from '../services/authApi'
 import DashboardSidebar from '../components/DashboardSidebar'
+import ProfilePhotoViewer from '../components/ProfilePhotoViewer'
 import Profile from '../components/Profile'
 import OrganizationsPage from './admin/OrganizationsPage'
 import FacilitySchedulingPage from './admin/FacilitySchedulingPage'
 import LiveBookingRequestsPage from './admin/LiveBookingRequestsPage'
 import AdminMaintenancePage from './admin/AdminMaintenancePage'
+import AdminFeedbackPage from './admin/AdminFeedbackPage'
 import AdminAnalyticsPage from './admin/AdminAnalyticsPage'
 import AdminCommunicationsPage from './admin/AdminCommunicationsPage'
 import '../styles/Dashboard.css'
@@ -23,6 +25,7 @@ const navigation = [
   { id: 'users', label: 'Users', icon: 'fa-users' },
   { id: 'organizations', label: 'Organizations', icon: 'fa-people-group' },
   { id: 'maintenance', label: 'Maintenance Reports', icon: 'fa-screwdriver-wrench' },
+  { id: 'feedback', label: 'Feedback Reports', icon: 'fa-comment-dots' },
   { id: 'analytics', label: 'Analytics', icon: 'fa-chart-column' },
   { id: 'notifications', label: 'Notifications', icon: 'fa-bell' },
   { id: 'profile', label: 'Profile', icon: 'fa-user' },
@@ -83,6 +86,7 @@ const pageTitles = {
   users: 'User Account Management',
   organizations: 'Organizations & Advisers',
   maintenance: 'Maintenance & Facility Issues',
+  feedback: 'Feedback Reports',
   analytics: 'Reports & Analytics',
   notifications: 'Administrative Notifications',
   profile: 'Admin Profile',
@@ -156,8 +160,11 @@ function BookingRequests({ requests, onOpenBookingRequests, onViewRequest, compa
 }
 
 function UsersSection({ users, loading, error, query, onNotice, onRefresh, onToggleAccountStatus, preview }) {
+  const [photoUrls, setPhotoUrls] = useState({})
   const [filter, setFilter] = useState('All Accounts')
   const [showOperatorForm, setShowOperatorForm] = useState(false)
+  const [accountToConfirm, setAccountToConfirm] = useState(null)
+  const [updatingAccount, setUpdatingAccount] = useState(false)
   const [operatorForm, setOperatorForm] = useState({ fullName: '', email: '', programDepartment: '' })
   const [operatorFormError, setOperatorFormError] = useState('')
   const [operatorFormNotice, setOperatorFormNotice] = useState('')
@@ -179,6 +186,38 @@ function UsersSection({ users, loading, error, query, onNotice, onRefresh, onTog
     return matchesQuery && matchesFilter
   })
 
+  useEffect(() => {
+    if (preview) return undefined
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') onRefresh()
+    }
+    window.addEventListener('focus', refreshWhenVisible)
+    document.addEventListener('visibilitychange', refreshWhenVisible)
+    window.addEventListener('kalampusan:profile-photo', refreshWhenVisible)
+    return () => {
+      window.removeEventListener('focus', refreshWhenVisible)
+      document.removeEventListener('visibilitychange', refreshWhenVisible)
+      window.removeEventListener('kalampusan:profile-photo', refreshWhenVisible)
+    }
+  }, [preview, onRefresh])
+
+  useEffect(() => {
+    if (preview) return undefined
+    let active = true
+    const loaded = []
+    Promise.all(users.filter(account => account.hasProfilePhoto).map(async account => {
+      try {
+        const url = await fetchApiAsset(`/admin/users/${account.userId}/profile-photo`)
+        loaded.push(url)
+        return [account.userId, url]
+      } catch { return [account.userId, ''] }
+    })).then(entries => {
+      if (active) setPhotoUrls(Object.fromEntries(entries.filter(([, url]) => url)))
+      else loaded.forEach(url => URL.revokeObjectURL(url))
+    })
+    return () => { active = false; loaded.forEach(url => URL.revokeObjectURL(url)) }
+  }, [users, preview])
+
   const createOperator = async event => {
     event.preventDefault()
     setOperatorFormError('')
@@ -197,6 +236,15 @@ function UsersSection({ users, loading, error, query, onNotice, onRefresh, onTog
     }
   }
 
+  const confirmAccountStatus = async event => {
+    event.preventDefault()
+    if (!accountToConfirm || updatingAccount) return
+    setUpdatingAccount(true)
+    const updated = await onToggleAccountStatus(accountToConfirm)
+    setUpdatingAccount(false)
+    if (updated) setAccountToConfirm(null)
+  }
+
   return <>
     <section className="admin-user-metrics">
       <MetricCard label="Total Users" value={loading ? '…' : users.length.toLocaleString()} note="Live account records" tone="dark" />
@@ -207,24 +255,36 @@ function UsersSection({ users, loading, error, query, onNotice, onRefresh, onTog
     <section className="admin-card admin-table-card admin-users-card">
       <div className="admin-user-toolbar">
         <div className="admin-user-filters">{filters.map(item => <button key={item} className={filter === item ? 'is-active' : ''} onClick={() => setFilter(item)}>{item}</button>)}</div>
-        <button className="admin-primary-button" disabled={preview} onClick={() => { if (preview) return onNotice('Preview only. Operator accounts can be created from the live Admin workspace.'); setShowOperatorForm(true); setOperatorFormError(''); setOperatorFormNotice('') }}>{preview ? 'Preview only' : '＋ Add Operator'}</button>
+        <div className="admin-user-toolbar-actions">
+          <button className="admin-outline-button" disabled={preview || loading} onClick={onRefresh}>Refresh</button>
+          <button className="admin-primary-button" disabled={preview} onClick={() => { if (preview) return onNotice('Preview only. Operator accounts can be created from the live Admin workspace.'); setShowOperatorForm(true); setOperatorFormError(''); setOperatorFormNotice('') }}>{preview ? 'Preview only' : '＋ Add Operator'}</button>
+        </div>
       </div>
       {error ? <p className="admin-empty-message" role="alert">{error}</p> : loading ? <p className="admin-empty-message">Loading users…</p> : filteredUsers.length ? <div className="admin-table-scroll">
         <table className="admin-users-table">
           <thead><tr><th>User Name</th><th>Email Address</th><th>Account Type</th><th>Access Role</th><th>Department / Affiliation</th><th>Status</th><th>Date Joined</th><th>Actions</th></tr></thead>
           <tbody>{filteredUsers.map(account => <tr key={account.userId}>
-            <td><span className="admin-user-cell"><span className="admin-user-avatar">{initials(account.fullName)}</span><strong>{account.fullName}</strong></span></td>
+            <td><span className="admin-user-cell">{photoUrls[account.userId] ? <ProfilePhotoViewer src={photoUrls[account.userId]} alt={`${account.fullName}'s profile photo`} className="admin-user-avatar admin-user-avatar-photo" /> : <span className="admin-user-avatar">{initials(account.fullName)}</span>}<strong>{account.fullName}</strong></span></td>
             <td>{account.email}</td>
             <td><span className={`admin-type-badge type-${account.accountType?.toLowerCase().replace(/[^a-z]+/g, '-')}`}>{account.accountType === 'FacultyStaff' ? 'Faculty / Staff' : account.accountType}</span></td>
             <td><span className="admin-role-badge">{account.role}</span></td>
             <td>{account.programDepartment || '—'}</td>
             <td><span className={`admin-status ${statusClass(account.accountStatus)}`}>{account.accountStatus}</span></td>
             <td>{account.createdAtUtc?.slice(0, 10) || '—'}</td>
-            <td><span className="admin-row-actions"><button aria-label={`View ${account.fullName}`} onClick={() => onNotice(`${account.fullName} · ${account.email} · ${account.role} · ${account.accountStatus}`)}><Icon name="fa-eye" /></button>{account.role !== 'Admin' && account.accountStatus !== 'PendingVerification' && <button aria-label={`${account.accountStatus === 'Suspended' ? 'Reactivate' : 'Suspend'} ${account.fullName}`} title={account.accountStatus === 'Suspended' ? 'Reactivate account' : 'Suspend account'} onClick={() => onToggleAccountStatus(account)}><Icon name={account.accountStatus === 'Suspended' ? 'fa-user-check' : 'fa-ban'} /></button>}</span></td>
+            <td><span className="admin-row-actions">{account.role !== 'Admin' && account.accountStatus !== 'PendingVerification' && <button aria-label={`${account.accountStatus === 'Suspended' ? 'Reactivate' : 'Suspend'} ${account.fullName}`} title={account.accountStatus === 'Suspended' ? 'Reactivate account' : 'Suspend account'} onClick={() => setAccountToConfirm(account)}><Icon name={account.accountStatus === 'Suspended' ? 'fa-user-check' : 'fa-ban'} /></button>}</span></td>
           </tr>)}</tbody>
         </table>
       </div> : <p className="admin-empty-message">No users match this filter.</p>}
     </section>
+    {accountToConfirm && <div className="admin-operator-modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !updatingAccount) setAccountToConfirm(null) }}>
+      <section className="admin-operator-modal" role="dialog" aria-modal="true" aria-labelledby="admin-account-status-title">
+        <header><div><p>ACCOUNT ACCESS</p><h2 id="admin-account-status-title">{accountToConfirm.accountStatus === 'Suspended' ? 'Reactivate account?' : 'Suspend account?'}</h2><span>{accountToConfirm.fullName} · {accountToConfirm.email}</span></div><button type="button" aria-label="Close" onClick={() => setAccountToConfirm(null)} disabled={updatingAccount}>×</button></header>
+        <form onSubmit={confirmAccountStatus}>
+          <p className="admin-operator-modal-note">{accountToConfirm.accountStatus === 'Suspended' ? 'This restores the account’s access to the portal.' : 'This prevents the account from signing in. You can reactivate it later.'}</p>
+          <footer><button type="button" className="admin-operator-cancel" onClick={() => setAccountToConfirm(null)} disabled={updatingAccount}>Cancel</button><button type="submit" className={accountToConfirm.accountStatus === 'Suspended' ? 'admin-primary-button' : 'admin-primary-button admin-confirm-danger'} disabled={updatingAccount}>{updatingAccount ? 'Updating…' : accountToConfirm.accountStatus === 'Suspended' ? 'Reactivate account' : 'Suspend account'}</button></footer>
+        </form>
+      </section>
+    </div>}
     {showOperatorForm && <div className="admin-operator-modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !creatingOperator) setShowOperatorForm(false) }}>
       <section className="admin-operator-modal" role="dialog" aria-modal="true" aria-labelledby="admin-operator-title">
         <header><div><p>ROLE-BASED ACCESS</p><h2 id="admin-operator-title">Create Operator account</h2><span>This account will use the same login page and open the Operator workspace.</span></div><button type="button" aria-label="Close" onClick={() => setShowOperatorForm(false)} disabled={creatingOperator}>×</button></header>
@@ -624,8 +684,10 @@ function NotificationsSection({ notifications, onClear, onMarkAllRead, onToggleR
 export default function AdminDashboard({ user, onLogout, preview = false }) {
   const [currentYear] = useState(() => new Date().getFullYear())
   const [profileUser, setProfileUser] = useState(user)
+  const [profilePhoto, setProfilePhoto] = useState('')
   const [users, setUsers] = useState(() => preview ? previewUsers : [])
   const [usersLoading, setUsersLoading] = useState(() => !preview)
+  const [hasLoadedUsers, setHasLoadedUsers] = useState(false)
   const [usersError, setUsersError] = useState('')
   const [overviewBookings, setOverviewBookings] = useState([])
   const [overviewMaintenanceCount, setOverviewMaintenanceCount] = useState(null)
@@ -636,6 +698,22 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
   const [assignmentReportId, setAssignmentReportId] = useState(null)
   const [activeSection, setActiveSection] = useState('overview')
   const [profileView, setProfileView] = useState('overview')
+  useEffect(() => {
+    const updatePhoto = event => setProfilePhoto(event.detail || savedProfilePhoto(user))
+    window.addEventListener('kalampusan:profile-photo', updatePhoto)
+    return () => window.removeEventListener('kalampusan:profile-photo', updatePhoto)
+  }, [user.userId, user.email])
+  useEffect(() => {
+    if (preview || !user.userId) return undefined
+    let active = true
+    let objectUrl = ''
+    fetchApiAsset(`/admin/users/${user.userId}/profile-photo`).then(url => {
+      objectUrl = url
+      if (active) setProfilePhoto(url)
+      else URL.revokeObjectURL(url)
+    }).catch(() => {})
+    return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl) }
+  }, [preview, user.userId])
   const [searchQuery, setSearchQuery] = useState('')
   const [notifications, setNotifications] = useState(() => preview ? initialNotifications : [])
   const [notice, setNotice] = useState('')
@@ -644,13 +722,15 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
 
   useEffect(() => {
     let cancelled = false
-    if (preview) return undefined
+    if (preview || (hasLoadedUsers && activeSection !== 'users')) return undefined
+    setUsersLoading(true)
+    setUsersError('')
     apiRequest('/admin/users')
       .then(data => { if (!cancelled) setUsers(Array.isArray(data) ? data : []) })
       .catch(error => { if (!cancelled) setUsersError(error.message) })
-      .finally(() => { if (!cancelled) setUsersLoading(false) })
+      .finally(() => { if (!cancelled) { setUsersLoading(false); setHasLoadedUsers(true) } })
     return () => { cancelled = true }
-  }, [preview])
+  }, [preview, activeSection, hasLoadedUsers])
 
   useEffect(() => {
     if (preview) return undefined
@@ -710,6 +790,12 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
       setUsersLoading(false)
     }
   }
+  useEffect(() => {
+    if (preview || activeSection !== 'users') return undefined
+    refreshUsers()
+    const timer = window.setInterval(refreshUsers, 30000)
+    return () => window.clearInterval(timer)
+  }, [activeSection, preview])
   const toggleAccountStatus = async account => {
     const nextStatus = account.accountStatus === 'Suspended' ? 'Active' : 'Suspended'
     setUsersError('')
@@ -717,8 +803,10 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
       await apiRequest(`/admin/users/${account.userId}/status`, { method: 'PUT', body: { accountStatus: nextStatus } })
       setNotice(`${account.fullName}'s account is now ${nextStatus.toLowerCase()}.`)
       await refreshUsers()
+      return true
     } catch (error) {
       setUsersError(error.message || 'Could not update the account status.')
+      return false
     }
   }
   const saveMaintenanceAssignment = (staff, note) => {
@@ -765,6 +853,7 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
   else if (activeSection === 'organizations') sectionContent = <OrganizationsPage />
   else if (activeSection === 'calendar') sectionContent = <CalendarSection preview={preview} />
   else if (activeSection === 'maintenance') sectionContent = preview ? <MaintenanceSection reports={reports} query={searchQuery} onView={() => {}} onAssign={() => {}} onNotice={setNotice} /> : <AdminMaintenancePage query={searchQuery} />
+  else if (activeSection === 'feedback') sectionContent = <AdminFeedbackPage query={searchQuery} />
   else if (activeSection === 'analytics') sectionContent = preview ? <AnalyticsSection onNotice={setNotice} /> : <AdminAnalyticsPage query={searchQuery} />
   else if (activeSection === 'notifications') sectionContent = preview ? <NotificationsSection notifications={notifications} onClear={() => setNotifications([])} onMarkAllRead={() => setNotifications(current => current.map(item => ({ ...item, unread: false })))} onToggleRead={handleNotificationRead} query={searchQuery} preview={preview} /> : <AdminCommunicationsPage query={searchQuery} onUnreadChange={updateAdminUnread} />
   else sectionContent = <Profile user={profileUser} preview={preview} onUserUpdate={updated => setProfileUser(current => ({ ...current, ...updated }))} view={profileView} setView={setProfileView} role="Admin" />
@@ -781,11 +870,11 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
     <section className="admin-main">
       <header className="admin-topbar">
         <button className="admin-menu-toggle" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(open => !open)}><Icon name="fa-bars" /></button>
-        <h1>{activeSection === 'overview' ? 'Administrative Overview' : activeSection === 'maintenance' ? 'Maintenance & Facility Health' : pageTitles[activeSection]}</h1>
+        <h1>{activeSection === 'overview' ? 'Administrative Overview' : activeSection === 'maintenance' ? 'Maintenance Reports' : pageTitles[activeSection]}</h1>
         <div className="admin-topbar-actions">
           <label className="admin-search"><Icon name="fa-magnifying-glass" /><input value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Search reports, codes, users..." aria-label="Search dashboard" /></label>
           <button className="admin-notification-button" aria-label="Open notifications" onClick={() => navigate('notifications')}><Icon name="fa-bell" />{unreadNotifications > 0 && <span>{unreadNotifications}</span>}</button>
-          <button className="admin-profile-button" onClick={() => navigate('profile')}><span className="admin-profile-avatar">{initials(profileUser.fullName)}</span><span><strong>{profileUser.fullName}</strong><small>{profileUser.programDepartment || 'Facilities Dept'}</small></span></button>
+          <div className="admin-profile-button">{profilePhoto ? <ProfilePhotoViewer src={profilePhoto} alt={`${profileUser.fullName}'s profile photo`} className="admin-profile-avatar" /> : <span className="admin-profile-avatar">{initials(profileUser.fullName)}</span>}<button className="admin-profile-text" type="button" onClick={() => navigate('profile')}><strong>{profileUser.fullName}</strong><small>{profileUser.programDepartment || 'Facilities Dept'}</small></button></div>
         </div>
       </header>
       <div className="admin-content">

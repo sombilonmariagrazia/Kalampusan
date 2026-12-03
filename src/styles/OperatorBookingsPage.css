@@ -2,7 +2,6 @@
 .operator-bookings-page .workspace-page-heading { align-items: flex-end; }
 .operator-booking-summary { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 0 0 15px; padding: 13px 16px; border: 1px solid #dce8df; border-radius: 9px; color: #6c7a70; background: #f1f7f2; font-size: 10px; }
 .operator-booking-summary strong { margin-right: 4px; color: #176b4d; font-size: 15px; }
-.operator-booking-notice { margin: 0 0 12px; padding: 10px 12px; border: 1px solid #dce8df; border-radius: 7px; color: #176b4d; background: #f1f7f2; font-size: 10px; }
 .operator-booking-layout { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
 .operator-booking-layout.has-selection { grid-template-columns: minmax(0, 1.3fr) minmax(300px, .7fr); }
 .operator-booking-list-panel { min-width: 0; overflow: hidden; }
@@ -32,20 +31,5 @@
 .operator-booking-facts > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-bottom: 1px solid #eef1ee; }
 .operator-booking-facts dt { color: #8b978f; font-size: 8px; }
 .operator-booking-facts dd { min-width: 0; margin: 0; color: #4d5a51; font-size: 9px; line-height: 1.5; overflow-wrap: anywhere; }
-.operator-feasibility-notes { padding-top: 4px; }
-.operator-feasibility-notes h3 { margin: 0; color: #344239; font-size: 11px; }
-.operator-feasibility-notes > div > p { margin: 4px 0 10px; color: #89958d; font-size: 8px; line-height: 1.5; }
-.operator-feasibility-notes ul { display: grid; max-height: 190px; gap: 7px; margin: 0 0 12px; padding: 0; overflow: auto; list-style: none; }
-.operator-feasibility-notes li { padding: 9px 10px; border: 1px solid #e7eee8; border-radius: 7px; background: #fbfdfb; }
-.operator-feasibility-notes li p { margin: 0; color: #4d5a51; font-size: 9px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-.operator-feasibility-notes li small, .operator-notes-empty { display: block; margin: 6px 0 0; color: #96a099; font-size: 8px; }
-.operator-feasibility-notes form { display: grid; gap: 7px; }
-.operator-feasibility-notes form label { color: #536157; font-size: 9px; font-weight: 650; }
-.operator-feasibility-notes textarea { width: 100%; min-height: 76px; resize: vertical; padding: 9px 10px; border: 1px solid #dce8df; border-radius: 7px; outline: 0; color: #344239; background: white; font: inherit; font-size: 9px; line-height: 1.5; }
-.operator-feasibility-notes textarea:focus { border-color: #5d9b78; box-shadow: 0 0 0 3px rgb(23 107 77 / 10%); }
-.operator-feasibility-notes form > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.operator-feasibility-notes form > div > small { color: #99a39c; font-size: 8px; }
-.operator-feasibility-notes .workspace-primary-button { min-height: 32px; padding: 0 11px; font-size: 9px; }
-.operator-feasibility-notes .workspace-primary-button:disabled { cursor: not-allowed; opacity: .5; }
 @media (max-width: 1050px) { .operator-booking-layout.has-selection { grid-template-columns: minmax(0, 1fr); } .operator-booking-detail { position: static; } }
 @media (max-width: 620px) { .operator-booking-summary { align-items: flex-start; flex-direction: column; gap: 5px; } .operator-booking-list-panel .workspace-panel-heading { align-items: flex-start; flex-direction: column; } .operator-booking-list-panel .workspace-search { width: 100%; } .operator-booking-detail { padding: 13px; } .operator-booking-facts > div { grid-template-columns: 82px minmax(0, 1fr); } }

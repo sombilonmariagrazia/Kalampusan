@@ -16,13 +16,37 @@ async function readResponseBody(response) {
 function getErrorMessage(data, status) {
   if (status >= 500) return 'The server could not complete the request. Check that the API is running and review its terminal logs.'
   const validationMessage = Object.values(data?.errors || {}).flat().find(Boolean)
-  const message = data?.message || data?.detail || validationMessage || data?.responseText
+  const responseText = data?.responseText || ''
+  const safeResponseText = responseText && !/(?:<!doctype\s+html|<html|Microsoft\.AspNetCore\.|System\.Text\.Json\.)/i.test(responseText) ? responseText : ''
+  const message = data?.message || data?.detail || validationMessage || safeResponseText
   if (message) return message
   return `Request failed (${status}). Please try again.`
 }
 
 export function setAccessToken(token) {
   accessToken = token
+}
+
+async function apiFetch(path, options = {}) {
+  const send = () => fetch(`${API_URL}/api${path}`, {
+    ...options,
+    credentials: 'include',
+    headers: {
+      ...options.headers,
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+    },
+  })
+
+  let response = await send()
+  if (response.status === 401) {
+    try {
+      await readAuthResponse()
+      response = await send()
+    } catch {
+      // Keep the original response so callers can show the API's 401 message.
+    }
+  }
+  return response
 }
 
 export async function authRequest(path, { body, method = 'POST' } = {}) {
@@ -48,12 +72,10 @@ export function fetchCurrentUser() {
 }
 
 export async function apiRequest(path, { method = 'GET', body } = {}) {
-  const response = await fetch(`${API_URL}/api${path}`, {
+  const response = await apiFetch(path, {
     method,
-    credentials: 'include',
     headers: {
       ...(body ? { 'Content-Type': 'application/json' } : {}),
-      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
   })
@@ -64,11 +86,29 @@ export async function apiRequest(path, { method = 'GET', body } = {}) {
   return data
 }
 
-export async function downloadApiFile(path, fallbackName) {
-  const response = await fetch(`${API_URL}/api${path}`, {
+export async function fetchApiAsset(path) {
+  const response = await apiFetch(path)
+  if (!response.ok) throw new Error(`Could not load image (${response.status}).`)
+  return URL.createObjectURL(await response.blob())
+}
+
+export async function fetchAuthAsset(path) {
+  const response = await fetch(`${API_URL}/api/auth${path}`, {
     credentials: 'include',
     headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
   })
+  if (response.status === 401) {
+    try {
+      await readAuthResponse()
+      return fetchAuthAsset(path)
+    } catch { /* Preserve the original unauthorized response below. */ }
+  }
+  if (!response.ok) throw new Error(`Could not load image (${response.status}).`)
+  return URL.createObjectURL(await response.blob())
+}
+
+export async function downloadApiFile(path, fallbackName) {
+  const response = await apiFetch(path)
   if (!response.ok) {
     const data = await readResponseBody(response)
     throw new Error(getErrorMessage(data, response.status))

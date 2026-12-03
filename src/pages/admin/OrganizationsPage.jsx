@@ -10,6 +10,8 @@ export default function OrganizationsPage() {
   const [selectedCollegeId, setSelectedCollegeId] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [editingAdviserOrganizationId, setEditingAdviserOrganizationId] = useState(null)
+  const [adviserSelection, setAdviserSelection] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
@@ -75,6 +77,8 @@ export default function OrganizationsPage() {
     setNotice('')
     try {
       await apiRequest(`/admin/organizations/${organizationId}/adviser`, { method: 'PUT', body: { adviserUserId: Number(adviserUserId) } })
+      setEditingAdviserOrganizationId(null)
+      setAdviserSelection('')
       setNotice('Faculty adviser assigned. Students can now request this organization’s President or Vice President role.')
       await load()
     } catch (problem) {
@@ -82,6 +86,13 @@ export default function OrganizationsPage() {
     } finally {
       setSaving(false)
     }
+  }
+
+  const editAdviser = organization => {
+    setEditingAdviserOrganizationId(organization.organizationId)
+    setAdviserSelection(organization.hasActiveAdviser ? String(organization.adviserUserId) : '')
+    setError('')
+    setNotice('')
   }
 
   return <div className="admin-organizations-page">
@@ -94,28 +105,34 @@ export default function OrganizationsPage() {
     {error && <p className="admin-organization-message is-error" role="alert">{error}</p>}
 
     <section className="admin-organization-add-grid">
+      <form className="admin-card admin-college-add-card" onSubmit={addCollege}>
+        <div className="admin-organization-card-intro"><h3>Add a college</h3><p>Colleges are managed separately so organizations can be linked to the right one.</p></div>
+        <label className="admin-field"><span>College name</span><input value={collegeName} onChange={event => setCollegeName(event.target.value)} placeholder="e.g. College of Technology" minLength={2} maxLength={150} required disabled={saving} /></label>
+        <button className="admin-primary-button" type="submit" disabled={saving || !collegeName.trim()}>{saving ? 'Saving…' : 'Add college'}</button>
+      </form>
       <form className="admin-card admin-organization-add-card" onSubmit={addOrganization}>
-        <div><h3>Add an organization</h3><p>Select the college first, then enter the organization name.</p></div>
+        <div className="admin-organization-card-intro"><h3>Add an organization</h3><p>Select the college first, then enter the organization name.</p></div>
         <label className="admin-field"><span>College</span><select value={selectedCollegeId} onChange={event => setSelectedCollegeId(event.target.value)} required disabled={saving || !colleges.length}><option value="">{colleges.length ? 'Choose a college' : 'Add a college first'}</option>{colleges.map(college => <option key={college.collegeId} value={college.collegeId}>{college.collegeName}</option>)}</select></label>
         <label className="admin-field"><span>Organization name</span><input value={organizationName} onChange={event => setOrganizationName(event.target.value)} placeholder="e.g. Campus Sports Club" minLength={2} maxLength={150} required disabled={saving} /></label>
         <button className="admin-primary-button" type="submit" disabled={saving || !organizationName.trim() || !selectedCollegeId}>{saving ? 'Saving…' : 'Add organization'}</button>
-      </form>
-      <form className="admin-card admin-college-add-card" onSubmit={addCollege}>
-        <div><h3>Add a college</h3><p>Colleges are managed separately so organizations can be linked to the right one.</p></div>
-        <label className="admin-field"><span>College name</span><input value={collegeName} onChange={event => setCollegeName(event.target.value)} placeholder="e.g. College of Technology" minLength={2} maxLength={150} required disabled={saving} /></label>
-        <button className="admin-primary-button" type="submit" disabled={saving || !collegeName.trim()}>{saving ? 'Saving…' : 'Add college'}</button>
       </form>
     </section>
 
     <section className="admin-card admin-organization-list-card">
       <header className="admin-card-heading"><div><h2>Organization catalog</h2><p>Every organization needs an active faculty / staff adviser before students can apply.</p></div><button className="admin-link-button" type="button" onClick={load} disabled={loading}>Refresh</button></header>
       {loading ? <p className="admin-empty-message">Loading organizations…</p> : organizations.length ? <div className="admin-organization-list">
-        {organizations.map(organization => <article className="admin-organization-row" key={organization.organizationId}>
-          <span className="admin-organization-icon"><i className="fa-solid fa-people-group" aria-hidden="true" /></span>
-          <span className="admin-organization-name"><strong>{organization.organizationName}</strong><small>{organization.adviserName || 'No adviser assigned yet'}</small></span>
-          <label className="admin-field"><span>{organization.hasActiveAdviser ? 'Change adviser' : 'Assign active adviser'}</span><select value="" onChange={event => assignAdviser(organization.organizationId, event.target.value)} disabled={saving || !advisers.length}><option value="">{advisers.length ? 'Choose active faculty / staff' : 'No active faculty / staff accounts'}</option>{advisers.map(adviser => <option key={adviser.userId} value={adviser.userId}>{adviser.fullName} · {adviser.programDepartment || 'Faculty / Staff'}</option>)}</select></label>
-          <span className={`admin-organization-status ${organization.hasActiveAdviser ? 'has-adviser' : ''}`}>{organization.hasActiveAdviser ? 'Ready for applications' : 'Needs active adviser'}</span>
-        </article>)}
+        {organizations.map(organization => {
+          const editingAdviser = editingAdviserOrganizationId === organization.organizationId
+          return <article className={`admin-organization-row ${editingAdviser ? 'is-editing-adviser' : ''}`} key={organization.organizationId}>
+            <span className="admin-organization-icon"><i className="fa-solid fa-people-group" aria-hidden="true" /></span>
+            <span className="admin-organization-name"><strong>{organization.organizationName}</strong><small>{organization.adviserName || 'No adviser assigned yet'}</small></span>
+            {editingAdviser ? <div className="admin-organization-adviser-control is-editing">
+              <label className="admin-field"><span>Active faculty / staff adviser</span><select value={adviserSelection} onChange={event => setAdviserSelection(event.target.value)} disabled={saving || !advisers.length}><option value="">Choose an adviser</option>{advisers.map(adviser => <option key={adviser.userId} value={adviser.userId}>{adviser.fullName} · {adviser.programDepartment || 'Faculty / Staff'}</option>)}</select></label>
+              <div className="admin-organization-adviser-actions"><button type="button" className="admin-primary-button" onClick={() => assignAdviser(organization.organizationId, adviserSelection)} disabled={saving || !adviserSelection}>{saving ? 'Saving…' : 'Save'}</button><button type="button" className="admin-organization-cancel-button" onClick={() => { setEditingAdviserOrganizationId(null); setAdviserSelection('') }} disabled={saving}>Cancel</button></div>
+            </div> : <button type="button" className="admin-organization-adviser-button" onClick={() => editAdviser(organization)} disabled={!advisers.length}>{organization.hasActiveAdviser ? 'Edit adviser' : 'Assign adviser'}</button>}
+            <span className={`admin-organization-status ${organization.hasActiveAdviser ? 'has-adviser' : ''}`}>{organization.hasActiveAdviser ? 'Ready for applications' : 'Needs active adviser'}</span>
+          </article>
+        })}
       </div> : <p className="admin-empty-message">No organizations have been added yet. Add the organizations that will use the gym.</p>}
     </section>
 

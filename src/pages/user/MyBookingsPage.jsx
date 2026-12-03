@@ -22,10 +22,11 @@ const timeLabel = value => {
   return new Date(2000, 0, 1, Number(hour), Number(minute)).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
 }
 
-export default function MyBookingsPage({ preview, sampleBookings }) {
+export default function MyBookingsPage({ preview, sampleBookings, onNavigate }) {
   const [bookings, setBookings] = useState([])
   const [loading, setLoading] = useState(!preview)
   const [error, setError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
   const [correction, setCorrection] = useState('')
   const [savingCorrection, setSavingCorrection] = useState(false)
 
@@ -33,12 +34,13 @@ export default function MyBookingsPage({ preview, sampleBookings }) {
     if (preview) return
     let active = true
     setLoading(true)
+    setError('')
     apiRequest('/bookings/mine')
       .then(items => { if (active) setBookings(Array.isArray(items) ? items : []) })
       .catch(problem => { if (active) setError(problem.message || 'Could not load your bookings.') })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [preview])
+  }, [preview, reloadKey])
 
   const submitCorrection = async booking => {
     if (correction.trim().length < 5 || savingCorrection) return
@@ -60,8 +62,9 @@ export default function MyBookingsPage({ preview, sampleBookings }) {
 
   return <>
     <div className="workspace-page-heading"><div><p className="workspace-eyebrow">MY ACCOUNT</p><h1>My bookings</h1><p>Track your booking requests, decisions, and upcoming reservations.</p></div></div>
-    {error && <p className="user-booking-notice" role="alert">{error}</p>}
+    {error && bookings.length > 0 && <p className="user-booking-notice" role="alert">{error}</p>}
     {loading ? <div className="user-home-empty" role="status"><span className="empty-state-icon"><i className="fa-solid fa-spinner fa-spin" aria-hidden="true" /></span><strong>Loading your bookings…</strong></div>
+      : error ? <section className="my-bookings-empty-card" role="alert"><span className="empty-state-icon"><i className="fa-solid fa-triangle-exclamation" aria-hidden="true" /></span><div><strong>Could not load bookings</strong><p>{error}</p><button type="button" className="workspace-primary-button" onClick={() => setReloadKey(current => current + 1)}>Retry</button></div></section>
       : shownBookings.length ? <div className="user-booking-list">{shownBookings.map((booking, index) => {
         const schedules = booking.schedules?.length ? booking.schedules : booking.schedule ? [booking.schedule] : []
         return <article className="user-booking-item" key={booking.bookingId || `${booking.BookingTitle}-${index}`}>
@@ -75,6 +78,6 @@ export default function MyBookingsPage({ preview, sampleBookings }) {
         {Number(booking.totalFeeAmount) > 0 && <div className="user-booking-notice"><strong>Fee: ₱{Number(booking.totalFeeAmount).toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong><br />Deposit: ₱{Number(booking.depositRequiredAmount).toLocaleString(undefined, { minimumFractionDigits: 2 })}{booking.bookingStatus === 'AwaitingDeposit' ? <><br />Pay the deposit at the campus cashier, then give the receipt number to the administrator for verification. The booking is confirmed after verification.</> : booking.depositPayment?.paymentStatus === 'Verified' ? <><br />Deposit verified{booking.depositPayment.receiptNumber ? ` · receipt ${booking.depositPayment.receiptNumber}` : ''}. The remaining balance is due after the event.</> : null}</div>}
         {!preview && ['Confirmed', 'Ready', 'Completed'].includes(booking.bookingStatus) && <button type="button" className="workspace-secondary-button" onClick={async () => { try { await downloadApiFile(`/bookings/${booking.bookingId}/pdf`, `Kalampusan-Booking-${booking.bookingId}.pdf`) } catch (problem) { setError(problem.message || 'Could not download the approved booking document.') } }}>Download approved booking PDF</button>}
       </article>})}</div>
-      : <div className="user-home-empty"><span className="empty-state-icon"><i className="fa-solid fa-calendar-check" aria-hidden="true" /></span><strong>No bookings yet</strong><span>Your submitted booking requests will appear here.</span></div>}
+      : <section className="my-bookings-empty-card"><span className="empty-state-icon"><i className="fa-solid fa-calendar-check" aria-hidden="true" /></span><div><strong>No bookings yet</strong><p>Your booking requests and their status will appear here after you submit one.</p><button type="button" className="workspace-primary-button" onClick={() => onNavigate?.('book')}>Start a gym booking</button></div></section>}
   </>
 }

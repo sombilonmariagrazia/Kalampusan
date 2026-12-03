@@ -15,6 +15,7 @@ dist-ssr
 **/obj/
 **/publish/
 **/TestResults/
+backend/Kalampusan.Api/wwwroot/uploads/feedback/
 .env
 .env.*
 !.env.example

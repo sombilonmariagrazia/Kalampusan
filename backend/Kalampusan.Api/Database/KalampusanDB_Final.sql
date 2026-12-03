@@ -68,6 +68,8 @@ BEGIN TRY
         Email              nvarchar(255) NOT NULL,
         PasswordHash       nvarchar(255) NOT NULL,
         ContactNumber      nvarchar(30) NULL,
+        ProfilePhotoPath   nvarchar(255) NULL,
+        NotificationPreferencesJson nvarchar(500) NULL,
         AccountType        nvarchar(30) NOT NULL,
         StudentId          nvarchar(50) NULL,
         FacultyStaffId     nvarchar(50) NULL,

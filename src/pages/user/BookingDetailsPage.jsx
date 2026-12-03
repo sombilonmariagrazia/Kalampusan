@@ -12,6 +12,23 @@ function displayOrganizationRole(role = '') {
   return role
 }
 
+function AvailabilityWindows({ date, facilities, loading, error }) {
+  const facility = facilities?.[0]
+
+  if (loading) return <div className="user-booking-availability-message" role="status">Checking availability for this date…</div>
+  if (error) return <div className="user-booking-availability-message is-error" role="alert">{error}</div>
+  if (!date) return <div className="user-booking-availability-message">Choose a date to see available times.</div>
+  if (!facility) return <div className="user-booking-availability-message">The gym is not available for online booking. Please contact the campus administrator.</div>
+  if (!facility.windows?.length) return <div className="user-booking-availability-message">No open times on this date. Try another date.</div>
+
+  return <div className="user-booking-availability-content" role="status">
+    <div className="user-booking-availability-facility"><strong>{facility.facilityName}</strong><span>Capacity: {facility.capacity} attendees</span></div>
+    <div className="user-booking-availability-ranges" aria-label="Available times">
+      {facility.windows.map(window => <span className="user-booking-availability-range" key={`${window.startTime}-${window.endTime}`}><strong>{window.startTime}–{window.endTime}</strong></span>)}
+    </div>
+  </div>
+}
+
 const previewEquipmentRequisitionItems = [
   { key: 'chairs', label: 'Monoblocks / Plastic chair', icon: 'fa-chair', inventory: 500, unit: '' },
   { key: 'microphones', label: 'Wireless Microphones', icon: 'fa-microphone', inventory: 4, unit: 'units' },
@@ -63,6 +80,7 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
   const [setupSchedules, setSetupSchedules] = useState([])
   const [extraAvailability, setExtraAvailability] = useState({})
   const [loadingSlots, setLoadingSlots] = useState(false)
+  const [availabilityError, setAvailabilityError] = useState('')
   const [equipmentCatalog, setEquipmentCatalog] = useState([])
   const [submittedBooking, setSubmittedBooking] = useState(null)
   const [submitting, setSubmitting] = useState(false)
@@ -86,10 +104,17 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
     return `${earliest.getFullYear()}-${String(earliest.getMonth() + 1).padStart(2, '0')}-${String(earliest.getDate()).padStart(2, '0')}`
   })
   useEffect(() => {
-    if (preview || !form.date) return
+    if (preview) return
+    if (!form.date) {
+      setAvailableSlots([])
+      setAvailabilityError('')
+      setLoadingSlots(false)
+      return
+    }
     let cancelled = false
     setLoadingSlots(true)
     setAvailableSlots([])
+    setAvailabilityError('')
     apiRequest(`/bookings/availability?date=${encodeURIComponent(form.date)}`)
       .then(items => {
         if (cancelled) return
@@ -97,7 +122,7 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
         setAvailableSlots(rows)
         setForm(current => ({ ...current, facilityId: rows[0] ? String(rows[0].facilityId) : '' }))
       })
-      .catch(error => { if (!cancelled) setNotice(error.message || 'Could not load gym availability.') })
+      .catch(error => { if (!cancelled) setAvailabilityError(error.message || 'Could not load gym availability.') })
       .finally(() => { if (!cancelled) setLoadingSlots(false) })
     return () => { cancelled = true }
   }, [form.date, preview])
@@ -131,9 +156,11 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
     } catch (error) { setNotice(error.message || 'Could not load gym availability.') }
   }
   const update = (name, value) => setForm(current => ({ ...current, [name]: value }))
-  const duration = form.startTime && form.endTime
-    ? Math.max(0, (new Date(`1970-01-01T${form.endTime}`).getTime() - new Date(`1970-01-01T${form.startTime}`).getTime()) / 3600000)
+  const durationMinutes = form.startTime && form.endTime
+    ? Math.max(0, (new Date(`1970-01-01T${form.endTime}`).getTime() - new Date(`1970-01-01T${form.startTime}`).getTime()) / 60000)
     : 0
+  const duration = durationMinutes / 60
+  const durationLabel = durationMinutes > 0 ? `${Math.floor(durationMinutes / 60)} hr ${String(durationMinutes % 60).padStart(2, '0')} min` : ''
   const facultyPersonalUse = accountType === 'Faculty / Staff' && form.bookingFor === 'Personal Use'
   const outsiderRateApplies = accountType === 'Outsider' || facultyPersonalUse
   const selectedSlot = availableSlots.find(item => item.facilityId === Number(form.facilityId))
@@ -148,16 +175,20 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
     }, {})).reduce((total, hours) => total + Math.ceil(hours / 4) * 15000, 0)
     : 0
   const dateLabel = form.date ? new Date(`${form.date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) : ''
-  const formatTime = value => value ? new Date(`1970-01-01T${value}`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '—'
+  const formatTime = value => value ? String(value).slice(0, 5) : '—'
   const isRangeAvailable = (facility, startTime, endTime) => {
     if (!facility || !startTime || !endTime || endTime <= startTime) return false
-    return (facility.windows || []).some(window => {
+    const windows = facility.windows || []
+    const fitsWindow = windows.some(window => {
       const startsInsideWindow = startTime >= window.startTime && startTime < window.endTime
-      if (window.requiresAdminApproval) return startsInsideWindow && endTime <= window.endTime
-      return startsInsideWindow && (endTime <= window.endTime || endTime > facility.normalClosingTime)
+      return startsInsideWindow && endTime <= window.endTime
     })
+    if (fitsWindow) return true
+    const closingTime = facility.normalClosingTime
+    const startsBeforeClosing = windows.some(window => !window.requiresAdminApproval && startTime >= window.startTime && startTime < window.endTime && window.endTime === closingTime)
+    const afterHoursWindow = windows.find(window => window.requiresAdminApproval && window.startTime === closingTime)
+    return Boolean(startsBeforeClosing && afterHoursWindow && endTime > closingTime && endTime <= afterHoursWindow.endTime)
   }
-  const hasAfterHoursRequest = allScheduleRows.some(range => range.endTime && (range.date === form.date ? availableSlots : extraAvailability[range.date] || []).find(item => item.facilityId === Number(range.facilityId))?.normalClosingTime < range.endTime)
 
   const continueBooking = async event => {
     event.preventDefault()
@@ -170,7 +201,7 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
       const requestedStartTimes = allScheduleRows.map(range => ({ date: range.date, time: range.startTime }))
       if (requestedStartTimes.some(range => new Date(`${range.date}T${range.time}:00+08:00`).getTime() < firstUseDeadline)) return setNotice('The first requested use must begin at least 48 hours from now. Choose a later date or start time.')
       const primaryFacility = selectedSlot
-      if (!preview && !isRangeAvailable(primaryFacility, form.startTime, form.endTime)) return setNotice('Choose a start time inside an open window, or an after-hours window, then refresh availability if needed.')
+      if (!preview && !isRangeAvailable(primaryFacility, form.startTime, form.endTime)) return setNotice('Choose start and end times within the gym’s available hours.')
       const ranges = allScheduleRows.map((range, index) => ({ ...range, facilityId: Number(range.facilityId), rangePurpose: index < eventScheduleRows.length ? 'Event' : 'Setup' }))
       if (ranges.some(range => !range.date || !range.facilityId || !range.startTime || !range.endTime || range.endTime <= range.startTime)) return setNotice('Complete every date, facility, start time, and end time.')
       if (ranges.some(range => range.date < earliestBookingDate)) return setNotice('Every event date must be at least 2 days away.')
@@ -179,7 +210,7 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
       if (orderedRanges.some((range, index) => index > 0 && range.date === orderedRanges[index - 1].date && range.facilityId === orderedRanges[index - 1].facilityId && range.startTime < orderedRanges[index - 1].endTime)) return setNotice('Setup and event ranges cannot overlap for the same facility.')
       for (const range of [...extraSchedules, ...setupSchedules]) {
         const facility = (extraAvailability[range.date] || []).find(item => item.facilityId === Number(range.facilityId))
-        if (!preview && !isRangeAvailable(facility, range.startTime, range.endTime)) return setNotice(`The selected time on ${range.date} is unavailable. Choose an open window or an after-hours window.`)
+        if (!preview && !isRangeAvailable(facility, range.startTime, range.endTime)) return setNotice(`The selected time on ${range.date} is outside the gym’s available hours.`)
       }
       if (Number(form.attendees) < 1) return setNotice('Enter at least one participant.')
       const attendeeCapacity = Number(primaryFacility?.capacity || 1000)
@@ -226,7 +257,7 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
       const result = await apiRequest('/bookings', {
         method: 'POST',
         body: {
-          schedules: [...eventScheduleRows.map(range => ({ facilityId: Number(range.facilityId), scheduleDate: range.date, startTime: range.startTime, endTime: range.endTime, rangePurpose: 'Event' })), ...setupSchedules.map(range => ({ facilityId: Number(range.facilityId), scheduleDate: range.date, startTime: range.startTime, endTime: range.endTime, rangePurpose: 'Setup' }))],
+          schedules: [...eventScheduleRows.map(range => ({ facilityId: Number(range.facilityId), scheduleDate: range.date, startTime: `${range.startTime}:00`, endTime: `${range.endTime}:00`, rangePurpose: 'Event' })), ...setupSchedules.map(range => ({ facilityId: Number(range.facilityId), scheduleDate: range.date, startTime: `${range.startTime}:00`, endTime: `${range.endTime}:00`, rangePurpose: 'Setup' }))],
           bookingTitle: form.title.trim(),
           requesterName: requester.name.trim(),
           requesterContactNumber: requester.contactNumber.trim(),
@@ -271,7 +302,7 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
       ...(equipment.soundSystem ? ['Full sound system'] : []),
     ]
     return <section className="user-booking-submitted">
-      <header><h2>{preview ? 'Booking preview prepared' : 'Booking request submitted'}</h2><p>{preview ? 'This is a local preview. It has not created a booking record.' : `Request #${submittedBooking?.bookingId} was sent to staff for review.`}</p>{submittedBooking?.requiresAfterHoursApproval && <p className="user-field-help">This request includes after-hours time. The administrator must approve that portion before the event.</p>}</header>
+      <header><h2>{preview ? 'Booking preview prepared' : 'Booking request submitted'}</h2><p>{preview ? 'This is a local preview. It has not created a booking record.' : `Request #${submittedBooking?.bookingId} was sent to staff for review.`}</p></header>
       <div className="user-booking-submitted-grid">
         <article className="user-booking-submitted-card">
           <h3>Booking summary</h3>
@@ -309,7 +340,7 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
                 const disabled = type === 'Organization / Department' && !canBookForOrganization
                 return <button type="button" key={type} disabled={disabled} aria-disabled={disabled} className={`${form.bookingFor === type ? 'selected' : ''} ${disabled ? 'user-type-unavailable' : ''}`} onClick={() => { update('bookingFor', type); setRequester(current => ({ ...current, organization: type === 'Organization / Department' ? current.organization && current.organization !== 'Regular' ? current.organization : organizationChoices[0]?.name || '' : 'Regular' })); setNotice('') }}>{type}</button>
               })}
-            </div>{form.bookingFor === 'Organization / Department' && accountType === 'Student' && <small className="user-field-help">Choose an organization where you have an adviser-approved President or Vice President membership. Applying for a role does not grant booking access.</small>}{accountType === 'Faculty / Staff' && form.bookingFor === 'Personal Use' && <small className="user-field-help">Faculty / staff personal-use bookings are charged at the outsider rate: ₱15,000 per 4-hour block.</small>}{form.bookingFor === 'Organization / Department' && accountType !== 'Outsider' && <small className="user-field-help">Recognized school organization / academic program bookings are free and prioritized. Only students with an active President or Vice President membership approved by that organization’s faculty adviser may book for it. Faculty / staff may submit organization / department requests.</small>}{accountType === 'Student' && !canBookForOrganization && <small className="user-field-help">Organization booking is available after the organization’s faculty adviser approves your President or Vice President membership. Ask the adviser assigned to that organization about joining or checking your request.</small>}</fieldset>
+            </div>{form.bookingFor === 'Organization / Department' && accountType === 'Student' && <small className="user-field-help">Choose an organization where you have an adviser-approved President or Vice President membership. Applying for a role does not grant booking access.</small>}{accountType === 'Faculty / Staff' && form.bookingFor === 'Personal Use' && <small className="user-field-help">Faculty / staff personal-use bookings are charged at the outsider rate: ₱15,000 per 4-hour block.</small>}{form.bookingFor === 'Organization / Department' && accountType !== 'Outsider' && <small className="user-field-help">Recognized school organization bookings are free and prioritized. Students need an active, adviser-approved President or Vice President membership; faculty and staff may submit department requests.</small>}{accountType === 'Student' && !canBookForOrganization && <small className="user-field-help">Organization booking is available after the organization’s faculty adviser approves your President or Vice President membership. Ask the adviser assigned to that organization about joining or checking your request.</small>}</fieldset>
             <label className="user-form-field"><span>Purpose of Booking</span><textarea value={form.purpose} onChange={event => update('purpose', event.target.value)} placeholder="Explain the purpose of your booking" required /></label>
           </div>
         </section>
@@ -317,35 +348,30 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
           <header><h2>Event dates & times</h2><p>One booking request can cover several dates. Availability is checked live for each date.</p></header>
           <div className="user-booking-fields">
             <label className="user-form-field"><span>First event date</span><input type="date" min={earliestBookingDate} value={form.date} onChange={event => setForm(current => ({ ...current, date: event.target.value, facilityId: '', startTime: '', endTime: '' }))} required /><small className="user-field-help">{dateLabel}</small></label>
+            {!preview && <div className="user-form-field user-availability-field"><span>Available times</span><AvailabilityWindows date={form.date} facilities={availableSlots} loading={loadingSlots} error={availabilityError} /></div>}
             <div className="user-form-two-col">
-              {!preview && <label className="user-form-field"><span>Gym availability</span><input value={loadingSlots ? 'Checking KALAMPUSAN Gym…' : !availableSlots.length ? 'Gym booking is not configured' : availableSlots[0]?.windows?.length ? `${availableSlots[0].facilityName} · up to ${availableSlots[0].capacity} attendees` : 'No open times on this date'} readOnly />{!loadingSlots && form.date && !availableSlots.length && <small className="user-field-help" role="status">KALAMPUSAN Gym is not available for online booking yet. Please contact the campus administrator to configure the gym schedule.</small>}{!loadingSlots && availableSlots.length > 0 && !availableSlots.some(facility => facility.windows?.length) && <small className="user-field-help" role="status">There are no open times for this date. Try another date or contact the campus administrator to check the gym’s weekly hours.</small>}</label>}
-              {!preview && <label className="user-form-field"><span>Open time window</span><select value="" onChange={event => { const [startTime, endTime] = event.target.value.split('|'); setForm(current => ({ ...current, startTime, endTime })) }}><option value="">Select a window, then set your event times</option>{(availableSlots[0]?.windows || []).map(window => <option key={`${window.startTime}-${window.endTime}`} value={`${window.startTime}|${window.endTime}`}>{window.startTime}–{window.endTime}{window.requiresAdminApproval ? ' · after-hours approval required' : ''}</option>)}</select></label>}
-              <label className="user-form-field"><span>Start Time</span><input type="time" value={form.startTime} onChange={event => update('startTime', event.target.value)} required /></label>
-              <label className="user-form-field"><span>Expected End Time</span><input type="time" value={form.endTime} onChange={event => update('endTime', event.target.value)} required /></label>
-              <label className="user-form-field"><span>Duration</span><input value={duration > 0 ? `${duration} ${duration === 1 ? 'hour' : 'hours'}` : 'Set times above'} readOnly /></label>
-              <label className="user-form-field"><span>Expected Number of Participants</span><input type="number" min="1" max={availableSlots[0]?.capacity || 1000} value={form.attendees} onChange={event => update('attendees', event.target.value)} placeholder="e.g. 50" required /><small className="user-field-help">Gym capacity: {availableSlots[0]?.capacity || 1000} attendees.</small></label>
+              <label className="user-form-field"><span>Start Time</span><input type="text" inputMode="numeric" placeholder="HH:mm" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Enter time in 24-hour format, for example 17:30" value={form.startTime} onChange={event => update('startTime', event.target.value)} required /></label>
+              <label className="user-form-field"><span>Expected End Time</span><input type="text" inputMode="numeric" placeholder="HH:mm" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Enter time in 24-hour format, for example 17:30" value={form.endTime} onChange={event => update('endTime', event.target.value)} required /></label>
+              <label className="user-form-field"><span>Duration</span><input value={durationLabel || 'Set times above'} readOnly /></label>
+              <label className="user-form-field"><span>Expected Number of Participants</span><input type="number" min="1" max={availableSlots[0]?.capacity || 1000} value={form.attendees} onChange={event => update('attendees', event.target.value)} placeholder="e.g. 50" required /></label>
             </div>
-            {hasAfterHoursRequest && <p className="user-field-help" role="status">This schedule goes past the configured closing time. You may submit it, but the administrator must approve the after-hours portion.</p>}
               {!preview && (availableSlots[0]?.blocks || []).length > 0 && <aside className="user-field-help" aria-label="Gym blocks"><strong>Blocked times for this date</strong>{availableSlots[0].blocks.map((block, index) => <p key={`${block.startTime}-${index}`}>{block.startTime}–{block.endTime}: {block.publicReason}{block.publicDescription ? ` — ${block.publicDescription}` : ''}</p>)}</aside>}
             {!preview && <div className="user-booking-fields">{extraSchedules.map((range, index) => {
               const choices = extraAvailability[range.date] || []
-              const facility = choices.find(item => item.facilityId === Number(range.facilityId))
               const setRange = (key, value) => setExtraSchedules(current => current.map((item, i) => i === index ? { ...item, [key]: value, ...(key === 'date' ? { facilityId: '', startTime: '', endTime: '' } : {}) } : item))
-              return <div className="user-schedule-extra-row" key={`extra-${index}`}><label className="user-form-field"><span>Additional event date</span><input type="date" min={earliestBookingDate} value={range.date} onChange={event => { setRange('date', event.target.value); loadDateAvailability(event.target.value) }} required /></label><div className="user-form-two-col"><label className="user-form-field"><span>Gym availability</span><input value={choices.length ? `${choices[0].facilityName} · up to ${choices[0].capacity} attendees` : range.date ? 'No open schedule for this date' : 'Choose a date'} readOnly /></label><label className="user-form-field"><span>Open window</span><select value="" onChange={event => { const [startTime, endTime] = event.target.value.split('|'); setRange('startTime', startTime); setRange('endTime', endTime) }}><option value="">Choose a window</option>{(facility?.windows || []).map(window => <option key={`${window.startTime}-${window.endTime}`} value={`${window.startTime}|${window.endTime}`}>{window.startTime}–{window.endTime}{window.requiresAdminApproval ? ' · after-hours approval required' : ''}</option>)}</select></label><label className="user-form-field"><span>Start time</span><input type="time" value={range.startTime} onChange={event => setRange('startTime', event.target.value)} required /></label><label className="user-form-field"><span>End time</span><input type="time" value={range.endTime} onChange={event => setRange('endTime', event.target.value)} required /></label></div>{(facility?.blocks || []).length > 0 && <aside className="user-field-help"><strong>Blocked times on this date</strong>{facility.blocks.map((block, blockIndex) => <p key={`${block.startTime}-${blockIndex}`}>{block.startTime}–{block.endTime}: {block.publicReason}{block.publicDescription ? ` — ${block.publicDescription}` : ''}</p>)}</aside>}<button type="button" className="admin-link-button" onClick={() => setExtraSchedules(current => current.filter((_, i) => i !== index))}>Remove date</button></div>
+              return <div className="user-schedule-extra-row" key={`extra-${index}`}><label className="user-form-field"><span>Additional event date</span><input type="date" min={earliestBookingDate} value={range.date} onChange={event => { setRange('date', event.target.value); loadDateAvailability(event.target.value) }} required /></label><div className="user-form-field user-availability-field"><span>Available times</span><AvailabilityWindows date={range.date} facilities={choices} /></div><div className="user-form-two-col"><label className="user-form-field"><span>Start time</span><input type="text" inputMode="numeric" placeholder="HH:mm" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Enter time in 24-hour format, for example 17:30" value={range.startTime} onChange={event => setRange('startTime', event.target.value)} required /></label><label className="user-form-field"><span>End time</span><input type="text" inputMode="numeric" placeholder="HH:mm" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Enter time in 24-hour format, for example 17:30" value={range.endTime} onChange={event => setRange('endTime', event.target.value)} required /></label></div>{(choices[0]?.blocks || []).length > 0 && <aside className="user-field-help"><strong>Blocked times on this date</strong>{choices[0].blocks.map((block, blockIndex) => <p key={`${block.startTime}-${blockIndex}`}>{block.startTime}–{block.endTime}: {block.publicReason}{block.publicDescription ? ` — ${block.publicDescription}` : ''}</p>)}</aside>}<button type="button" className="admin-link-button" onClick={() => setExtraSchedules(current => current.filter((_, i) => i !== index))}>Remove date</button></div>
             })}<button type="button" className="admin-link-button" disabled={extraSchedules.length >= 29} onClick={() => setExtraSchedules(current => [...current, { date: '', facilityId: '', startTime: '', endTime: '' }])}>Add another event date{extraSchedules.length >= 29 ? ' · 30 date limit reached' : ''}</button></div>}
             {!preview && <section className="user-booking-fields" aria-label="Optional setup access">
               <strong>Optional setup access</strong>
               {setupSchedules.map((range, index) => {
                 const choices = extraAvailability[range.date] || []
-                const facility = choices.find(item => item.facilityId === Number(range.facilityId))
                 const setRange = (key, value) => setSetupSchedules(current => current.map((item, i) => i === index ? { ...item, [key]: value, ...(key === 'date' ? { facilityId: '', startTime: '', endTime: '' } : {}) } : item))
                 return <div className="user-schedule-extra-row" key={`setup-${index}`}>
                   <label className="user-form-field"><span>Setup date</span><input type="date" min={earliestBookingDate} value={range.date} onChange={event => { setRange('date', event.target.value); loadSetupAvailability(event.target.value) }} required /></label>
+                  <div className="user-form-field user-availability-field"><span>Available setup times</span><AvailabilityWindows date={range.date} facilities={choices} /></div>
                   <div className="user-form-two-col">
-                    <label className="user-form-field"><span>Gym availability</span><input value={choices.length ? `${facility?.facilityName || choices[0].facilityName} · up to ${facility?.capacity || choices[0].capacity} attendees` : range.date ? 'No open schedule for this date' : 'Choose a date'} readOnly /></label>
-                    <label className="user-form-field"><span>Open setup window</span><select value="" onChange={event => { const [startTime, endTime] = event.target.value.split('|'); setRange('startTime', startTime); setRange('endTime', endTime) }}><option value="">Choose a window</option>{(facility?.windows || []).map(window => <option key={`${window.startTime}-${window.endTime}`} value={`${window.startTime}|${window.endTime}`}>{window.startTime}–{window.endTime}{window.requiresAdminApproval ? ' · after-hours approval required' : ''}</option>)}</select></label>
-                    <label className="user-form-field"><span>Setup start</span><input type="time" value={range.startTime} onChange={event => setRange('startTime', event.target.value)} required /></label>
-                    <label className="user-form-field"><span>Setup end</span><input type="time" value={range.endTime} onChange={event => setRange('endTime', event.target.value)} required /></label>
+                    <label className="user-form-field"><span>Setup start</span><input type="text" inputMode="numeric" placeholder="HH:mm" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Enter time in 24-hour format, for example 17:30" value={range.startTime} onChange={event => setRange('startTime', event.target.value)} required /></label>
+                    <label className="user-form-field"><span>Setup end</span><input type="text" inputMode="numeric" placeholder="HH:mm" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Enter time in 24-hour format, for example 17:30" value={range.endTime} onChange={event => setRange('endTime', event.target.value)} required /></label>
                   </div>
                   <button type="button" className="admin-link-button" onClick={() => setSetupSchedules(current => current.filter((_, i) => i !== index))}>Remove setup time</button>
                 </div>
@@ -378,7 +404,7 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
                 'Others',
               ].map(type => <label key={type} className="user-request-type-option"><input type="checkbox" checked={requestTypes.includes(type)} onChange={event => setRequestTypes(current => event.target.checked ? [...current, type] : current.filter(item => item !== type))} /><span>{type === 'Others' ? 'Others (Please specify):' : type}</span>{type === 'Others' && requestTypes.includes('Others') && <input className="user-request-other-input" value={otherRequest} onChange={event => setOtherRequest(event.target.value)} aria-label="Specify other facility request" />}</label>)}</div>
             </section>
-            <section className="user-booking-schedule-summary"><strong>{form.date ? `${new Date(`${form.date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · ${formatTime(form.startTime)}–${formatTime(form.endTime)} · ${duration} hours` : 'Date and time not selected'}</strong><span>{availableSlots[0]?.facilityName || 'KALAMPUSAN Gym · CTU Argao'} · {requestTypes.filter(type => type !== 'Others').join(' + ') || 'Gym reservation'}</span>{['Organization / Department', 'Academic / School Activity'].includes(form.bookingFor) && accountType !== 'Outsider' && <b>School organization and academic bookings are free.</b>}{outsiderRateApplies && <b>₱15,000 per 4-hour block for each event date. Pay at the campus cashier only after staff approval.</b>}<small>Requests are reviewed by staff. Add each event date under this same booking request.</small></section>
+            <section className="user-booking-schedule-summary"><strong>{form.date ? `${new Date(`${form.date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · ${formatTime(form.startTime)}–${formatTime(form.endTime)} · ${durationLabel}` : 'Date and time not selected'}</strong><span>{availableSlots[0]?.facilityName || 'KALAMPUSAN Gym · CTU Argao'} · {requestTypes.filter(type => type !== 'Others').join(' + ') || 'Gym reservation'}</span>{['Organization / Department', 'Academic / School Activity'].includes(form.bookingFor) && accountType !== 'Outsider' && <b>School organization and academic bookings are free.</b>}{outsiderRateApplies && <b>₱15,000 per 4-hour block for each event date. Pay at the campus cashier only after staff approval.</b>}<small>Requests are reviewed by staff. Add each event date under this same booking request.</small></section>
           </div>
         </div>
       </section>}

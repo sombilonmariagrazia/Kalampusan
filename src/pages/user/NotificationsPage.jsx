@@ -40,7 +40,11 @@ export default function NotificationsPage({ preview, notifications: previewItems
   const [loading, setLoading] = useState(!preview)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const notifications = preview ? previewItems : liveItems.map(item => ({ id: item.id, title: item.notificationTitle, detail: item.notificationMessage, time: new Date(item.dateCreated).toLocaleString(), unread: !item.isRead, tone: item.notificationType === 'Announcement' ? 'info' : 'success', icon: item.notificationType === 'Announcement' ? 'fa-bullhorn' : 'fa-circle-check' }))
+  const [selected, setSelected] = useState(null)
+  const [archiveOpen, setArchiveOpen] = useState(false)
+  const [archivedItems, setArchivedItems] = useState([])
+  const [archiveLoading, setArchiveLoading] = useState(false)
+  const notifications = preview ? previewItems : liveItems.map(item => ({ id: item.id, title: item.notificationTitle, detail: item.notificationMessage, time: new Date(item.dateCreated).toLocaleString(), unread: !item.isRead, type: item.notificationType, tone: item.notificationType === 'Announcement' ? 'info' : 'success', icon: item.notificationType === 'Announcement' ? 'fa-bullhorn' : 'fa-circle-check' }))
   const unreadCount = notifications.filter(item => item.unread).length
   const load = useCallback(async () => {
     if (preview) return
@@ -50,6 +54,14 @@ export default function NotificationsPage({ preview, notifications: previewItems
     finally { setLoading(false) }
   }, [preview, onLiveUnreadChange])
   useEffect(() => { load() }, [load])
+  useEffect(() => {
+    if (!selected && !archiveOpen) return undefined
+    const closeOnEscape = event => { if (event.key === 'Escape') setSelected(null) }
+    const closeArchiveOnEscape = event => { if (event.key === 'Escape') setArchiveOpen(false) }
+    window.addEventListener('keydown', closeOnEscape)
+    window.addEventListener('keydown', closeArchiveOnEscape)
+    return () => { window.removeEventListener('keydown', closeOnEscape); window.removeEventListener('keydown', closeArchiveOnEscape) }
+  }, [selected, archiveOpen])
   const read = async item => {
     if (preview) return onPreviewRead(item.id)
     try { await apiRequest(`/notifications/${item.id}/read`, { method: 'PUT' }); await load() }
@@ -64,6 +76,22 @@ export default function NotificationsPage({ preview, notifications: previewItems
     try { await apiRequest(`/notifications/${item.id}/archive`, { method: 'PUT' }); setNotice('Notification archived.'); await load() }
     catch (problem) { setError(problem.message || 'Could not archive the notification.') }
   }
+  const openArchive = async () => {
+    setArchiveOpen(true)
+    if (preview) { setArchivedItems([]); return }
+    setArchiveLoading(true)
+    try { const rows = await apiRequest('/notifications/archived'); setArchivedItems(Array.isArray(rows) ? rows : []) }
+    catch (problem) { setError(problem.message || 'Could not load archived notifications.') }
+    finally { setArchiveLoading(false) }
+  }
+  const restore = async item => {
+    try {
+      await apiRequest(`/notifications/${item.id}/restore`, { method: 'PUT' })
+      setArchivedItems(current => current.filter(row => row.id !== item.id))
+      setNotice('Notification restored to your inbox.')
+      await load()
+    } catch (problem) { setError(problem.message || 'Could not restore the notification.') }
+  }
 
   return <section className="user-notifications-page" aria-labelledby="user-notifications-title">
     <header className="user-notifications-heading">
@@ -72,10 +100,11 @@ export default function NotificationsPage({ preview, notifications: previewItems
         <h2 id="user-notifications-title">Notifications</h2>
         <p>{preview ? 'Example updates only. Changes here are kept in this preview session.' : 'Announcements and booking updates sent to your account.'}</p>
       </div>
-      {notifications.length > 0 && <div className="user-notifications-actions">
+      <div className="user-notifications-actions">
+        <button type="button" onClick={openArchive}>Archived</button>
         <button type="button" onClick={markAll} disabled={!unreadCount}>Mark all as read</button>
         {preview && <button type="button" className="is-danger" onClick={onPreviewClear}>Clear preview</button>}
-      </div>}
+      </div>
     </header>
 
     {error && <p className="admin-organization-message is-error" role="alert">{error}</p>}{notice && <p className="admin-organization-message is-success" role="status">{notice}</p>}
@@ -83,18 +112,33 @@ export default function NotificationsPage({ preview, notifications: previewItems
     {notifications.length > 0 && <div className="user-notification-list">
       {notifications.map(item => <article className={`user-notification-row ${item.unread ? 'is-unread' : ''}`} key={item.id}>
         <span className={`user-notification-icon tone-${item.tone}`}><Icon name={item.icon} /></span>
-        <button type="button" onClick={() => read(item)} aria-label={`${item.unread ? 'Mark as read: ' : ''}${item.title}`}>
-          <strong>{item.title}</strong><span>{item.detail}</span>
+        <button className="user-notification-copy" type="button" onClick={() => { setSelected(item); if (item.unread) read(item) }} aria-label={`Read notification: ${item.title}`}>
+          <span className="user-notification-title"><strong>{item.title}</strong>{item.unread && <span className="user-notification-unread-label">New</span>}</span><span>{item.detail}</span>
         </button>
-        <time>{item.time}</time>
-        {item.unread && <span className="user-notification-unread-label">New</span>}
-        {!preview && <button type="button" className="user-notification-archive" onClick={() => archive(item)}>Archive</button>}
+        <div className="user-notification-row-meta"><time>{item.time}</time>{!preview && <button type="button" className="user-notification-archive" onClick={() => archive(item)}><Icon name="fa-box-archive" /> Archive</button>}</div>
       </article>)}
     </div>}
 
     {!notifications.length && <div className="user-notifications-empty">
       <span><Icon name="fa-bell-slash" /></span><strong>{loading ? 'Loading notifications…' : preview ? 'No preview notifications' : 'No new notifications'}</strong>
       <p>{preview ? 'Sample booking and facility updates will appear here in preview mode.' : 'When an announcement or booking update is sent to you, it will appear here.'}</p>
+    </div>}
+    {selected && <div className="user-notification-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelected(null) }}>
+      <section className="user-notification-modal" role="dialog" aria-modal="true" aria-labelledby="user-notification-modal-title">
+        <header><span className={`user-notification-icon tone-${selected.tone}`}><Icon name={selected.icon} /></span><div><small>{selected.type || 'Notification'}</small><time>{selected.time}</time></div><button type="button" aria-label="Close notification" onClick={() => setSelected(null)}>×</button></header>
+        <h2 id="user-notification-modal-title">{selected.title}</h2>
+        <p>{selected.detail}</p>
+        <footer><button type="button" onClick={() => setSelected(null)}>Close</button></footer>
+      </section>
+    </div>}
+    {archiveOpen && <div className="user-notification-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setArchiveOpen(false) }}>
+      <section className="user-notification-archive-modal" role="dialog" aria-modal="true" aria-labelledby="user-notification-archive-title">
+        <header><div><h2 id="user-notification-archive-title">Archived notifications</h2><p>Messages you archived are kept here. Restore one to return it to your inbox.</p></div><button type="button" aria-label="Close archived notifications" onClick={() => setArchiveOpen(false)}>×</button></header>
+        {archiveLoading ? <p className="user-notification-archive-empty">Loading archived messages…</p> : archivedItems.length ? <div className="user-notification-archive-list">{archivedItems.map(item => <article key={item.id}>
+          <div><span className={`user-notification-icon ${item.notificationType === 'Announcement' ? 'tone-info' : 'tone-success'}`}><Icon name={item.notificationType === 'Announcement' ? 'fa-bullhorn' : 'fa-circle-check'} /></span><div><strong>{item.notificationTitle}</strong><small>{new Date(item.dateCreated).toLocaleString()} · {item.notificationType}</small><p>{item.notificationMessage}</p></div></div>
+          {!preview && <button type="button" onClick={() => restore(item)}>Restore</button>}
+        </article>)}</div> : <p className="user-notification-archive-empty">{preview ? 'Archived messages are available when you are signed in.' : 'No archived notifications yet.'}</p>}
+      </section>
     </div>}
   </section>
 }

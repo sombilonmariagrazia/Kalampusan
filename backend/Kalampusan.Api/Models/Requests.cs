@@ -20,6 +20,8 @@ public sealed record EmailRequest([property: Required, EmailAddress] string Emai
 public sealed record ResetPasswordRequest([property: Required, EmailAddress] string Email, [property: Required, RegularExpression("^[0-9]{6}$")] string Code, [property: Required, StringLength(64, MinimumLength = 8), RegularExpression("^(?=.*[A-Z])(?=.*\\d)(?=.*[^A-Za-z0-9]).{8,64}$", ErrorMessage = "Use 8–64 characters with an uppercase letter, a number, and a special character.")] string Password);
 public sealed record ChangePasswordRequest([property: Required] string CurrentPassword, [property: Required, StringLength(64, MinimumLength = 8)] string NewPassword);
 public sealed record UpdateProfileRequest([property: Required, StringLength(100, MinimumLength = 1)] string FullName, [property: StringLength(200)] string? Address, [property: StringLength(20)] string? ContactNumber, [property: StringLength(120)] string? ProgramDepartment);
+public sealed record UpdateNotificationPreferencesRequest(bool EmailUpdates, bool MaintenanceAlerts, bool EventReminders);
+public sealed record UpdateProfilePhotoRequest([property: Required] string DataUrl);
 public sealed record UserResponse(int UserId, string FullName, string Email, string AccountType, string? ProgramDepartment, string Role, string? Address, string? ContactNumber, DateTime CreatedAtUtc, DateTime UpdatedAtUtc);
 public sealed record AccessTokenResponse(string AccessToken);
 public sealed record AssistantChatMessage(string Role, string Content);

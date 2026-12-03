@@ -39,6 +39,7 @@ if (!string.Equals(sqlConnection.InitialCatalog, "KalampusanDB", StringCompariso
 
 builder.Services.AddDbContext<KalampusanDbContext>(options => options.UseSqlServer(connectionString));
 builder.Services.AddSingleton<DevelopmentMailbox>();
+builder.Services.AddScoped<BookingDocumentService>();
 builder.Services.AddScoped<IEmailSender, EmailSender>();
 builder.Services.AddHostedService<BookingDeadlineService>();
 builder.Services.AddHttpClient<GeminiAssistantService>(client => client.Timeout = TimeSpan.FromSeconds(25));
@@ -120,6 +121,7 @@ if (app.Environment.IsDevelopment())
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
 app.MapBookingEndpoints();
 app.MapAdminEndpoints();
+app.MapFeedbackEndpoints();
 
 app.MapPost("/api/assistant/chat", async (AssistantChatRequest request, GeminiAssistantService assistant, CancellationToken ct) =>
 {
@@ -156,9 +158,18 @@ app.MapPost("/api/assistant/chat", async (AssistantChatRequest request, GeminiAs
 app.MapGet("/api/admin/users", async (KalampusanDbContext db, CancellationToken ct) =>
     Results.Ok(await db.Users.Include(u => u.Role)
         .OrderBy(u => u.FullName)
-        .Select(u => new { u.UserId, u.FullName, u.Email, u.AccountType, u.ProgramDepartment, u.AccountStatus, role = u.Role.Name, u.CreatedAtUtc })
+        .Select(u => new { u.UserId, u.FullName, u.Email, u.AccountType, u.ProgramDepartment, u.AccountStatus, hasProfilePhoto = u.ProfilePhotoPath != null, role = u.Role.Name, u.CreatedAtUtc })
         .ToListAsync(ct)))
     .RequireAuthorization(policy => policy.RequireRole("Admin"));
+
+app.MapGet("/api/admin/users/{userId:int}/profile-photo", async (int userId, KalampusanDbContext db, IWebHostEnvironment environment, CancellationToken ct) =>
+{
+    var relativePath = await db.Users.AsNoTracking().Where(user => user.UserId == userId)
+        .Select(user => user.ProfilePhotoPath).SingleOrDefaultAsync(ct);
+    if (string.IsNullOrWhiteSpace(relativePath)) return (IResult)Results.NotFound();
+    var path = Path.Combine(environment.ContentRootPath, relativePath.Replace('/', Path.DirectorySeparatorChar));
+    return File.Exists(path) ? (IResult)Results.File(await File.ReadAllBytesAsync(path, ct), "image/jpeg") : Results.NotFound();
+}).RequireAuthorization(policy => policy.RequireRole("Admin"));
 
 app.MapPost("/api/admin/operators", async (CreateOperatorRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
 {
@@ -625,6 +636,77 @@ auth.MapPost("/profile", async (UpdateProfileRequest request, ClaimsPrincipal pr
     user.UpdatedAtUtc = DateTime.UtcNow;
     await db.SaveChangesAsync(ct);
     return Results.Ok(new { fullName = user.FullName, address = user.Address, contactNumber = user.ContactNumber, programDepartment = user.ProgramDepartment, updatedAtUtc = user.UpdatedAtUtc });
+}).RequireAuthorization();
+
+auth.MapGet("/profile/preferences", async (ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
+{
+    if (!TryGetUserId(principal, out var id)) return (IResult)Results.Unauthorized();
+    var preferencesJson = await db.Users.AsNoTracking()
+        .Where(user => user.UserId == id && user.AccountStatus == AccountStates.Active)
+        .Select(user => user.NotificationPreferencesJson)
+        .SingleOrDefaultAsync(ct);
+    if (preferencesJson is null) return Results.Ok(new { configured = false, preferences = new UpdateNotificationPreferencesRequest(true, true, false) });
+    try
+    {
+        var preferences = System.Text.Json.JsonSerializer.Deserialize<UpdateNotificationPreferencesRequest>(preferencesJson)
+            ?? new UpdateNotificationPreferencesRequest(true, true, false);
+        return Results.Ok(new { configured = true, preferences });
+    }
+    catch (System.Text.Json.JsonException)
+    {
+        return Results.Ok(new { configured = false, preferences = new UpdateNotificationPreferencesRequest(true, true, false) });
+    }
+}).RequireAuthorization();
+
+auth.MapPut("/profile/preferences", async (UpdateNotificationPreferencesRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
+{
+    if (!TryGetUserId(principal, out var id)) return (IResult)Results.Unauthorized();
+    var user = await db.Users.SingleOrDefaultAsync(item => item.UserId == id && item.AccountStatus == AccountStates.Active, ct);
+    if (user is null) return Results.Unauthorized();
+    user.NotificationPreferencesJson = System.Text.Json.JsonSerializer.Serialize(request);
+    user.UpdatedAtUtc = DateTime.UtcNow;
+    await db.SaveChangesAsync(ct);
+    return Results.Ok(new { configured = true, preferences = request });
+}).RequireAuthorization();
+
+auth.MapPost("/profile/photo", async (UpdateProfilePhotoRequest request, ClaimsPrincipal principal, KalampusanDbContext db, IWebHostEnvironment environment, CancellationToken ct) =>
+{
+    if (!TryGetUserId(principal, out var id)) return (IResult)Results.Unauthorized();
+    if (string.IsNullOrWhiteSpace(request.DataUrl) || request.DataUrl.Length > 3_000_000 || !request.DataUrl.StartsWith("data:image/jpeg;base64,", StringComparison.Ordinal))
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["photo"] = ["Choose a valid JPEG profile photo smaller than 2 MB."] });
+    byte[] bytes;
+    try { bytes = Convert.FromBase64String(request.DataUrl["data:image/jpeg;base64,".Length..]); }
+    catch (FormatException) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["photo"] = ["The selected photo could not be decoded."] }); }
+    if (bytes.Length == 0 || bytes.Length > 2 * 1024 * 1024 || bytes.Length < 3 || bytes[0] != 0xFF || bytes[1] != 0xD8 || bytes[^2] != 0xFF || bytes[^1] != 0xD9)
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["photo"] = ["Choose a valid JPEG profile photo smaller than 2 MB."] });
+    var user = await db.Users.SingleOrDefaultAsync(item => item.UserId == id && item.AccountStatus == AccountStates.Active, ct);
+    if (user is null) return Results.Unauthorized();
+    var directory = Path.Combine(environment.ContentRootPath, "uploads", "profile-photos");
+    Directory.CreateDirectory(directory);
+    var filename = $"{id}-{Guid.NewGuid():N}.jpg";
+    var path = Path.Combine(directory, filename);
+    await File.WriteAllBytesAsync(path, bytes, ct);
+    var previousPath = user.ProfilePhotoPath;
+    user.ProfilePhotoPath = Path.Combine("uploads", "profile-photos", filename).Replace('\\', '/');
+    user.UpdatedAtUtc = DateTime.UtcNow;
+    try { await db.SaveChangesAsync(ct); }
+    catch { File.Delete(path); throw; }
+    if (!string.IsNullOrWhiteSpace(previousPath))
+    {
+        var oldPath = Path.Combine(environment.ContentRootPath, previousPath.Replace('/', Path.DirectorySeparatorChar));
+        if (File.Exists(oldPath)) File.Delete(oldPath);
+    }
+    return Results.Ok(new { updatedAtUtc = user.UpdatedAtUtc });
+}).RequireAuthorization();
+
+auth.MapGet("/profile/photo", async (ClaimsPrincipal principal, KalampusanDbContext db, IWebHostEnvironment environment, CancellationToken ct) =>
+{
+    if (!TryGetUserId(principal, out var id)) return Results.Unauthorized();
+    var relativePath = await db.Users.AsNoTracking().Where(user => user.UserId == id && user.AccountStatus == AccountStates.Active)
+        .Select(user => user.ProfilePhotoPath).SingleOrDefaultAsync(ct);
+    if (string.IsNullOrWhiteSpace(relativePath)) return (IResult)Results.NotFound();
+    var path = Path.Combine(environment.ContentRootPath, relativePath.Replace('/', Path.DirectorySeparatorChar));
+    return File.Exists(path) ? (IResult)Results.File(await File.ReadAllBytesAsync(path, ct), "image/jpeg") : Results.NotFound();
 }).RequireAuthorization();
 
 auth.MapPost("/forgot-password", async (EmailRequest request, KalampusanDbContext db, IEmailSender mailer, CancellationToken ct) =>
