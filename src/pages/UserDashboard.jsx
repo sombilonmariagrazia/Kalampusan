@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import DashboardLayout from '../components/DashboardLayout'
-import Profile from '../components/Profile'
-import NotificationsPage, { previewNotifications } from './user/NotificationsPage'
-import BookingDetailsPage from './user/BookingDetailsPage'
-import MyBookingsPage from './user/MyBookingsPage'
+import ProfilePhotoViewer from '../components/ProfilePhotoViewer'
+import { previewNotifications } from './user/previewNotifications'
 import { fetchApiAsset, apiRequest } from '../services/authApi'
 import '../styles/Dashboard.css'
 import '../styles/UserDashboard.css'
+
+const Profile = lazy(() => import('../components/Profile'))
+const NotificationsPage = lazy(() => import('./user/NotificationsPage'))
+const BookingDetailsPage = lazy(() => import('./user/BookingDetailsPage'))
+const MyBookingsPage = lazy(() => import('./user/MyBookingsPage'))
 
 const userSections = [
   { id: 'overview', label: 'Home', icon: 'fa-house' },
@@ -61,6 +64,11 @@ const previewCalendarEvents = [
   { date: '2026-12-08', title: 'Badminton Tryouts', type: 'pending', detail: 'Pending request · Athletics Office' },
 ]
 
+const campusPhotos = [
+  { src: '/images/dashboard-thumbs/gym-entrance.jpg', fullSrc: '/images/gym-entrance.jpg', alt: 'Entrance to the CTU Argao gym', title: 'Gym entrance', detail: 'CTU Argao Campus' },
+  { src: '/images/dashboard-thumbs/gym-interior.jpg', fullSrc: '/images/gym-interior.jpg', alt: 'The gym set up with chairs for a campus event', title: 'Inside the gym', detail: 'Ready for campus events' },
+  { src: '/images/dashboard-thumbs/cyber-days-2026.jpg', fullSrc: '/images/cyber-days-2026.jpg', alt: 'Students and faculty at Cyber Days 2026', title: 'Cyber Days 2026', detail: 'November 24–25' },
+]
 
 
 function UserOverview({ user, preview, onNavigate }) {
@@ -70,6 +78,11 @@ function UserOverview({ user, preview, onNavigate }) {
   const [bookingsError, setBookingsError] = useState('')
   const [liveAnnouncements, setLiveAnnouncements] = useState([])
   const campusGalleryRef = useRef(null)
+  const campusPhotoDialogRef = useRef(null)
+  const campusPhotoOpenerRef = useRef(null)
+  const campusPhotoWasOpenRef = useRef(false)
+  const focusDialogOnOpenRef = useRef(false)
+  const [openCampusPhotoIndex, setOpenCampusPhotoIndex] = useState(null)
   useEffect(() => {
     if (preview) return
     let active = true
@@ -80,10 +93,53 @@ function UserOverview({ user, preview, onNavigate }) {
     return () => { active = false }
   }, [preview])
   useEffect(() => {
+    if (openCampusPhotoIndex === null) {
+      if (campusPhotoWasOpenRef.current) {
+        campusPhotoWasOpenRef.current = false
+        campusPhotoOpenerRef.current?.focus()
+      }
+      return undefined
+    }
+
+    campusPhotoWasOpenRef.current = true
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    let focusFrame
+    if (focusDialogOnOpenRef.current) {
+      focusDialogOnOpenRef.current = false
+      focusFrame = window.requestAnimationFrame(() => campusPhotoDialogRef.current?.focus())
+    }
+    const handlePhotoKeys = event => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setOpenCampusPhotoIndex(null)
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault()
+        setOpenCampusPhotoIndex(index => (index + campusPhotos.length - 1) % campusPhotos.length)
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault()
+        setOpenCampusPhotoIndex(index => (index + 1) % campusPhotos.length)
+      }
+    }
+    window.addEventListener('keydown', handlePhotoKeys)
+    return () => {
+      window.removeEventListener('keydown', handlePhotoKeys)
+      document.body.style.overflow = previousOverflow
+      if (focusFrame) window.cancelAnimationFrame(focusFrame)
+    }
+  }, [openCampusPhotoIndex])
+  useEffect(() => {
     if (preview) return undefined
     let active = true
-    const refresh = () => apiRequest('/notifications/mine').then(items => {
-      if (active) setLiveAnnouncements((Array.isArray(items) ? items : []).filter(item => item.notificationType === 'Announcement').slice(0, 3))
+    const refresh = () => apiRequest('/notifications/announcements/active').then(items => {
+      if (active) setLiveAnnouncements((Array.isArray(items) ? items : []).slice(0, 3).map(item => ({
+        id: item.announcementId,
+        notificationTitle: item.announcementTitle,
+        notificationMessage: item.announcementMessage,
+        notificationType: 'Announcement',
+        dateCreated: item.datePublished,
+        isRead: true,
+      })))
     }).catch(() => {})
     refresh()
     const timer = window.setInterval(refresh, 30000)
@@ -98,6 +154,24 @@ function UserOverview({ user, preview, onNavigate }) {
   }).length
   const monthlyCount = liveBookings.filter(booking => booking.schedule?.scheduleDate?.slice(0, 7) === new Date().toISOString().slice(0, 7)).length
   const scrollCampusGallery = direction => campusGalleryRef.current?.scrollBy({ left: direction * 420, behavior: 'smooth' })
+  const showCampusPhoto = (index, event) => {
+    campusPhotoOpenerRef.current = event.currentTarget
+    focusDialogOnOpenRef.current = true
+    setOpenCampusPhotoIndex(index)
+  }
+  const trapCampusPhotoFocus = event => {
+    if (event.key !== 'Tab' || !campusPhotoDialogRef.current) return
+    const focusable = [...campusPhotoDialogRef.current.querySelectorAll('button:not(:disabled)')]
+    const first = focusable[0]
+    const last = focusable[focusable.length - 1]
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === campusPhotoDialogRef.current)) {
+      event.preventDefault()
+      last?.focus()
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault()
+      first?.focus()
+    }
+  }
   return <div className="user-home-content">
     <section className="user-welcome-card">
       <div><h2>Welcome back, {user.fullName.split(' ')[0]}!</h2><p>Check CTU Argao Gym availability and track your requests.</p></div>
@@ -114,19 +188,24 @@ function UserOverview({ user, preview, onNavigate }) {
         </div>
       </div>
       <div className="user-campus-gallery-grid" ref={campusGalleryRef}>
-        <article className="user-campus-photo user-campus-photo-entrance">
-          <img src="/images/gym-entrance.jpg" alt="Entrance to the CTU Argao gym" loading="lazy" />
-          <div><strong>Gym entrance</strong><span>CTU Argao Campus</span></div>
-        </article>
-        <article className="user-campus-photo">
-          <img src="/images/gym-interior.jpg" alt="The gym set up with chairs for a campus event" loading="lazy" />
-          <div><strong>Inside the gym</strong><span>Ready for campus events</span></div>
-        </article>
-        <article className="user-campus-photo">
-          <img src="/images/cyber-days-2026.jpg" alt="Students and faculty at Cyber Days 2026" loading="lazy" />
-          <div><strong>Cyber Days 2026</strong><span>November 24–25</span></div>
-        </article>
+        {campusPhotos.map((photo, index) => <article className={`user-campus-photo${index === 0 ? ' user-campus-photo-entrance' : ''}`} key={photo.src}>
+          <button type="button" className="user-campus-photo-open" onClick={event => showCampusPhoto(index, event)} aria-label={`Enlarge photo: ${photo.title}, ${photo.detail}`}>
+            <img src={photo.src} alt={photo.alt} width="800" height="600" loading={index === 0 ? 'eager' : 'lazy'} fetchPriority={index === 0 ? 'high' : 'auto'} decoding="async" />
+          </button>
+          <div><strong>{photo.title}</strong><span>{photo.detail}</span></div>
+        </article>)}
       </div>
+      {openCampusPhotoIndex !== null && <div className="user-campus-lightbox-backdrop" onClick={event => { if (event.target === event.currentTarget) setOpenCampusPhotoIndex(null) }}>
+        <section className="user-campus-lightbox" role="dialog" aria-modal="true" aria-label={`${campusPhotos[openCampusPhotoIndex].title} photo`} tabIndex={-1} ref={campusPhotoDialogRef} onKeyDown={trapCampusPhotoFocus}>
+          <button type="button" className="user-campus-lightbox-close" onClick={() => setOpenCampusPhotoIndex(null)} aria-label="Close photo">×</button>
+          <div className="user-campus-lightbox-media">
+            <button type="button" className="user-campus-lightbox-arrow is-previous" onClick={() => setOpenCampusPhotoIndex(index => (index + campusPhotos.length - 1) % campusPhotos.length)} aria-label="Previous photo"><Icon name="fa-chevron-left" /></button>
+            <img src={campusPhotos[openCampusPhotoIndex].fullSrc} alt={campusPhotos[openCampusPhotoIndex].alt} width="2048" height="1536" decoding="async" />
+            <button type="button" className="user-campus-lightbox-arrow is-next" onClick={() => setOpenCampusPhotoIndex(index => (index + 1) % campusPhotos.length)} aria-label="Next photo"><Icon name="fa-chevron-right" /></button>
+          </div>
+          <div className="user-campus-lightbox-caption"><strong>{campusPhotos[openCampusPhotoIndex].title}</strong><span>{campusPhotos[openCampusPhotoIndex].detail}</span></div>
+        </section>
+      </div>}
     </section>
 
     <section className="user-stat-grid" aria-label="Booking summary">
@@ -161,12 +240,14 @@ function UserOrganizations({ user, preview, embedded = false }) {
   const [organizations, setOrganizations] = useState([])
   const [adviserRequests, setAdviserRequests] = useState([])
   const [organizationId, setOrganizationId] = useState('')
+  const [adviserOrganizationId, setAdviserOrganizationId] = useState('')
   const [requestedRole, setRequestedRole] = useState('Vice President')
   const [loading, setLoading] = useState(!preview)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const isFaculty = ['FacultyStaff', 'Faculty / Staff'].includes(user.accountType)
+  const hasPendingAdviserApplication = memberships.some(item => item.requestedRole === 'Adviser' && item.status === 'Pending')
 
   const fetchOrganizationData = useCallback(async () => {
     const [myMemberships, catalog] = await Promise.all([apiRequest('/organizations/mine'), apiRequest('/organizations')])
@@ -232,9 +313,20 @@ function UserOrganizations({ user, preview, embedded = false }) {
     finally { setSaving(false) }
   }
 
+  const submitAdviserApplication = async event => {
+    event.preventDefault(); setSaving(true); setNotice(''); setError('')
+    try {
+      await apiRequest('/organizations/adviser-requests', { method: 'POST', body: { organizationId: Number(adviserOrganizationId) } })
+      setAdviserOrganizationId('')
+      setNotice('Adviser application sent to the administrator for review.')
+      await load()
+    } catch (requestError) { setError(requestError.message || 'Could not submit the adviser application.') }
+    finally { setSaving(false) }
+  }
+
   return <>
     {!embedded && <div className="workspace-page-heading"><div><p className="workspace-eyebrow">MY ACCOUNT</p><h1>My Organization</h1><p>Students may belong to one listed organization and request one role: President or Vice President.</p></div><button className="workspace-secondary-button" type="button" onClick={() => load(true)} disabled={loading}><Icon name="fa-arrows-rotate" /> Refresh</button></div>}
-    {embedded && <div className="user-profile-organization-heading"><div><h3>Organization Access</h3><p>Student membership and gym booking eligibility</p></div><button className="workspace-secondary-button" type="button" onClick={() => load(true)} disabled={loading}><Icon name="fa-arrows-rotate" /> Refresh</button></div>}
+    {embedded && <div className="user-profile-organization-heading"><div><h3>Organization Access</h3><p>{isFaculty ? 'Faculty adviser applications and assignments' : 'Student membership and gym booking eligibility'}</p></div><button className="workspace-secondary-button" type="button" onClick={() => load(true)} disabled={loading}><Icon name="fa-arrows-rotate" /> Refresh</button></div>}
     {preview ? <div className="user-home-empty"><strong>One organization at a time</strong><span>Students may request President or Vice President for a listed organization. Its faculty adviser approves the role before organization booking is enabled.</span></div> : <>
       {notice && <p className="user-membership-notice success" role="status">{notice}</p>}{error && <p className="user-membership-notice error" role="alert">{error}</p>}
       {loading ? <div className="user-home-empty"><span>Loading membership information…</span></div> : <>
@@ -247,8 +339,16 @@ function UserOrganizations({ user, preview, embedded = false }) {
           <small className="user-field-help">Students may have one pending request or one active organization membership at a time. Each organization can have one active President and one active Vice President.</small>
         </section>}
 
-        <section className="workspace-panel user-membership-panel"><header><h2>{isFaculty ? 'My adviser assignments' : 'My organization membership'}</h2><p>{isFaculty ? 'Requests for organizations assigned to you appear here.' : 'Only one organization membership is allowed. Active, adviser-approved President or Vice President status enables gym booking for that organization.'}</p></header>
-          {memberships.length ? <div className="user-membership-list">{memberships.map(item => <article key={item.membershipRequestId}><div><strong>{item.organizationName}</strong><span>Applied as {displayOrganizationRole(item.requestedRole)} · {new Date(item.requestedAtUtc).toLocaleDateString()}</span>{item.adviserNote && <small>Adviser note: {item.adviserNote}</small>}</div><span className={`user-booking-status user-status-${statusClass(item.status)}`}>{item.status}</span></article>)}</div> : <div className="user-home-empty"><strong>No organization request yet</strong><span>Your one organization request and adviser’s decision will appear here.</span></div>}
+        {isFaculty && <section className="workspace-panel user-membership-panel"><header><h2>Apply to be an organization adviser</h2><p>Send your request to an administrator. If approved, they can assign you as the active adviser for that organization.</p></header>
+          <form className="user-membership-request-form user-adviser-request-form" onSubmit={submitAdviserApplication}>
+            <label className="user-form-field"><span>Organization</span><select value={adviserOrganizationId} onChange={event => setAdviserOrganizationId(event.target.value)} required disabled={hasPendingAdviserApplication}><option value="">Choose an organization</option>{organizations.filter(item => !memberships.some(application => application.requestedRole === 'Adviser' && application.organizationId === item.organizationId && application.status === 'Approved')).map(item => <option key={item.organizationId} value={item.organizationId}>{item.organizationName}</option>)}</select></label>
+            <button className="workspace-primary-button" type="submit" disabled={saving || hasPendingAdviserApplication || !adviserOrganizationId}>{saving ? 'Sending…' : hasPendingAdviserApplication ? 'Application pending' : 'Request adviser role'}</button>
+          </form>
+          <small className="user-field-help">Administrator approval makes you eligible for assignment; it does not assign you automatically.</small>
+        </section>}
+
+        <section className="workspace-panel user-membership-panel"><header><h2>{isFaculty ? 'My adviser applications' : 'My organization membership'}</h2><p>{isFaculty ? 'Track administrator decisions on your faculty adviser applications.' : 'Only one organization membership is allowed. Active, adviser-approved President or Vice President status enables gym booking for that organization.'}</p></header>
+          {memberships.length ? <div className="user-membership-list">{memberships.map(item => <article key={item.membershipRequestId}><div><strong>{item.organizationName}</strong><span>Applied as {displayOrganizationRole(item.requestedRole)} · {new Date(item.requestedAtUtc).toLocaleDateString()}</span>{item.adviserNote && <small>{isFaculty && item.requestedRole === 'Adviser' ? 'Admin note: ' : 'Adviser note: '}{item.adviserNote}</small>}</div><span className={`user-booking-status user-status-${statusClass(item.status)}`}>{item.status}</span></article>)}</div> : <div className="user-home-empty"><strong>{isFaculty ? 'No adviser applications yet' : 'No organization request yet'}</strong><span>{isFaculty ? 'Your adviser applications and administrator decisions will appear here.' : 'Your one organization request and adviser’s decision will appear here.'}</span></div>}
         </section>
 
         {isFaculty && <section className="workspace-panel user-membership-panel"><header><h2>Pending membership approvals</h2><p>Review the student’s requested role for an organization assigned to you.</p></header>
@@ -292,6 +392,10 @@ function UserAbout({ onNavigate }) {
 function UserCalendar({ onNavigate, preview }) {
   const [month, setMonth] = useState(() => preview ? new Date(2026, 9, 1) : new Date(new Date().getFullYear(), new Date().getMonth(), 1))
   const [filter, setFilter] = useState('all')
+  const [liveEvents, setLiveEvents] = useState([])
+  const [calendarLoading, setCalendarLoading] = useState(!preview)
+  const [calendarError, setCalendarError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
   const monthStart = new Date(month.getFullYear(), month.getMonth(), 1)
   const gridStart = new Date(monthStart)
   gridStart.setDate(gridStart.getDate() - gridStart.getDay())
@@ -318,6 +422,32 @@ function UserCalendar({ onNavigate, preview }) {
   ]
   const toDateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 
+  useEffect(() => {
+    if (preview) return undefined
+    let active = true
+    const from = toDateKey(dates[0])
+    const to = toDateKey(dates[dates.length - 1])
+    setCalendarLoading(true)
+    setCalendarError('')
+    apiRequest(`/bookings/calendar?startDate=${from}&endDate=${to}`)
+      .then(items => { if (active) setLiveEvents(Array.isArray(items) ? items : []) })
+      .catch(problem => { if (active) setCalendarError(problem.message || 'Could not load live booking schedules.') })
+      .finally(() => { if (active) setCalendarLoading(false) })
+    return () => { active = false }
+  }, [preview, month, reloadKey])
+
+  if (!preview) {
+    liveEvents.forEach(event => {
+      const events = eventMap.get(event.date) || []
+      events.push({
+        type: event.type,
+        title: `${event.isSetup ? 'Setup · ' : ''}${event.title}`,
+        detail: `${event.status} · ${event.detail}`,
+      })
+      eventMap.set(event.date, events)
+    })
+  }
+
   return <section className="user-calendar-page" aria-label="Gym scheduling calendar">
     <div className="user-calendar-toolbar">
       <div className="user-calendar-month">
@@ -334,7 +464,7 @@ function UserCalendar({ onNavigate, preview }) {
       {eventTypes.map(type => <span key={type.id}><i className={`calendar-dot dot-${type.id}`} />{type.label}</span>)}
     </div>
     <p className="user-calendar-reminder"><Icon name="fa-circle-info" /><span><strong>Booking reminder:</strong> Please reserve your slot at least 2 days (48 hours) before your event.</span></p>
-    {!preview && <p className="user-calendar-tip" role="status"><Icon name="fa-circle-info" /><span>Live booking schedules are not connected yet, so this calendar does not show real reservations. Use Reserve Slot to start a booking request.</span></p>}
+    {!preview && <p className="user-calendar-tip" role={calendarError ? 'alert' : 'status'}><Icon name={calendarError ? 'fa-triangle-exclamation' : 'fa-circle-info'} /><span>{calendarError || (calendarLoading ? 'Loading live booking schedules…' : 'Live gym reservations and active maintenance blocks for this calendar range.')}{calendarError && <> <button type="button" className="workspace-secondary-button" onClick={() => setReloadKey(key => key + 1)}>Retry</button></>}</span></p>}
     <div className="user-calendar-board">
       <div className="user-calendar-weekdays" role="row">{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => <span role="columnheader" key={day}>{day}</span>)}</div>
       <div className="user-calendar-days" role="grid" aria-label={month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}>
@@ -520,7 +650,7 @@ function UserFeedback({ onNavigate, preview }) {
       <label className="user-feedback-field">Detailed Feedback <b>*</b><textarea maxLength={4000} value={form.details} onChange={event => setForm(current => ({ ...current, details: event.target.value }))} placeholder="Tell us about your experience or suggestions..." rows="4" required /></label>
       <div className="user-feedback-photo-section">
         <span>Photos of Facility (Optional)</span>
-        {photos.length > 0 && <div className="user-feedback-photos">{photos.map((photo, index) => <article key={photo.id}><img src={photo.dataUrl} alt={`Feedback attachment ${index + 1}`} /><div><button type="button" aria-label={`Remove photo ${index + 1}`} onClick={() => setPhotos(current => current.filter((_, photoIndex) => photoIndex !== index))}><Icon name="fa-trash" /></button></div></article>)}</div>}
+        {photos.length > 0 && <div className="user-feedback-photos">{photos.map((photo, index) => <article key={photo.id}><ProfilePhotoViewer src={photo.dataUrl} alt={`Feedback attachment ${index + 1}`} className="user-feedback-photo-viewer" /><div><button type="button" aria-label={`Remove photo ${index + 1}`} onClick={() => setPhotos(current => current.filter((_, photoIndex) => photoIndex !== index))}><Icon name="fa-trash" /></button></div></article>)}</div>}
         {photos.length < 3 && <label className="user-feedback-upload"><input type="file" accept="image/png,image/jpeg" multiple disabled={isReadingPhotos} onChange={handlePhotoSelection} /><Icon name="fa-upload" /><strong>{isReadingPhotos ? 'Loading photos…' : 'Upload photos of the gym'}</strong><small>PNG, JPG up to 10MB (Max 3 files)</small></label>}
       </div>
       {notice && <p className="user-feedback-notice" role="status">{notice}</p>}
@@ -531,7 +661,7 @@ function UserFeedback({ onNavigate, preview }) {
       <div>{loadingFeedback ? <p className="user-feedback-notice" role="status">Loading submitted feedback…</p> : feedbacks.length ? feedbacks.map(item => <article key={item.id}>
         <div><span className={`feedback-status feedback-status-${item.status.toLowerCase().replace(/\s+/g, '-')}`}>{item.status}</span><time>{item.date}</time></div>
         <strong>{item.title}</strong><p>{item.detail}</p>
-        {item.photos?.length > 0 && <div className="user-feedback-photos">{item.photos.map((photo, index) => <img key={`${photo}-${index}`} src={photo} alt={`Facility feedback attachment ${index + 1}`} />)}</div>}
+        {item.photos?.length > 0 && <div className="user-feedback-photos">{item.photos.map((photo, index) => <ProfilePhotoViewer key={`${photo}-${index}`} src={photo} alt={`Facility feedback attachment ${index + 1}`} className="user-feedback-photo-history-viewer" />)}</div>}
         {item.adminResponse && <p className="user-feedback-admin-response"><strong>Admin response:</strong> {item.adminResponse}</p>}
       </article>) : <p className="user-feedback-notice">No feedback has been submitted from this account yet.</p>}</div>
     </aside>
@@ -664,7 +794,7 @@ export default function UserDashboard({ user, onLogout, onUserUpdate, preview = 
   const unreadNotificationCount = preview ? notifications.filter(item => item.unread).length : liveUnreadNotifications
 
   return <>
-    <DashboardLayout user={user} role="User" sections={userSections} activeSection={selectedSection} onNavigate={navigate} onLogout={onLogout} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(open => !open)} preview={preview} notificationCount={unreadNotificationCount} layoutClassName={calendarPage ? `workspace-calendar-preview ${preview ? '' : 'workspace-calendar-account'}` : ''} pageTitleOverride={pageTitleOverride} searchPlaceholder={searchPlaceholder}>{page}</DashboardLayout>
+    <DashboardLayout user={user} role="User" sections={userSections} activeSection={selectedSection} onNavigate={navigate} onLogout={onLogout} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(open => !open)} preview={preview} notificationCount={unreadNotificationCount} layoutClassName={calendarPage ? `workspace-calendar-preview ${preview ? '' : 'workspace-calendar-account'}` : ''} pageTitleOverride={pageTitleOverride} searchPlaceholder={searchPlaceholder}><Suspense fallback={<div className="user-home-empty" role="status">Loading section…</div>}>{page}</Suspense></DashboardLayout>
     <UserHelpChat onNavigate={navigate} onUseDraft={useBookingDraft} preview={preview} />
   </>
 }

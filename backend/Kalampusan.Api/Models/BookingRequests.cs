@@ -36,7 +36,12 @@ public sealed record BookingDecisionRequest(
     [property: Required] string Decision,
     [property: StringLength(500)] string? Note);
 
-public sealed record BookingCorrectionResponseRequest([property: Required, StringLength(1000, MinimumLength = 5)] string Response);
+public sealed record UpdateBookingCorrectionRequest(
+    [property: Required, StringLength(150, MinimumLength = 2)] string BookingTitle,
+    [property: Required, StringLength(1000, MinimumLength = 5)] string Purpose,
+    [property: Range(1, 1000)] int NumberOfAttendees,
+    [property: Required, MinLength(1), MaxLength(60)] IReadOnlyList<BookingScheduleSelectionRequest> Schedules,
+    [property: Required, StringLength(1000, MinimumLength = 5)] string Response);
 public sealed record CancelBookingRequest([property: Required, StringLength(1000, MinimumLength = 5)] string Reason);
 public sealed record EquipmentFulfillmentRequest([property: Required, MinLength(1), MaxLength(100)] IReadOnlyList<EquipmentFulfillmentLineRequest> Details);
 public sealed record EquipmentFulfillmentLineRequest([property: Range(1, int.MaxValue)] int RequestDetailId, [property: Range(0, 2000)] int QuantityApproved, [property: Range(0, 2000)] int QuantityIssued, [property: Range(0, 2000)] int QuantityReturned, [property: StringLength(30)] string? ReturnCondition, [property: StringLength(500)] string? Remarks);

@@ -12,6 +12,7 @@ public sealed class KalampusanDbContext(DbContextOptions<KalampusanDbContext> op
     public DbSet<OrganizationRecord> Organizations => Set<OrganizationRecord>();
     public DbSet<CollegeRecord> Colleges => Set<CollegeRecord>();
     public DbSet<OrganizationMembershipRecord> OrganizationMemberships => Set<OrganizationMembershipRecord>();
+    public DbSet<OrganizationAdviserAssignmentRecord> OrganizationAdviserAssignments => Set<OrganizationAdviserAssignmentRecord>();
     public DbSet<FacilityRecord> Facilities => Set<FacilityRecord>();
     public DbSet<FacilityOperatingHoursRecord> FacilityOperatingHours => Set<FacilityOperatingHoursRecord>();
     public DbSet<MaintenanceBlockRecord> MaintenanceBlocks => Set<MaintenanceBlockRecord>();
@@ -110,7 +111,11 @@ public sealed class KalampusanDbContext(DbContextOptions<KalampusanDbContext> op
 
         modelBuilder.Entity<OrganizationMembershipRecord>(entity =>
         {
-            entity.ToTable("OrganizationMembership");
+            entity.ToTable("OrganizationMembership", table =>
+            {
+                table.HasCheckConstraint("CK_OrganizationMembership_Role", "[MembershipRole] IN (N'President', N'Vice President', N'Adviser')");
+                table.HasCheckConstraint("CK_OrganizationMembership_Status", "[MembershipStatus] IN (N'Pending', N'Active', N'Approved', N'Rejected', N'Revoked')");
+            });
             entity.HasKey(membership => membership.MembershipRequestId);
             entity.Property(membership => membership.MembershipRequestId).HasColumnName("MembershipId");
             entity.Property(membership => membership.RequestedRole).HasColumnName("MembershipRole").HasMaxLength(30).IsRequired();
@@ -125,6 +130,17 @@ public sealed class KalampusanDbContext(DbContextOptions<KalampusanDbContext> op
             entity.HasOne(membership => membership.Organization).WithMany().HasForeignKey(membership => membership.OrganizationId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(membership => membership.Student).WithMany().HasForeignKey(membership => membership.StudentUserId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(membership => membership.ReviewedBy).WithMany().HasForeignKey(membership => membership.ReviewedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<OrganizationAdviserAssignmentRecord>(entity =>
+        {
+            entity.ToTable("OrganizationAdviserAssignment");
+            entity.HasKey(assignment => assignment.OrganizationAdviserAssignmentId);
+            entity.HasIndex(assignment => new { assignment.OrganizationId, assignment.AdviserUserId }).IsUnique();
+            entity.Property(assignment => assignment.AssignedAtUtc).HasColumnType("datetime2");
+            entity.HasOne(assignment => assignment.Organization).WithMany().HasForeignKey(assignment => assignment.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(assignment => assignment.Adviser).WithMany().HasForeignKey(assignment => assignment.AdviserUserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(assignment => assignment.AssignedBy).WithMany().HasForeignKey(assignment => assignment.AssignedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<FacilityRecord>(entity =>

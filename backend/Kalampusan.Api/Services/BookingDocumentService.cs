@@ -35,7 +35,9 @@ public sealed class BookingDocumentService(KalampusanDbContext db)
         var scheduleRows = booking.Schedules.OrderBy(schedule => schedule.ScheduleDate).ThenBy(schedule => schedule.StartTime)
             .Select(schedule => (schedule.ScheduleDate, schedule.StartTime, schedule.EndTime, schedule.Facility.FacilityName,
                 schedule.Remarks == "RangePurpose:Setup" ? "Setup" : "Event")).ToArray();
+        var logoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "kalampusan-logo.png");
+        var logo = File.Exists(logoPath) ? await File.ReadAllBytesAsync(logoPath, cancellationToken) : null;
         return BookingPdfDocument.Create(booking, booking.RequesterName, requesterEmail, organization, facilityRequests, approver, scheduleRows,
-            equipment.Select(item => (item.EquipmentName, item.QuantityRequested)).ToArray(), deposit);
+            equipment.Select(item => (item.EquipmentName, item.QuantityRequested)).ToArray(), deposit, logo);
     }
 }

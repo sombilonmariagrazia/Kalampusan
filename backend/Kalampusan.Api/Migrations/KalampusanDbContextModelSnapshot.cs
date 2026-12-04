@@ -764,6 +764,38 @@ namespace Kalampusan.Api.Migrations
                     b.ToTable("Notification", (string)null);
                 });
 
+            modelBuilder.Entity("Kalampusan.Api.Models.OrganizationAdviserAssignmentRecord", b =>
+                {
+                    b.Property<int>("OrganizationAdviserAssignmentId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("OrganizationAdviserAssignmentId"));
+
+                    b.Property<int>("AdviserUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("AssignedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("AssignedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("OrganizationId")
+                        .HasColumnType("int");
+
+                    b.HasKey("OrganizationAdviserAssignmentId");
+
+                    b.HasIndex("AdviserUserId");
+
+                    b.HasIndex("AssignedByUserId");
+
+                    b.HasIndex("OrganizationId", "AdviserUserId")
+                        .IsUnique();
+
+                    b.ToTable("OrganizationAdviserAssignment", (string)null);
+                });
+
             modelBuilder.Entity("Kalampusan.Api.Models.OrganizationMembershipRecord", b =>
                 {
                     b.Property<int>("MembershipRequestId")
@@ -815,7 +847,12 @@ namespace Kalampusan.Api.Migrations
 
                     b.HasIndex("OrganizationId", "StudentUserId", "Status");
 
-                    b.ToTable("OrganizationMembership", (string)null);
+                    b.ToTable("OrganizationMembership", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OrganizationMembership_Role", "[MembershipRole] IN (N'President', N'Vice President', N'Adviser')");
+
+                            t.HasCheckConstraint("CK_OrganizationMembership_Status", "[MembershipStatus] IN (N'Pending', N'Active', N'Approved', N'Rejected', N'Revoked')");
+                        });
                 });
 
             modelBuilder.Entity("Kalampusan.Api.Models.OrganizationRecord", b =>
@@ -1261,6 +1298,32 @@ namespace Kalampusan.Api.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Kalampusan.Api.Models.OrganizationAdviserAssignmentRecord", b =>
+                {
+                    b.HasOne("Kalampusan.Api.Models.User", "Adviser")
+                        .WithMany()
+                        .HasForeignKey("AdviserUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Kalampusan.Api.Models.User", "AssignedBy")
+                        .WithMany()
+                        .HasForeignKey("AssignedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Kalampusan.Api.Models.OrganizationRecord", "Organization")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Adviser");
+
+                    b.Navigation("AssignedBy");
+
+                    b.Navigation("Organization");
                 });
 
             modelBuilder.Entity("Kalampusan.Api.Models.OrganizationMembershipRecord", b =>

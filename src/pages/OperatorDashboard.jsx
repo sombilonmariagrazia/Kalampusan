@@ -9,6 +9,7 @@ const operatorSections = [
   { id: 'overview', label: 'Overview', icon: 'fa-chart-pie' },
   { id: 'calendar', label: 'Calendar', icon: 'fa-calendar-days' },
   { id: 'bookings', label: 'Bookings', icon: 'fa-calendar-check' },
+  { id: 'facilities', label: 'Facilities', icon: 'fa-building' },
   { id: 'equipment', label: 'Equipment', icon: 'fa-volleyball' },
   { id: 'maintenance', label: 'Maintenance', icon: 'fa-screwdriver-wrench' },
   { id: 'announcements', label: 'Announcements', icon: 'fa-bullhorn' },

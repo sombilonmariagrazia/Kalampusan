@@ -30,8 +30,10 @@ public sealed record AssistantBookingDraft(string Title, string Purpose, string 
 public sealed record AssistantChatReply(string Reply, AssistantBookingDraft? BookingDraft);
 public sealed record OrganizationMembershipApplicationRequest([property: Required] string RequestedRole);
 public sealed record OrganizationMembershipByNameApplicationRequest([property: Required, StringLength(150)] string OrganizationName, [property: Required] string RequestedRole);
+public sealed record OrganizationAdviserApplicationRequest([property: Required] int OrganizationId);
 public sealed record OrganizationMembershipDecisionRequest([property: Required] string Decision, [property: StringLength(500)] string? Note);
 public sealed record AssignOrganizationAdviserRequest([property: Required] int AdviserUserId);
+public sealed record AssignOrganizationAdvisersRequest([property: Required, MaxLength(5)] IReadOnlyList<int> AdviserUserIds);
 public sealed record CreateOrganizationRequest([property: Required, StringLength(150, MinimumLength = 2)] string OrganizationName, [property: Range(1, int.MaxValue)] int CollegeId);
 public sealed record CreateCollegeRequest([property: Required, StringLength(150, MinimumLength = 2)] string CollegeName);
 public sealed record CreateOperatorRequest(

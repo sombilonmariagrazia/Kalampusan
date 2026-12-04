@@ -1,0 +1,141 @@
+/* Shared sizing for visible actions across the three workspaces. */
+:is(
+  .workspace-primary-button,
+  .workspace-secondary-button,
+  .user-profile-outline-button,
+  .user-profile-cancel-button,
+  .user-profile-save,
+  .user-booking-actions button,
+  .user-booking-submitted-actions button,
+  .user-membership-actions button,
+  .user-feedback-primary,
+  .user-feedback-secondary,
+  .workspace-role-user .user-notification-archive,
+  .workspace-role-user .user-notification-modal > footer > button,
+  .admin-primary-button,
+  .admin-outline-button,
+  .admin-review-button,
+  .admin-reject-button,
+  .admin-approve-button,
+  .admin-organization-adviser-button,
+  .admin-organization-cancel-button,
+  .admin-live-booking-decision button
+) {
+  min-height: 40px;
+  padding-inline: 14px;
+  border-radius: 7px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.workspace-secondary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 14px;
+  border: 1px solid #b7d3c5;
+  border-radius: 7px;
+  color: #176b4d;
+  background: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+
+.workspace-secondary-button:hover:not(:disabled) {
+  background: #f0f8f3;
+}
+
+.workspace-secondary-button:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+
+.workspace-role-user :is(.user-feedback-primary, .user-feedback-secondary) {
+  min-height: 40px;
+  border-radius: 7px;
+}
+
+.workspace-role-user :is(.user-notification-archive, .user-notification-modal > footer > button) {
+  min-height: 40px;
+}
+
+:is(.admin-link-button, .workspace-text-button) {
+  min-height: 36px;
+  padding: 0 8px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+:is(
+  .admin-user-filters button,
+  .admin-booking-tabs button,
+  .admin-date-ranges button,
+  .operator-booking-filters button,
+  .user-booking-type-selector button,
+  .user-audio-setup-button
+) {
+  min-height: 36px;
+}
+
+:is(.workspace-icon-button, .admin-row-actions button) {
+  width: 36px;
+  height: 36px;
+}
+
+.admin-month-controls button,
+.admin-table-pagination button {
+  min-width: 36px;
+  min-height: 36px;
+}
+
+.workspace-role-user .user-calendar-month > button {
+  width: 36px;
+  height: 36px;
+}
+
+.admin-maintenance-actions :is(.admin-assign-button, .admin-cancel-button) {
+  min-height: 36px;
+  padding-inline: 10px;
+  border-radius: 6px;
+}
+
+@media (max-width: 600px) {
+  :is(
+    .workspace-primary-button,
+    .workspace-secondary-button,
+    .user-profile-outline-button,
+    .user-profile-cancel-button,
+    .user-profile-save,
+    .user-booking-actions button,
+    .user-booking-submitted-actions button,
+    .user-membership-actions button,
+    .user-feedback-primary,
+    .user-feedback-secondary,
+    .workspace-role-user .user-notification-archive,
+    .workspace-role-user .user-notification-modal > footer > button,
+    .admin-primary-button,
+    .admin-outline-button,
+    .admin-review-button,
+    .admin-reject-button,
+    .admin-approve-button,
+    .admin-organization-adviser-button,
+    .admin-organization-cancel-button,
+    .admin-live-booking-decision button
+  ) {
+    min-height: 44px;
+  }
+
+  .workspace-role-user :is(.user-feedback-primary, .user-feedback-secondary) {
+    min-height: 44px;
+  }
+
+  .workspace-role-user :is(.user-notification-archive, .user-notification-modal > footer > button) {
+    min-height: 44px;
+  }
+}

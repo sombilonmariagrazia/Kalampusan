@@ -194,7 +194,11 @@ public static class AdminEndpoints
             return Results.Ok(new { feedback.FeedbackId, feedback.FeedbackStatus, feedback.AdminResponse, feedback.RespondedAt });
         });
 
-        admin.MapGet("/announcements", async (KalampusanDbContext db, CancellationToken ct) => Results.Ok(await db.Announcements.AsNoTracking().OrderByDescending(x => x.DatePublished).Select(x => new { x.AnnouncementId, x.AnnouncementTitle, x.AnnouncementMessage, x.AnnouncementType, x.TargetAudience, x.DatePublished, x.ExpirationDate, x.AnnouncementStatus }).ToListAsync(ct)));
+        admin.MapGet("/announcements", async (ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
+        {
+            TryUserId(principal, out var adminId);
+            return Results.Ok(await db.Announcements.AsNoTracking().OrderByDescending(x => x.DatePublished).Select(x => new { x.AnnouncementId, x.AnnouncementTitle, x.AnnouncementMessage, x.AnnouncementType, x.TargetAudience, x.DatePublished, x.ExpirationDate, x.AnnouncementStatus, canEdit = x.CreatedByUserId == adminId }).ToListAsync(ct));
+        });
         admin.MapPost("/announcements", async (CreateAnnouncementRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
         {
             if (!TryUserId(principal, out var adminId)) return Results.Unauthorized();
@@ -202,7 +206,8 @@ public static class AdminEndpoints
             if (string.IsNullOrWhiteSpace(title) || title.Length > 200 || string.IsNullOrWhiteSpace(message)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["title"] = ["A title and message are required."] });
             if (audience is not ("All" or "Student" or "FacultyStaff" or "Outsider" or "Operator")) return Results.ValidationProblem(new Dictionary<string, string[]> { ["targetAudience"] = ["Choose a supported audience."] });
             if (request.ExpirationDate is DateTime expires && expires < DateTime.UtcNow) return Results.ValidationProblem(new Dictionary<string, string[]> { ["expirationDate"] = ["Expiration must be in the future."] });
-            var announcement = new AnnouncementRecord { CreatedByUserId = adminId, AnnouncementTitle = title, AnnouncementMessage = message, AnnouncementType = string.IsNullOrWhiteSpace(request.Type) ? "General" : request.Type.Trim(), TargetAudience = audience, DatePublished = DateTime.UtcNow, ExpirationDate = request.ExpirationDate, AnnouncementStatus = "Published" };
+            var publishedAt = DateTime.UtcNow;
+            var announcement = new AnnouncementRecord { CreatedByUserId = adminId, AnnouncementTitle = title, AnnouncementMessage = message, AnnouncementType = string.IsNullOrWhiteSpace(request.Type) ? "General" : request.Type.Trim(), TargetAudience = audience, DatePublished = publishedAt, ExpirationDate = request.ExpirationDate ?? publishedAt.AddDays(7), AnnouncementStatus = "Published" };
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             db.Announcements.Add(announcement);
             await db.SaveChangesAsync(ct); // Populate the database-generated ID before linking recipient notifications.
@@ -212,6 +217,46 @@ public static class AdminEndpoints
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             return Results.Created($"/api/admin/announcements/{announcement.AnnouncementId}", new { announcement.AnnouncementId, announcement.AnnouncementTitle, announcement.TargetAudience, recipientCount = recipients.Count });
+        });
+        admin.MapPut("/announcements/{announcementId:int}", async (int announcementId, UpdateAnnouncementRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
+        {
+            if (!TryUserId(principal, out var adminId)) return Results.Unauthorized();
+            var announcement = await db.Announcements.SingleOrDefaultAsync(x => x.AnnouncementId == announcementId, ct);
+            if (announcement is null) return Results.NotFound(new { message = "Announcement not found." });
+            if (announcement.CreatedByUserId != adminId) return Results.Forbid();
+            if (announcement.AnnouncementStatus != "Published") return Results.Conflict(new { message = "Only published announcements can be edited." });
+            var title = request.Title?.Trim();
+            var message = request.Message?.Trim();
+            if (string.IsNullOrWhiteSpace(title) || title.Length > 200 || string.IsNullOrWhiteSpace(message))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["title"] = ["A title and message are required."] });
+            if (request.ExpirationDate is DateTime expires && expires < DateTime.UtcNow)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["expirationDate"] = ["Expiration must be in the future."] });
+
+            var oldTitle = announcement.AnnouncementTitle;
+            var oldMessage = announcement.AnnouncementMessage;
+            var oldExpiration = announcement.ExpirationDate;
+            announcement.AnnouncementTitle = title;
+            announcement.AnnouncementMessage = message;
+            announcement.AnnouncementType = string.IsNullOrWhiteSpace(request.Type) ? announcement.AnnouncementType : request.Type.Trim();
+            announcement.ExpirationDate = request.ExpirationDate ?? announcement.ExpirationDate ?? announcement.DatePublished.AddDays(7);
+            var notifications = await db.Notifications.Where(x => x.RelatedEntityType == "Announcement" && x.RelatedEntityId == announcementId).ToListAsync(ct);
+            foreach (var notification in notifications)
+            {
+                notification.NotificationTitle = title;
+                notification.NotificationMessage = message;
+            }
+            db.AuditLogs.Add(new AuditLogRecord
+            {
+                UserId = adminId,
+                ActionType = "AnnouncementEdited",
+                EntityName = "Announcement",
+                RecordId = announcementId,
+                ActionDescription = $"Edited announcement '{title}'. Updated {notifications.Count} linked notification(s).",
+                OldValues = System.Text.Json.JsonSerializer.Serialize(new { title = oldTitle, message = oldMessage, expirationDate = oldExpiration }),
+                NewValues = System.Text.Json.JsonSerializer.Serialize(new { title, message, expirationDate = announcement.ExpirationDate })
+            });
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { announcement.AnnouncementId, announcement.AnnouncementTitle, announcement.AnnouncementMessage, announcement.AnnouncementType, announcement.ExpirationDate, updatedNotifications = notifications.Count });
         });
         admin.MapPut("/announcements/{announcementId:int}/archive", async (int announcementId, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
         {
@@ -244,6 +289,25 @@ public static class AdminEndpoints
         });
 
         var notifications = endpoints.MapGroup("/api/notifications").WithTags("Notifications").RequireAuthorization();
+        notifications.MapGet("/announcements/active", async (ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
+        {
+            if (!TryUserId(principal, out var userId)) return Results.Unauthorized();
+            var user = await db.Users.AsNoTracking().Include(x => x.Role).SingleOrDefaultAsync(x => x.UserId == userId && x.AccountStatus == AccountStates.Active, ct);
+            if (user is null) return Results.Unauthorized();
+            var now = DateTime.UtcNow;
+            var cutoff = now.AddDays(-7);
+            var announcements = await db.Announcements.AsNoTracking()
+                .Where(x => x.AnnouncementStatus == "Published"
+                    && (x.ExpirationDate.HasValue ? x.ExpirationDate.Value > now : x.DatePublished >= cutoff)
+                    && (x.TargetAudience == "All"
+                        || (x.TargetAudience == "Operator" && user.Role.Name == "Operator")
+                        || (x.TargetAudience == "FacultyStaff" && user.AccountType == "FacultyStaff" && user.Role.Name != "Operator")
+                        || (x.TargetAudience != "Operator" && x.TargetAudience != "FacultyStaff" && x.TargetAudience == user.AccountType)))
+                .OrderByDescending(x => x.DatePublished)
+                .Select(x => new { x.AnnouncementId, x.AnnouncementTitle, x.AnnouncementMessage, x.AnnouncementType, x.DatePublished, x.ExpirationDate })
+                .ToListAsync(ct);
+            return Results.Ok(announcements);
+        });
         notifications.MapGet("/mine", async (ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
         {
             if (!TryUserId(principal, out var userId)) return Results.Unauthorized();
@@ -303,4 +367,5 @@ public sealed record CreateMaintenanceTaskRequest(string? Title, string? Descrip
 public sealed record AssignMaintenanceRequest(int AssignedToUserId, string? Note);
 public sealed record UpdateMaintenanceStatusRequest(string Status);
 public sealed record CreateAnnouncementRequest(string? Title, string? Message, string? Type, string? TargetAudience, DateTime? ExpirationDate);
+public sealed record UpdateAnnouncementRequest(string? Title, string? Message, string? Type, DateTime? ExpirationDate);
 public sealed record AdminFeedbackResponseRequest(string? Response, string Status);

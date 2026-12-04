@@ -191,8 +191,8 @@ BEGIN TRY
         CONSTRAINT FK_OrganizationMembership_Organization FOREIGN KEY (OrganizationId) REFERENCES dbo.Organization(OrganizationId),
         CONSTRAINT FK_OrganizationMembership_Student FOREIGN KEY (StudentUserId) REFERENCES dbo.[User](UserId),
         CONSTRAINT FK_OrganizationMembership_ApprovedBy FOREIGN KEY (ApprovedByUserId) REFERENCES dbo.[User](UserId),
-        CONSTRAINT CK_OrganizationMembership_Role CHECK (MembershipRole IN (N'President', N'Vice President')),
-        CONSTRAINT CK_OrganizationMembership_Status CHECK (MembershipStatus IN (N'Pending', N'Active', N'Rejected', N'Revoked'))
+        CONSTRAINT CK_OrganizationMembership_Role CHECK (MembershipRole IN (N'President', N'Vice President', N'Adviser')),
+        CONSTRAINT CK_OrganizationMembership_Status CHECK (MembershipStatus IN (N'Pending', N'Active', N'Approved', N'Rejected', N'Revoked'))
     );
     CREATE UNIQUE INDEX UX_OrganizationMembership_CurrentStudent
         ON dbo.OrganizationMembership(StudentUserId)
@@ -205,6 +205,21 @@ BEGIN TRY
         WHERE MembershipStatus = N'Active' AND MembershipRole = N'Vice President';
     CREATE INDEX IX_OrganizationMembership_AdviserQueue
         ON dbo.OrganizationMembership(OrganizationId, MembershipStatus, RequestedAt);
+
+    CREATE TABLE dbo.OrganizationAdviserAssignment
+    (
+        OrganizationAdviserAssignmentId int IDENTITY(1,1) NOT NULL CONSTRAINT PK_OrganizationAdviserAssignment PRIMARY KEY,
+        OrganizationId int NOT NULL,
+        AdviserUserId int NOT NULL,
+        AssignedByUserId int NULL,
+        AssignedAtUtc datetime2(0) NOT NULL CONSTRAINT DF_OrganizationAdviserAssignment_AssignedAtUtc DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT FK_OrganizationAdviserAssignment_Organization FOREIGN KEY (OrganizationId) REFERENCES dbo.Organization(OrganizationId),
+        CONSTRAINT FK_OrganizationAdviserAssignment_Adviser FOREIGN KEY (AdviserUserId) REFERENCES dbo.[User](UserId),
+        CONSTRAINT FK_OrganizationAdviserAssignment_AssignedBy FOREIGN KEY (AssignedByUserId) REFERENCES dbo.[User](UserId),
+        CONSTRAINT UQ_OrganizationAdviserAssignment_Organization_Adviser UNIQUE (OrganizationId, AdviserUserId)
+    );
+    CREATE INDEX IX_OrganizationAdviserAssignment_AdviserUserId
+        ON dbo.OrganizationAdviserAssignment(AdviserUserId);
 
     CREATE TABLE dbo.Booking
     (

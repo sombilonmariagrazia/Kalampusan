@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiRequest, fetchApiAsset } from '../../services/authApi'
+import ProfilePhotoViewer from '../../components/ProfilePhotoViewer'
 
 export default function AdminFeedbackPage({ query = '' }) {
   const [feedback, setFeedback] = useState([])
@@ -48,8 +49,10 @@ export default function AdminFeedbackPage({ query = '' }) {
       await apiRequest(`/admin/feedback/${item.feedbackId}/response`, { method: 'PUT', body: { response, status: 'Reviewed' } })
       setNotice('Feedback response saved and visible to the user.')
       await load()
+      return true
     } catch (problem) {
       setError(problem.message || 'Could not save the feedback response.')
+      return false
     } finally {
       setSavingId(null)
     }
@@ -70,7 +73,10 @@ export default function AdminFeedbackPage({ query = '' }) {
 }
 
 function FeedbackReport({ item, onSave, saving }) {
-  const [response, setResponse] = useState(item.adminResponse || '')
+  const [response, setResponse] = useState('')
+  const save = async () => {
+    if (await onSave(item, response)) setResponse('')
+  }
   return <article className="admin-feedback-card">
     <header className="admin-feedback-card-heading">
       <div><strong>{item.userName || 'User'}</strong><small>{item.bookingTitle || (item.bookingId ? `Booking #${item.bookingId}` : 'Facility feedback')}</small></div>
@@ -78,13 +84,13 @@ function FeedbackReport({ item, onSave, saving }) {
     </header>
     <div className="admin-feedback-card-content">
       <strong>{item.feedbackType}</strong><p>{item.message}</p>
-      {item.photoPaths?.length > 0 && <div className="admin-feedback-photos">{item.photoPaths.map((path, index) => <a href={path} target="_blank" rel="noreferrer" key={`${path}-${index}`}><img src={path} alt={`Feedback attachment ${index + 1}`} /></a>)}</div>}
+      {item.photoPaths?.length > 0 && <div className="admin-feedback-photos">{item.photoPaths.map((path, index) => <ProfilePhotoViewer key={`${path}-${index}`} src={path} alt={`Feedback attachment ${index + 1}`} className="admin-feedback-photo-viewer" />)}</div>}
     </div>
     {item.adminResponse && <p className="admin-feedback-saved-response"><strong>Previous response:</strong> {item.adminResponse}</p>}
     <div className="admin-feedback-response">
       <label htmlFor={`feedback-response-${item.feedbackId}`}>Admin response</label>
       <textarea id={`feedback-response-${item.feedbackId}`} rows="3" value={response} onChange={event => setResponse(event.target.value)} placeholder="Write a response visible to the user" />
-      <button className="admin-review-button" type="button" onClick={() => onSave(item, response)} disabled={saving || !response.trim()}>{saving ? 'Saving…' : 'Save response'}</button>
+      <button className="admin-review-button" type="button" onClick={save} disabled={saving || !response.trim()}>{saving ? 'Saving…' : item.adminResponse ? 'Update response' : 'Save response'}</button>
     </div>
   </article>
 }

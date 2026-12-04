@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiRequest } from '../../services/authApi'
+import { formatTime12Hour } from '../../utils/timeFormat'
 
 function Icon({ name }) { return <i className={`fa-solid ${name}`} aria-hidden="true" /> }
 function dateLabel(value) {
@@ -7,9 +8,7 @@ function dateLabel(value) {
   return new Date(`${value.slice(0, 10)}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
 }
 function timeLabel(value) {
-  if (!value) return ''
-  const [hour, minute] = value.slice(0, 5).split(':').map(Number)
-  return new Date(2000, 0, 1, hour, minute).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  return formatTime12Hour(value, '')
 }
 
 const previewFacilities = [{ facilityId: 'preview-facility', facilityName: 'Kalampusan Gymnasium', campusName: 'CTU Argao Campus', buildingOrArea: 'Main Gym', capacity: 500, facilityStatus: 'Active' }]
@@ -61,7 +60,7 @@ export default function OperatorFacilitiesPage({ preview = false }) {
       <section className="workspace-panel operator-facility-summary"><div className="workspace-panel-heading"><div><h2>Campus facilities</h2><p>{facilities.length} available record{facilities.length === 1 ? '' : 's'}</p></div></div><div className="operator-facility-options">{facilities.map(facility => <button key={facility.facilityId} type="button" className={String(facility.facilityId) === String(selectedId) ? 'is-active' : ''} onClick={() => setSelectedId(String(facility.facilityId))}><span><strong>{facility.facilityName}</strong><small>{facility.campusName} · {facility.buildingOrArea}</small></span><Icon name="fa-chevron-right" /></button>)}</div></section>
       <section className="workspace-panel operator-facility-slots"><div className="workspace-panel-heading"><div><h2>{selected?.facilityName || 'Facility schedule'}</h2><p>{selected?.campusName} · {selected?.buildingOrArea}</p></div><span className={`workspace-status ${selected?.facilityStatus === 'Active' ? 'status-success' : 'status-neutral'}`}><i />{selected?.facilityStatus || 'Status unavailable'}</span></div>
         {selected && <div className="operator-facility-meta"><span><Icon name="fa-users" /> Capacity <strong>{selected.capacity}</strong></span>{selected.description && <p>{selected.description}</p>}</div>}
-        {slotsLoading ? <div className="workspace-empty compact-empty"><span className="workspace-spinner" />Loading slots…</div> : slots.length ? <div className="operator-slot-list">{slots.map(slot => <article key={slot.scheduleId}><span><strong>{dateLabel(slot.date)}</strong><small>{timeLabel(slot.startTime)}–{timeLabel(slot.endTime)}</small></span><span className={`workspace-status ${slot.availabilityStatus === 'Available' ? 'status-success' : slot.availabilityStatus === 'Booked' ? 'status-neutral' : 'status-warning'}`}><i />{slot.availabilityStatus}</span></article>)}</div> : <div className="workspace-empty compact-empty"><strong>No slots listed</strong><span>Available facility windows will appear here when set up by an Admin.</span></div>}
+        {slotsLoading ? <div className="workspace-empty compact-empty"><span className="workspace-spinner" />Loading schedules…</div> : slots.length ? <div className="operator-slot-list">{slots.map(slot => <article key={slot.scheduleId}><span><strong>{dateLabel(slot.date)}</strong><small>{timeLabel(slot.startTime)}–{timeLabel(slot.endTime)}</small>{slot.title && <small className="operator-slot-title">{slot.title}</small>}</span><span className={`workspace-status ${slot.availabilityStatus === 'Available' ? 'status-success' : slot.availabilityStatus === 'Booked' ? 'status-neutral' : 'status-warning'}`}><i />{slot.availabilityStatus}</span></article>)}</div> : <div className="workspace-empty compact-empty"><strong>No scheduled bookings</strong><span>Confirmed and pending reservations for this facility will appear here.</span></div>}
       </section>
     </div>}
   </div>

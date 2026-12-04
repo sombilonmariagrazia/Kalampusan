@@ -535,9 +535,22 @@
     background: white;
   }
   .workspace-role-operator .workspace-topbar { height: 62px; justify-content: flex-start; gap: 10px; padding: 0 14px; }
+  .workspace-role-operator .workspace-breadcrumb { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+  .workspace-role-operator .workspace-breadcrumb strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .workspace-role-operator .workspace-user-header-actions { margin-left: auto; }
+  .workspace-role-operator .workspace-user-header-actions { flex: 0 0 auto; }
   .workspace-role-operator .workspace-user { margin-left: 0; }
   .workspace-role-operator .workspace-user > div { display: none; }
   .workspace-role-operator .workspace-content { padding: 23px 14px 16px; }
   .workspace-role-admin .admin-topbar { justify-content: flex-start; gap: 10px; padding: 0 14px; }
+}
+
+@media (max-width: 500px) {
+  .workspace-role-operator .workspace-date {
+    max-width: 100%;
+    box-sizing: border-box;
+    flex-wrap: wrap;
+    white-space: normal;
+    line-height: 1.4;
+  }
 }

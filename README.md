@@ -35,7 +35,7 @@ cd backend\Kalampusan.Api
 dotnet run
 ```
 
-The development API connects directly to `NL100P` and the `KalampusanDB` database configured in `appsettings.Development.json`. The API rejects any connection string whose database name is not `KalampusanDB`; it does not fall back to LocalDB or create another database. The API does not create tables or apply EF Core migrations on startup. Run `backend/Kalampusan.Api/Database/KalampusanDB_Final.sql` once in SSMS to create the clean schema, then start the API. The schema already uses one `FullName` column. Swagger is available at `http://localhost:5080/swagger` when running in Development.
+The development API connects directly to `NL100P` and the `KalampusanDB` database configured in `appsettings.Development.json`. The API rejects any connection string whose database name is not `KalampusanDB`; it does not fall back to LocalDB or create another database. The API does not create tables or apply EF Core migrations on startup. Run `backend/Kalampusan.Api/Database/KalampusanDB_Final.sql` once in SSMS to create the clean schema, then run `backend/Kalampusan.Api/Database/SeedGymnasiumEquipment.sql` to add the gym equipment inventory. Swagger is available at `http://localhost:5080/swagger` when running in Development.
 
 ## EF Core migrations
 
@@ -43,6 +43,7 @@ The first migration is `20261202025033_InitialCreate`. `20261202055711_AddOperat
 
 - **Fresh database:** run `backend/Kalampusan.Api/Database/EFMigrations.sql` against an empty database named `KalampusanDB`. It creates the schema and applies both migrations. Do not also run `KalampusanDB_Final.sql` on that same fresh database.
 - **Existing database created from `KalampusanDB_Final.sql`:** if the initial migration is not already in `dbo.__EFMigrationsHistory`, review that the database matches the original schema and run `backend/Kalampusan.Api/Database/BaselineExistingKalampusanDB.sql` in SSMS. It checks required tables and key columns and records the initial migration without changing application data. Then run the updated `EFMigrations.sql` to apply any pending migrations; it skips the initial migration already recorded and applies the Operator account type update.
+- **Gym equipment inventory:** run `backend/Kalampusan.Api/Database/SeedGymnasiumEquipment.sql` in SSMS after the schema exists. It safely adds the four default equipment rows from the booking form reference if they are not already present.
 - **Future model changes:** from `backend\Kalampusan.Api`, run `dotnet ef migrations add DescriptiveChangeName`. Review the generated migration, then run `dotnet ef database update` to apply it. Install the matching tool if needed with `dotnet tool install --global dotnet-ef --version 8.0.22`.
 
 The design-time context factory reads the configured `KalampusanDB` connection string and does not start API bootstrap provisioning. EF migrations are explicit; the API still does not modify the schema at startup.

@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import LoadingPage from './pages/LoadingPage'
-import LandingPage from './pages/LandingPage'
-import LoginPage from './pages/LoginPage'
-import RegisterPage from './pages/RegisterPage'
-import AuthFlowPage from './pages/AuthFlowPage'
-import AdminDashboard from './pages/AdminDashboard'
-import OperatorDashboard from './pages/OperatorDashboard'
-import UserDashboard from './pages/UserDashboard'
 import { authRequest, clearAccessToken, readAuthResponse } from './services/authApi'
 import './styles/App.css'
+import './styles/ButtonSystem.css'
+
+const LandingPage = lazy(() => import('./pages/LandingPage'))
+const LoginPage = lazy(() => import('./pages/LoginPage'))
+const RegisterPage = lazy(() => import('./pages/RegisterPage'))
+const AuthFlowPage = lazy(() => import('./pages/AuthFlowPage'))
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard'))
+const OperatorDashboard = lazy(() => import('./pages/OperatorDashboard'))
+const UserDashboard = lazy(() => import('./pages/UserDashboard'))
 
 export default function App() {
   const [page, setPage] = useState('loading')
@@ -36,18 +38,16 @@ export default function App() {
       if (cancelled) return
       userRef.current = response.user
       setUser(response.user)
-      setPage(current => current === 'loading' ? current : 'account')
-    }).catch(() => clearAccessToken())
-
-    const beginFade = window.setTimeout(() => setLeaving(true), 2000)
-    const startupTimer = window.setTimeout(() => {
-      setPage(current => current === 'loading' ? (userRef.current ? 'account' : 'welcome') : current)
-      setLeaving(false)
-    }, 2300)
+      setPage('account')
+    }).catch(() => {
+      if (cancelled) return
+      clearAccessToken()
+      userRef.current = null
+      setUser(null)
+      setPage('welcome')
+    })
     return () => {
       cancelled = true
-      window.clearTimeout(beginFade)
-      window.clearTimeout(startupTimer)
       window.clearTimeout(transitionTimer.current)
     }
   }, [])
@@ -86,5 +86,5 @@ export default function App() {
   else if (page === 'welcome') content = <LandingPage navigate={navigate} />
   else content = <AuthFlowPage page={page} email={email} resetCode={resetCode} setEmail={setEmail} setResetCode={setResetCode} navigate={navigate} />
 
-  return <div key={page} className={`page-stage ${leaving ? 'page-leaving' : ''}`}>{content}</div>
+  return <div key={page} className={`page-stage ${leaving ? 'page-leaving' : ''}`}><Suspense fallback={<LoadingPage />}>{content}</Suspense></div>
 }

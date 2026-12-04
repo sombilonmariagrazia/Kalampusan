@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { apiRequest } from '../../services/authApi'
+import { formatTime12Hour } from '../../utils/timeFormat'
 import '../../styles/OperatorBookingsPage.css'
 
 function Icon({ name }) { return <i className={`fa-solid ${name}`} aria-hidden="true" /> }
@@ -8,9 +9,7 @@ function dateLabel(value) {
   return new Date(`${value.slice(0, 10)}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
 }
 function timeLabel(value) {
-  if (!value) return ''
-  const [hour, minute] = value.slice(0, 5).split(':').map(Number)
-  return new Date(2000, 0, 1, hour, minute).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  return formatTime12Hour(value, '')
 }
 function statusTone(status = '') {
   const value = status.toLowerCase()

@@ -1,12 +1,103 @@
 import { useEffect, useMemo, useState } from 'react'
 import DashboardLayout from '../components/DashboardLayout'
 import Profile from '../components/Profile'
+import TimeInput12Hour from '../components/TimeInput12Hour'
 import OperatorBookingsPage from './operator/OperatorBookingsPage'
 import OperatorEquipmentPage from './operator/OperatorEquipmentPage'
 import OperatorMaintenancePage from './operator/OperatorMaintenancePage'
+import OperatorFacilitiesPage from './operator/OperatorFacilitiesPage'
 import NotificationsPage from './user/NotificationsPage'
 import { apiRequest } from '../services/authApi'
+import { formatTime12Hour } from '../utils/timeFormat'
 import '../styles/Dashboard.css'
+
+function OperatorReportsPage({ preview = false }) {
+  const [report, setReport] = useState(null)
+  const [loading, setLoading] = useState(!preview)
+  const [error, setError] = useState('')
+
+  const load = async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const [bookings, equipment, maintenance] = await Promise.all([
+        apiRequest('/operator/operations/bookings'),
+        apiRequest('/operator/operations/equipment'),
+        apiRequest('/operator/operations/maintenance'),
+      ])
+      setReport({ bookings: Array.isArray(bookings) ? bookings : [], inventory: equipment?.inventory || [], equipmentRequests: equipment?.requests || [], maintenance: Array.isArray(maintenance) ? maintenance : [] })
+    } catch (problem) {
+      setError(problem.message || 'Could not load operations reports.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => { if (!preview) load() }, [preview])
+
+  const download = () => {
+    if (!report) return
+    const rows = [
+      ['Report', 'Name', 'Status', 'Date', 'Details'],
+      ...report.bookings.map(item => ['Booking', item.bookingTitle, item.bookingStatus, item.schedule?.scheduleDate || '', `${item.schedule?.facilityName || ''}; ${item.numberOfAttendees} attendees`]),
+      ...report.equipmentRequests.map(item => ['Equipment request', item.equipmentName, item.requestStatus, item.date || '', `${item.quantityRequested} requested for ${item.bookingTitle}`]),
+      ...report.maintenance.map(item => ['Maintenance', item.maintenanceTitle, item.maintenanceStatus, item.scheduledStartAt || item.dateReported || '', `${item.category || ''}; ${item.facilityName || ''}`]),
+    ]
+    const csv = rows.map(row => row.map(value => `"${String(value ?? '').replaceAll('"', '""')}"`).join(',')).join('\r\n')
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = 'kalampusan-operations-report.csv'
+    anchor.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const bookings = report?.bookings || []
+  const equipmentRequests = report?.equipmentRequests || []
+  const maintenance = report?.maintenance || []
+  const bookingMonths = useMemo(() => {
+    const months = []
+    const now = new Date()
+    for (let offset = 5; offset >= 0; offset--) {
+      const date = new Date(now.getFullYear(), now.getMonth() - offset, 1)
+      const key = `${date.getFullYear()}-${date.getMonth()}`
+      months.push({ key, label: date.toLocaleDateString(undefined, { month: 'short', year: '2-digit' }), count: bookings.filter(item => {
+        const value = item.schedule?.scheduleDate
+        if (!value) return false
+        const scheduled = new Date(`${String(value).slice(0, 10)}T12:00:00`)
+        return scheduled.getFullYear() === date.getFullYear() && scheduled.getMonth() === date.getMonth()
+      }).length })
+    }
+    return months
+  }, [bookings])
+  const maxBookings = Math.max(1, ...bookingMonths.map(month => month.count))
+  const openMaintenance = maintenance.filter(item => !['Completed', 'Cancelled'].includes(item.maintenanceStatus)).length
+  const equipmentTotals = Object.values(equipmentRequests.reduce((totals, item) => {
+    const name = item.equipmentName || 'Equipment'
+    totals[name] ||= { name, quantity: 0, requests: 0 }
+    totals[name].quantity += Number(item.quantityRequested) || 0
+    totals[name].requests += 1
+    return totals
+  }, {})).sort((a, b) => b.quantity - a.quantity)
+
+  return <div className="operator-reports">
+    <section className="workspace-stats">
+      <article className="workspace-stat-card"><span className="workspace-stat-label">Scheduled bookings</span><strong>{loading ? '…' : bookings.length}</strong><small>Confirmed or ready</small></article>
+      <article className="workspace-stat-card"><span className="workspace-stat-label">Equipment units requested</span><strong>{loading ? '…' : equipmentRequests.reduce((sum, item) => sum + (Number(item.quantityRequested) || 0), 0)}</strong><small>Across saved equipment requests</small></article>
+      <article className="workspace-stat-card"><span className="workspace-stat-label">Inventory items</span><strong>{loading ? '…' : report?.inventory.length || 0}</strong><small>Tracked equipment types</small></article>
+      <article className="workspace-stat-card"><span className="workspace-stat-label">Open maintenance tasks</span><strong>{loading ? '…' : openMaintenance}</strong><small>Assigned to your account</small></article>
+    </section>
+    <section className="workspace-panel report-preview">
+      <div className="workspace-panel-heading"><div><h2>Upcoming booking activity</h2><p>Live confirmed and ready bookings grouped by scheduled month.</p></div><div className="operator-report-actions"><button className="workspace-icon-button" type="button" aria-label="Download report" title="Download CSV" onClick={download} disabled={!report || loading}><Icon name="fa-download" /></button><button className="workspace-icon-button" type="button" onClick={load} disabled={loading} aria-label="Refresh reports" title="Refresh"><Icon name="fa-rotate" /></button></div></div>
+      {error && <p className="operator-report-error" role="alert">{error}</p>}
+      {loading ? <p className="operator-report-empty">Loading live operations data…</p> : <div className="report-bars">{bookingMonths.map(month => <div className="report-bar-group" key={month.key}><span className="report-bar-value">{month.count}</span><div className="report-bar-track"><i style={{ height: `${Math.max(5, month.count / maxBookings * 100)}%` }} /></div><small>{month.label}</small></div>)}</div>}
+    </section>
+    {!loading && !error && <div className="operator-report-lists">
+      <section className="workspace-panel"><div className="workspace-panel-heading"><div><h2>Equipment demand</h2><p>Requested quantities attached to bookings.</p></div></div>{equipmentTotals.length ? <div className="workspace-table-scroll"><table className="workspace-table"><thead><tr><th>Equipment</th><th>Units requested</th><th>Requests</th></tr></thead><tbody>{equipmentTotals.map(item => <tr key={item.name}><td>{item.name}</td><td>{item.quantity}</td><td>{item.requests}</td></tr>)}</tbody></table></div> : <p className="operator-report-empty">No equipment requests recorded.</p>}</section>
+      <section className="workspace-panel"><div className="workspace-panel-heading"><div><h2>Assigned maintenance</h2><p>Tasks currently assigned to your operator account.</p></div></div>{maintenance.length ? <div className="workspace-table-scroll"><table className="workspace-table"><thead><tr><th>Task</th><th>Facility</th><th>Status</th></tr></thead><tbody>{maintenance.map(item => <tr key={item.maintenanceId}><td>{item.maintenanceTitle}</td><td>{item.facilityName || '—'}</td><td>{item.maintenanceStatus}</td></tr>)}</tbody></table></div> : <p className="operator-report-empty">No maintenance tasks assigned.</p>}</section>
+    </div>}
+  </div>
+}
 
 const userSections = [
   { id: 'overview', label: 'Home', icon: 'fa-house' },
@@ -115,6 +206,8 @@ function Overview({ role, user, users, usersLoading, activeMembers, onNavigate, 
   const [operatorBookings, setOperatorBookings] = useState([])
   const [operatorBookingsLoading, setOperatorBookingsLoading] = useState(operator && !preview)
   const [operatorBookingsError, setOperatorBookingsError] = useState('')
+  const [operatorMaintenance, setOperatorMaintenance] = useState([])
+  const [operatorMaintenanceLoading, setOperatorMaintenanceLoading] = useState(operator && !preview)
   const today = todayDate.toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
 
   useEffect(() => {
@@ -122,19 +215,27 @@ function Overview({ role, user, users, usersLoading, activeMembers, onNavigate, 
     let active = true
     apiRequest('/operator/operations/bookings')
       .then(rows => { if (active) setOperatorBookings(Array.isArray(rows) ? rows : []) })
-      .catch(error => { if (active) setOperatorBookingsError(error.message || 'Could not load booking requests.') })
+      .catch(error => { if (active) setOperatorBookingsError(error.message || 'Could not load approved bookings.') })
       .finally(() => { if (active) setOperatorBookingsLoading(false) })
+    apiRequest('/operator/operations/maintenance')
+      .then(rows => { if (active) setOperatorMaintenance(Array.isArray(rows) ? rows : []) })
+      .catch(() => { if (active) setOperatorMaintenance([]) })
+      .finally(() => { if (active) setOperatorMaintenanceLoading(false) })
     return () => { active = false }
   }, [operator, preview])
 
-  const openRequests = operatorBookings.filter(booking => ['Submitted', 'UnderReview', 'NeedsCorrection'].includes(booking.bookingStatus))
-  const confirmedToday = operatorBookings.filter(booking => ['Approved', 'Confirmed', 'Ready'].includes(booking.bookingStatus) && booking.schedule?.scheduleDate === new Date().toISOString().slice(0, 10)).length
-  const operatorPreviewRows = openRequests.slice(0, 3).map(booking => ({
+  const operatorScheduleEntries = operatorBookings.flatMap(booking => {
+    const schedules = booking.schedules?.length ? booking.schedules : booking.schedule ? [booking.schedule] : []
+    return schedules.map(schedule => ({ booking, schedule }))
+  })
+  const confirmedToday = operatorScheduleEntries.filter(({ booking, schedule }) => ['Confirmed', 'Ready'].includes(booking.bookingStatus) && schedule.scheduleDate === new Date().toISOString().slice(0, 10)).length
+  const openOperationsTasks = operatorMaintenance.filter(task => !['Completed', 'Cancelled'].includes(task.maintenanceStatus)).length
+  const operatorPreviewRows = operatorScheduleEntries.filter(({ booking, schedule }) => ['Confirmed', 'Ready'].includes(booking.bookingStatus) && schedule.scheduleDate >= new Date().toISOString().slice(0, 10)).slice(0, 3).map(({ booking, schedule }) => ({
     title: booking.bookingTitle,
     person: booking.organizationDepartment || booking.bookingFor,
-    detail: `${booking.schedule?.facilityName || 'Facility'} · ${booking.schedule?.scheduleDate || ''}, ${booking.schedule?.startTime?.slice(0, 5) || ''}–${booking.schedule?.endTime?.slice(0, 5) || ''}`,
-    detailPrimary: booking.schedule?.facilityName || 'Facility',
-    detailSecondary: `${booking.schedule?.scheduleDate || ''} · ${booking.schedule?.startTime?.slice(0, 5) || ''}–${booking.schedule?.endTime?.slice(0, 5) || ''}`,
+    detail: `${schedule.facilityName || 'Facility'} · ${schedule.scheduleDate || ''}, ${formatTime12Hour(schedule.startTime, '')}–${formatTime12Hour(schedule.endTime, '')}`,
+    detailPrimary: schedule.facilityName || 'Facility',
+    detailSecondary: `${schedule.scheduleDate || ''} · ${formatTime12Hour(schedule.startTime, '')}–${formatTime12Hour(schedule.endTime, '')}`,
     status: booking.bookingStatus,
   }))
   return <>
@@ -152,27 +253,27 @@ function Overview({ role, user, users, usersLoading, activeMembers, onNavigate, 
         <SummaryCard icon="fa-building" label="Available facilities" value="1" note="Argao Campus Gymnasium · preview" tone="blue" />
         <SummaryCard icon="fa-user-shield" label="Booking access" value="Check" note="President/Vice President or staff review" tone="purple" />
       </> : <>
-        <SummaryCard icon="fa-calendar-check" label="Requests to review" value={preview ? '3' : operatorBookingsLoading ? '…' : openRequests.length} note={preview ? 'Sample preview count' : operatorBookingsError || 'Live open requests'} tone="amber" />
+        <SummaryCard icon="fa-calendar-check" label="Approved bookings" value={preview ? '3' : operatorBookingsLoading ? '…' : operatorBookings.length} note={preview ? 'Sample preview count' : operatorBookingsError || 'Confirmed and ready'} tone="amber" />
         <SummaryCard icon="fa-calendar-day" label="Today’s bookings" value={preview ? '4' : operatorBookingsLoading ? '…' : confirmedToday} note={preview ? 'Sample preview count' : 'Approved bookings today'} tone="blue" />
-        <SummaryCard icon="fa-screwdriver-wrench" label="Open operations tasks" value="—" note="Task assignment module not connected" tone="red" />
+        <SummaryCard icon="fa-screwdriver-wrench" label="Open operations tasks" value={preview ? '2' : operatorMaintenanceLoading ? '…' : openOperationsTasks} note={preview ? 'Sample preview count' : 'Assigned to your account'} tone="red" />
         <SummaryCard icon="fa-user-group" label="Active members" value={activeMembers ?? '—'} note={activeMembers == null ? 'Member API unavailable' : 'Live account count'} tone="purple" />
       </>}
     </div>
     <div className={`workspace-overview-grid ${!campusUser ? 'operations-overview-grid' : ''}`}>
       <section className="workspace-panel">
-        <div className="workspace-panel-heading"><div><h2>{campusUser ? 'My recent bookings' : 'Booking requests'}</h2><p>{admin ? 'A preview of requests awaiting staff review' : campusUser ? 'Follow the status of your facility requests' : 'Requests awaiting operational notes'}</p></div><button className="workspace-text-button" onClick={() => onNavigate(campusUser ? 'my-bookings' : 'bookings')}>{campusUser ? 'My bookings' : 'Open bookings'} <Icon name="fa-arrow-right" /></button></div>
+        <div className="workspace-panel-heading"><div><h2>{campusUser ? 'My recent bookings' : operator ? 'Upcoming bookings' : 'Booking requests'}</h2><p>{admin ? 'A preview of requests awaiting staff review' : campusUser ? 'Follow the status of your facility requests' : operator ? 'Confirmed and ready facility schedules' : 'Requests awaiting operational notes'}</p></div><button className="workspace-text-button" onClick={() => onNavigate(campusUser ? 'my-bookings' : 'bookings')}>{campusUser ? 'My bookings' : 'Open bookings'} <Icon name="fa-arrow-right" /></button></div>
         {operator && !preview && operatorBookingsError
           ? <div className="workspace-empty"><Icon name="fa-circle-exclamation" /><strong>Booking data unavailable</strong><span>{operatorBookingsError}</span></div>
           : operator && !preview && operatorBookingsLoading
             ? <div className="workspace-empty"><span className="workspace-spinner" />Loading live booking requests…</div>
             : operator && !preview && !operatorPreviewRows.length
-              ? <div className="workspace-empty compact-empty"><strong>No requests need operations review</strong><span>New booking requests will appear when submitted.</span></div>
+              ? <div className="workspace-empty compact-empty"><strong>No upcoming approved bookings</strong><span>Confirmed and ready schedules will appear here.</span></div>
               : <RowsTable rows={(operator && !preview ? operatorPreviewRows : (campusUser ? previewRows['my-bookings'] : previewRows.bookings).slice(0, 3))} bookingRequests={!campusUser} operatorView={operator} />}
       </section>
       <section className="workspace-panel">
         <div className="workspace-panel-heading"><div><h2>Upcoming schedule</h2><p>{operator && !preview ? 'Approved facility bookings' : 'Preview of facility activity'}</p></div><button className="workspace-icon-button" aria-label="Open calendar" onClick={() => onNavigate('calendar')}><Icon name="fa-arrow-up-right-from-square" /></button></div>
         <div className="upcoming-list">{(operator && !preview
-          ? operatorBookings.filter(booking => ['Approved', 'Confirmed', 'Ready'].includes(booking.bookingStatus) && booking.schedule?.scheduleDate >= new Date().toISOString().slice(0, 10)).slice(0, 4).map(booking => ({ day: booking.schedule.scheduleDate, time: `${booking.schedule.startTime?.slice(0, 5)}–${booking.schedule.endTime?.slice(0, 5)}`, title: booking.bookingTitle, color: 'green', facility: booking.schedule.facilityName }))
+          ? operatorScheduleEntries.filter(({ booking, schedule }) => ['Confirmed', 'Ready'].includes(booking.bookingStatus) && schedule.scheduleDate >= new Date().toISOString().slice(0, 10)).slice(0, 4).map(({ booking, schedule }) => ({ day: schedule.scheduleDate, time: `${formatTime12Hour(schedule.startTime)}–${formatTime12Hour(schedule.endTime)}`, title: booking.bookingTitle, color: 'green', facility: schedule.facilityName }))
           : previewEvents.slice(0, 4)).map(event => {
           const scheduleStatus = event.color === 'green' ? 'confirmed' : event.color === 'amber' ? 'pending' : 'other'
           return <div className="upcoming-event" key={event.day}>
@@ -184,7 +285,7 @@ function Overview({ role, user, users, usersLoading, activeMembers, onNavigate, 
             </span>
             <i className={`event-dot event-dot-${scheduleStatus}`} aria-hidden="true" />
           </div>
-        })}{operator && !preview && !operatorBookingsLoading && (operatorBookingsError || !operatorBookings.some(booking => ['Approved', 'Confirmed', 'Ready'].includes(booking.bookingStatus) && booking.schedule?.scheduleDate >= new Date().toISOString().slice(0, 10))) && <div className="workspace-empty compact-empty"><strong>{operatorBookingsError ? 'Schedule unavailable' : 'No confirmed upcoming bookings'}</strong><span>{operatorBookingsError || 'Approved and confirmed reservations will appear here.'}</span></div>}</div>
+        })}{operator && !preview && !operatorBookingsLoading && (operatorBookingsError || !operatorScheduleEntries.some(({ booking, schedule }) => ['Confirmed', 'Ready'].includes(booking.bookingStatus) && schedule.scheduleDate >= new Date().toISOString().slice(0, 10))) && <div className="workspace-empty compact-empty"><strong>{operatorBookingsError ? 'Schedule unavailable' : 'No confirmed upcoming bookings'}</strong><span>{operatorBookingsError || 'Confirmed and ready reservations will appear here.'}</span></div>}</div>
         <div className="schedule-footnote"><Icon name="fa-circle-info" /><span>{operator && !preview ? 'Approved reservations from live booking records.' : 'Sample schedule — real slots will come from the calendar API.'}</span></div>
       </section>
     </div>
@@ -299,7 +400,7 @@ function UserBookDetails({ user, preview, onBack, onNavigate }) {
   }
   const goBack = () => { setNotice(''); if (step === 1) onBack(); else setStep(current => current - 1) }
   const dateLabel = form.date ? new Date(`${form.date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) : ''
-  const formatTime = value => value ? new Date(`1970-01-01T${value}`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '—'
+  const formatTime = value => formatTime12Hour(value)
 
   if (submitted) return <section className="user-booking-complete">
     <span className="user-booking-complete-icon"><Icon name="fa-check" /></span>
@@ -337,8 +438,8 @@ function UserBookDetails({ user, preview, onBack, onNavigate }) {
           <div className="user-booking-fields">
             <label className="user-form-field"><span>Date & Day to be Used</span><input type="date" value={form.date} onChange={event => update('date', event.target.value)} required /><small className="user-field-help">{dateLabel}</small></label>
             <div className="user-form-two-col">
-              <label className="user-form-field"><span>Start Time</span><input type="time" value={form.startTime} onChange={event => update('startTime', event.target.value)} required /></label>
-              <label className="user-form-field"><span>Expected End Time</span><input type="time" value={form.endTime} onChange={event => update('endTime', event.target.value)} required /></label>
+              <label className="user-form-field"><span>Start Time</span><TimeInput12Hour value={form.startTime} onChange={value => update('startTime', value)} required /></label>
+              <label className="user-form-field"><span>Expected End Time</span><TimeInput12Hour value={form.endTime} onChange={value => update('endTime', value)} required /></label>
               <label className="user-form-field"><span>Duration</span><input value={duration > 0 ? `${duration} ${duration === 1 ? 'hour' : 'hours'}` : 'Set times above'} readOnly /></label>
               <label className="user-form-field"><span>Expected Number of Participants</span><input type="number" min="1" value={form.attendees} onChange={event => update('attendees', event.target.value)} placeholder="e.g. 50" required /></label>
             </div>
@@ -410,7 +511,16 @@ function CalendarPage({ role, preview }) {
     return () => { active = false }
   }, [role, preview])
   const operatorCalendarEvents = role === 'Operator' && !preview
-    ? liveBookings.filter(booking => ['Approved', 'Confirmed', 'Ready'].includes(booking.bookingStatus) && booking.schedule?.scheduleDate).map(booking => ({ date: booking.schedule.scheduleDate.slice(0, 10), time: `${booking.schedule.startTime?.slice(0, 5)}–${booking.schedule.endTime?.slice(0, 5)}`, title: booking.bookingTitle, color: 'green' }))
+    ? liveBookings.flatMap(booking => {
+      const schedules = booking.schedules?.length ? booking.schedules : booking.schedule ? [booking.schedule] : []
+      return ['Confirmed', 'Ready'].includes(booking.bookingStatus) ? schedules.map(schedule => ({
+        id: `${booking.bookingId}-${schedule.scheduleId || schedule.scheduleDate}`,
+        date: schedule.scheduleDate.slice(0, 10),
+        time: `${formatTime12Hour(schedule.startTime)}–${formatTime12Hour(schedule.endTime)}`,
+        title: booking.bookingTitle,
+        color: 'green',
+      })) : []
+    })
     : []
   const eventsOnDay = day => role === 'Operator' && !preview
     ? operatorCalendarEvents.filter(event => event.date === `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`)
@@ -424,10 +534,10 @@ function CalendarPage({ role, preview }) {
     <section className="workspace-panel calendar-panel">
       <div className="calendar-toolbar"><div><h2>{monthName}</h2><span>Argao Campus Gymnasium</span></div><div className="calendar-controls"><button className="workspace-icon-button" aria-label="Previous month" onClick={() => shiftMonth(-1)}><Icon name="fa-chevron-left" /></button><button className="calendar-today" onClick={() => { setMonth(new Date()); setSelectedDay(new Date().getDate()) }}>Today</button><button className="workspace-icon-button" aria-label="Next month" onClick={() => shiftMonth(1)}><Icon name="fa-chevron-right" /></button></div></div>
       <div className="calendar-weekdays">{['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(day => <span key={day}>{day}</span>)}</div>
-      <div className="calendar-grid">{Array.from({ length: firstWeekday }, (_, index) => <span className="calendar-blank" key={`blank-${index}`} />)}{Array.from({ length: daysInMonth }, (_, index) => { const day = index + 1; const dayEvents = eventsOnDay(day); return <button key={day} className={`calendar-day ${selectedDay === day ? 'selected' : ''} ${dayEvents.length ? 'has-events' : ''}`} onClick={() => setSelectedDay(day)}><span>{day}</span>{dayEvents.slice(0, 2).map(event => <small key={event.title} className={`calendar-event-chip event-${event.color}`}>{event.title}</small>)}{dayEvents.length > 2 && <small className="calendar-more">+{dayEvents.length - 2} more</small>}</button> })}</div>
+      <div className="calendar-grid">{Array.from({ length: firstWeekday }, (_, index) => <span className="calendar-blank" key={`blank-${index}`} />)}{Array.from({ length: daysInMonth }, (_, index) => { const day = index + 1; const dayEvents = eventsOnDay(day); return <button key={day} className={`calendar-day ${selectedDay === day ? 'selected' : ''} ${dayEvents.length ? 'has-events' : ''}`} onClick={() => setSelectedDay(day)}><span>{day}</span>{dayEvents.slice(0, 2).map((event, eventIndex) => <small key={event.id || `${event.title}-${eventIndex}`} className={`calendar-event-chip event-${event.color}`}>{event.title}</small>)}{dayEvents.length > 2 && <small className="calendar-more">+{dayEvents.length - 2} more</small>}</button> })}</div>
       <div className="calendar-legend"><span><i className="event-dot event-green" /> Approved</span>{role !== 'Operator' && <><span><i className="event-dot event-amber" /> Awaiting review</span><span><i className="event-dot event-red" /> Blocked / maintenance</span></>}</div>
     </section>
-    <section className="workspace-panel selected-date-panel"><div className="workspace-panel-heading"><div><h2>{month.toLocaleDateString('en-US', { month: 'long' })} {selectedDay} schedule</h2><p>Items for the selected date</p></div></div>{events.length ? <div className="selected-event-list">{events.map(event => <div key={event.title} className="selected-event"><span className={`event-dot event-${event.color}`} /><strong>{event.time}</strong><span>{event.title}</span><span className={`workspace-status status-${role === 'Operator' && !preview ? 'success' : 'warning'}`}><i />{role === 'Operator' && !preview ? 'Approved' : 'Preview'}</span></div>)}</div> : <div className="workspace-empty compact-empty"><span className="empty-state-icon"><Icon name="fa-calendar-day" /></span><strong>{role === 'Operator' && !preview ? calendarError ? 'Calendar unavailable' : calendarLoading ? 'Loading bookings…' : 'No confirmed bookings on this date' : 'No preview events on this date'}</strong><span>{calendarError || (role === 'Operator' && !preview ? 'Approved reservations appear here. Requests awaiting Admin review are not confirmed.' : 'Live facility slots will appear when the calendar API is connected.')}</span></div>}</section>
+    <section className="workspace-panel selected-date-panel"><div className="workspace-panel-heading"><div><h2>{month.toLocaleDateString('en-US', { month: 'long' })} {selectedDay} schedule</h2><p>Items for the selected date</p></div></div>{events.length ? <div className="selected-event-list">{events.map((event, eventIndex) => <div key={event.id || `${event.title}-${eventIndex}`} className="selected-event"><span className={`event-dot event-${event.color}`} /><strong>{event.time}</strong><span>{event.title}</span><span className={`workspace-status status-${role === 'Operator' && !preview ? 'success' : 'warning'}`}><i />{role === 'Operator' && !preview ? 'Approved' : 'Preview'}</span></div>)}</div> : <div className="workspace-empty compact-empty"><span className="empty-state-icon"><Icon name="fa-calendar-day" /></span><strong>{role === 'Operator' && !preview ? calendarError ? 'Calendar unavailable' : calendarLoading ? 'Loading bookings…' : 'No confirmed bookings on this date' : 'No preview events on this date'}</strong><span>{calendarError || (role === 'Operator' && !preview ? 'Confirmed reservations appear here. Requests awaiting Admin review are not confirmed.' : 'Live facility slots will appear when the calendar API is connected.')}</span></div>}</section>
     <p className="calendar-role-note">{role === 'Admin' ? 'Admin view: manage the campus-wide facility schedule.' : role === 'Operator' ? 'Approved bookings are shown here. Payment verification and facility blocks are not connected yet.' : 'Availability shown is a preview. Booking requests will be checked by the system before submission.'}</p>
   </>
 }
@@ -462,7 +572,7 @@ function DataPage({ section, role }) {
       <div className="workspace-panel-heading"><div><h2>{details[0]} <span className="workspace-count">{rows.length}</span></h2><p>Example records for frontend planning</p></div><label className="workspace-search"><Icon name="fa-magnifying-glass" /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search this page" /></label></div>
       {filteredRows.length ? <RowsTable rows={filteredRows} /> : <div className="workspace-empty"><span className="empty-state-icon"><Icon name={sectionsIcon(section)} /></span><strong>{rows.length ? 'No matching records' : 'No records to show yet'}</strong><span>{emptyNote || 'This screen will display live records after its API and database features are connected.'}</span></div>}
     </section>
-    {section === 'reports' && <section className="workspace-panel report-preview"><div className="workspace-panel-heading"><div><h2>Booking activity</h2><p>Monthly requests · example visualization</p></div><button className="workspace-icon-button" aria-label="Download report" onClick={() => window.alert('Report export will be connected after the reporting API is ready.')}><Icon name="fa-download" /></button></div><div className="report-bars">{[['Jun',34],['Jul',52],['Aug',43],['Sep',68],['Oct',55],['Nov',78]].map(([label,value]) => <div className="report-bar-group" key={label}><span className="report-bar-value">{value}</span><div className="report-bar-track"><i style={{ height: `${value}%` }} /></div><small>{label}</small></div>)}</div><PreviewNotice /></section>}
+    {section === 'reports' && role === 'Operator' && <OperatorReportsPage preview={preview} />}
     {section === 'organizations' && role === 'Admin' && <div className="organization-hint"><Icon name="fa-circle-info" /><span>PARSERS, Technocrats, and The Equationers are available for student requests. Assign an active faculty adviser to each organization to review pending applications.</span></div>}
     {section === 'my-organizations' && <div className="organization-hint"><Icon name="fa-circle-info" /><span>Only active organization Presidents and Vice Presidents can submit bookings for an organization. Membership and permissions are confirmed by the system.</span></div>}
   </>
@@ -502,6 +612,7 @@ export default function OperationsWorkspace({ role, user, onLogout, preview = fa
   else if (selectedSection === 'book' && role === 'User') page = <UserBookDetails user={user} preview={preview} onBack={() => navigate('overview')} onNavigate={navigate} />
   else if (selectedSection === 'overview') page = <Overview role={role} user={workspaceUser} users={adminUsers} usersLoading={adminUsersLoading} activeMembers={activeMembers} onNavigate={navigate} preview={preview} />
   else if (selectedSection === 'bookings' && role === 'Operator') page = <OperatorBookingsPage preview={preview} />
+  else if (selectedSection === 'facilities' && role === 'Operator') page = <OperatorFacilitiesPage preview={preview} />
   else if (selectedSection === 'calendar') page = <CalendarPage role={role} preview={preview} />
   else if (selectedSection === 'equipment' && role === 'Operator') page = <OperatorEquipmentPage preview={preview} />
   else if (selectedSection === 'maintenance' && role === 'Operator' && !preview) page = <OperatorMaintenancePage />

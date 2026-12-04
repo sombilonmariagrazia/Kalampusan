@@ -10,6 +10,7 @@ import AdminMaintenancePage from './admin/AdminMaintenancePage'
 import AdminFeedbackPage from './admin/AdminFeedbackPage'
 import AdminAnalyticsPage from './admin/AdminAnalyticsPage'
 import AdminCommunicationsPage from './admin/AdminCommunicationsPage'
+import { formatTime12Hour } from '../utils/timeFormat'
 import '../styles/Dashboard.css'
 import '../styles/AdminDashboard.css'
 import '../styles/DashboardTypography.css'
@@ -107,8 +108,12 @@ function formatCount(count) {
 function statusClass(status = '') {
   const value = status.toLowerCase()
   if (value === 'active' || value === 'approved') return 'is-success'
-  if (value === 'pending' || value === 'under review') return 'is-warning'
+  if (value === 'pending' || value === 'under review' || value === 'pendingverification') return 'is-warning'
   return 'is-neutral'
+}
+
+function accountStatusLabel(status = '') {
+  return status === 'PendingVerification' ? 'Email verification pending' : status || 'Unknown'
 }
 
 function priorityClass(priority = '') {
@@ -269,7 +274,7 @@ function UsersSection({ users, loading, error, query, onNotice, onRefresh, onTog
             <td><span className={`admin-type-badge type-${account.accountType?.toLowerCase().replace(/[^a-z]+/g, '-')}`}>{account.accountType === 'FacultyStaff' ? 'Faculty / Staff' : account.accountType}</span></td>
             <td><span className="admin-role-badge">{account.role}</span></td>
             <td>{account.programDepartment || '—'}</td>
-            <td><span className={`admin-status ${statusClass(account.accountStatus)}`}>{account.accountStatus}</span></td>
+            <td><span className={`admin-status ${statusClass(account.accountStatus)}`}>{accountStatusLabel(account.accountStatus)}</span></td>
             <td>{account.createdAtUtc?.slice(0, 10) || '—'}</td>
             <td><span className="admin-row-actions">{account.role !== 'Admin' && account.accountStatus !== 'PendingVerification' && <button aria-label={`${account.accountStatus === 'Suspended' ? 'Reactivate' : 'Suspend'} ${account.fullName}`} title={account.accountStatus === 'Suspended' ? 'Reactivate account' : 'Suspend account'} onClick={() => setAccountToConfirm(account)}><Icon name={account.accountStatus === 'Suspended' ? 'fa-user-check' : 'fa-ban'} /></button>}</span></td>
           </tr>)}</tbody>
@@ -353,7 +358,7 @@ function CalendarSection({ preview }) {
           return (booking.schedules || []).map(schedule => ({
             date: String(schedule.scheduleDate || '').slice(0, 10),
             label: booking.bookingTitle || 'Gym booking',
-            detail: `${schedule.facilityName || 'Gym'} · ${String(schedule.startTime).slice(0, 5)}–${String(schedule.endTime).slice(0, 5)}`,
+            detail: `${schedule.facilityName || 'Gym'} · ${formatTime12Hour(schedule.startTime)}–${formatTime12Hour(schedule.endTime)}`,
             type: ['Submitted', 'UnderReview', 'NeedsCorrection'].includes(booking.bookingStatus) ? 'pending' : 'booked',
           }))
         })
@@ -392,6 +397,7 @@ function CalendarSection({ preview }) {
             <span>{day}</span>{eventsForDay.slice(0, 2).map((item, itemIndex) => <small key={`${item.type}-${item.label}-${itemIndex}`} className={`calendar-event-${item.type}`} title={item.detail || item.label}>{item.label}</small>)}{eventsForDay.length > 2 && <small className="calendar-event-more">+{eventsForDay.length - 2} more</small>}
           </button>
         })}
+        {Array.from({ length: (7 - ((firstDay + daysInMonth) % 7)) % 7 }, (_, index) => <span className="admin-calendar-blank" aria-hidden="true" key={`trailing-blank-${index}`} />)}
       </div>
       <p className="admin-section-note">{calendarLoading ? 'Loading bookings and active blocks…' : calendarError || `Selected date: ${new Date(`${selectedDate}T12:00:00`).toLocaleDateString()}. Select a day to review its schedule.`}</p>
     </section>
@@ -401,7 +407,7 @@ function CalendarSection({ preview }) {
     </section>
     </div>
     {calendarError && <p className="admin-organization-message is-error" role="alert">{calendarError}</p>}
-    <details className="admin-card admin-calendar-setup">
+    <details className="admin-card admin-calendar-setup" open>
       <summary><span><strong>KALAMPUSAN Gym hours & schedule blocks</strong><small>Set weekly opening hours or block time for maintenance and events.</small></span><i className="fa-solid fa-chevron-down" aria-hidden="true" /></summary>
       <FacilitySchedulingPage embedded initialBlockDate={selectedDate} onScheduleChange={() => setCalendarRevision(value => value + 1)} />
     </details>
@@ -757,7 +763,7 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
   const activeUsers = users.filter(account => account.accountStatus?.toLowerCase() === 'active').length
   const visibleRequests = sampleRequests.filter(request => `${request.title} ${request.organization} ${request.detail}`.toLowerCase().includes(searchQuery.toLowerCase()))
   const todayKey = new Date().toLocaleDateString('en-CA')
-  const liveToday = overviewBookings.flatMap(booking => (booking.schedules || []).filter(schedule => String(schedule.scheduleDate).slice(0, 10) === todayKey && ['Approved', 'AwaitingDeposit', 'Confirmed', 'Ready'].includes(booking.bookingStatus)).map(schedule => ({ title: booking.bookingTitle, time: `${String(schedule.startTime).slice(0, 5)}–${String(schedule.endTime).slice(0, 5)}`, detail: `${booking.requester || 'Requester'} · ${schedule.facilityName || 'Gym'}` })))
+  const liveToday = overviewBookings.flatMap(booking => (booking.schedules || []).filter(schedule => String(schedule.scheduleDate).slice(0, 10) === todayKey && ['Approved', 'AwaitingDeposit', 'Confirmed', 'Ready'].includes(booking.bookingStatus)).map(schedule => ({ title: booking.bookingTitle, time: `${formatTime12Hour(schedule.startTime)}–${formatTime12Hour(schedule.endTime)}`, detail: `${booking.requester || 'Requester'} · ${schedule.facilityName || 'Gym'}` })))
   const livePending = overviewBookings.filter(booking => ['Submitted', 'UnderReview', 'NeedsCorrection'].includes(booking.bookingStatus)).length
   const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0)
   const liveMonthly = overviewBookings.filter(booking => booking.dateSubmitted && new Date(booking.dateSubmitted) >= monthStart).length

@@ -9,6 +9,8 @@ export default function LoadingPage() {
           src="/images/kalampusan-logo.png"
           alt="KALAMPUSAN Logo"
           className="loading-logo"
+          fetchPriority="high"
+          decoding="async"
         />
 
         <div

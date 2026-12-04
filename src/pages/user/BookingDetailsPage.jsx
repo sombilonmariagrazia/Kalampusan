@@ -1,5 +1,14 @@
 import { useEffect, useState } from 'react'
+import TimeInput12Hour from '../../components/TimeInput12Hour'
 import { apiRequest } from '../../services/authApi'
+import { formatTime12Hour } from '../../utils/timeFormat'
+
+const gymRequestOptions = [
+  'Kalampusan Gymnasium with air-conditioning and sound system',
+  'Kalampusan Gymnasium with air-conditioning only',
+  'Kalampusan Gymnasium with sound system only',
+  'Kalampusan Gymnasium only',
+]
 
 function Icon({ name }) {
   return <i className={`fa-solid ${name}`} aria-hidden="true" />
@@ -24,7 +33,7 @@ function AvailabilityWindows({ date, facilities, loading, error }) {
   return <div className="user-booking-availability-content" role="status">
     <div className="user-booking-availability-facility"><strong>{facility.facilityName}</strong><span>Capacity: {facility.capacity} attendees</span></div>
     <div className="user-booking-availability-ranges" aria-label="Available times">
-      {facility.windows.map(window => <span className="user-booking-availability-range" key={`${window.startTime}-${window.endTime}`}><strong>{window.startTime}–{window.endTime}</strong></span>)}
+      {facility.windows.map(window => <span className="user-booking-availability-range" key={`${window.startTime}-${window.endTime}`}><strong>{formatTime12Hour(window.startTime)}–{formatTime12Hour(window.endTime)}</strong></span>)}
     </div>
   </div>
 }
@@ -34,6 +43,13 @@ const previewEquipmentRequisitionItems = [
   { key: 'microphones', label: 'Wireless Microphones', icon: 'fa-microphone', inventory: 4, unit: 'units' },
   { key: 'fans', label: 'Industrial Floor Fans', icon: 'fa-fan', inventory: 4, unit: 'units' },
   { key: 'airConditioners', label: 'Air Conditioners', icon: 'fa-snowflake', inventory: 4, unit: 'units' },
+]
+
+const equipmentPresentation = [
+  { pattern: /monoblocks|plastic chair/i, order: 0, icon: 'fa-chair', unit: '' },
+  { pattern: /wireless microphone/i, order: 1, icon: 'fa-microphone', unit: 'units' },
+  { pattern: /industrial floor fan/i, order: 2, icon: 'fa-fan', unit: 'units' },
+  { pattern: /air conditioner/i, order: 3, icon: 'fa-snowflake', unit: 'units' },
 ]
 
 export default function BookingDetailsPage({ user, preview, onBack, onSubmitted, bookingDraft }) {
@@ -92,7 +108,7 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
     address: user.address || (preview ? 'Argao, Cebu' : ''),
   }))
   const [organizationOther, setOrganizationOther] = useState('')
-  const [requestTypes, setRequestTypes] = useState(() => preview ? ['Gym reservation', 'Air-conditioning', 'Sound system'] : ['Gym reservation'])
+  const [requestTypes, setRequestTypes] = useState(() => [preview ? gymRequestOptions[0] : gymRequestOptions[3]])
   const [otherRequest, setOtherRequest] = useState('')
   const [acceptedRules, setAcceptedRules] = useState(false)
   const [showDisclosure, setShowDisclosure] = useState(false)
@@ -136,7 +152,21 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
   }, [preview])
   const equipmentRequisitionItems = preview
     ? previewEquipmentRequisitionItems
-    : equipmentCatalog.map(item => ({ key: String(item.equipmentId), label: item.equipmentName, icon: 'fa-box', inventory: item.totalQuantity, unit: 'units', equipmentId: item.equipmentId }))
+    : equipmentCatalog
+      .filter(item => !/integrated sound system/i.test(item.equipmentName || ''))
+      .map(item => {
+        const presentation = equipmentPresentation.find(entry => entry.pattern.test(item.equipmentName || ''))
+        return {
+          key: String(item.equipmentId),
+          label: item.equipmentName,
+          icon: presentation?.icon || 'fa-box',
+          inventory: item.totalQuantity,
+          unit: presentation?.unit ?? 'units',
+          order: presentation?.order ?? 10,
+          equipmentId: item.equipmentId,
+        }
+      })
+      .sort((left, right) => left.order - right.order || left.label.localeCompare(right.label))
   const loadDateAvailability = async date => {
     if (!date || preview) return
     try {
@@ -175,7 +205,7 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
     }, {})).reduce((total, hours) => total + Math.ceil(hours / 4) * 15000, 0)
     : 0
   const dateLabel = form.date ? new Date(`${form.date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) : ''
-  const formatTime = value => value ? String(value).slice(0, 5) : '—'
+  const formatTime = value => formatTime12Hour(value)
   const isRangeAvailable = (facility, startTime, endTime) => {
     if (!facility || !startTime || !endTime || endTime <= startTime) return false
     const windows = facility.windows || []
@@ -350,17 +380,17 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
             <label className="user-form-field"><span>First event date</span><input type="date" min={earliestBookingDate} value={form.date} onChange={event => setForm(current => ({ ...current, date: event.target.value, facilityId: '', startTime: '', endTime: '' }))} required /><small className="user-field-help">{dateLabel}</small></label>
             {!preview && <div className="user-form-field user-availability-field"><span>Available times</span><AvailabilityWindows date={form.date} facilities={availableSlots} loading={loadingSlots} error={availabilityError} /></div>}
             <div className="user-form-two-col">
-              <label className="user-form-field"><span>Start Time</span><input type="text" inputMode="numeric" placeholder="HH:mm" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Enter time in 24-hour format, for example 17:30" value={form.startTime} onChange={event => update('startTime', event.target.value)} required /></label>
-              <label className="user-form-field"><span>Expected End Time</span><input type="text" inputMode="numeric" placeholder="HH:mm" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Enter time in 24-hour format, for example 17:30" value={form.endTime} onChange={event => update('endTime', event.target.value)} required /></label>
+              <label className="user-form-field"><span>Start Time</span><TimeInput12Hour value={form.startTime} onChange={value => update('startTime', value)} required /></label>
+              <label className="user-form-field"><span>Expected End Time</span><TimeInput12Hour value={form.endTime} onChange={value => update('endTime', value)} required /></label>
               <label className="user-form-field"><span>Duration</span><input value={durationLabel || 'Set times above'} readOnly /></label>
               <label className="user-form-field"><span>Expected Number of Participants</span><input type="number" min="1" max={availableSlots[0]?.capacity || 1000} value={form.attendees} onChange={event => update('attendees', event.target.value)} placeholder="e.g. 50" required /></label>
             </div>
-              {!preview && (availableSlots[0]?.blocks || []).length > 0 && <aside className="user-field-help" aria-label="Gym blocks"><strong>Blocked times for this date</strong>{availableSlots[0].blocks.map((block, index) => <p key={`${block.startTime}-${index}`}>{block.startTime}–{block.endTime}: {block.publicReason}{block.publicDescription ? ` — ${block.publicDescription}` : ''}</p>)}</aside>}
+              {!preview && (availableSlots[0]?.blocks || []).length > 0 && <aside className="user-field-help" aria-label="Gym blocks"><strong>Blocked times for this date</strong>{availableSlots[0].blocks.map((block, index) => <p key={`${block.startTime}-${index}`}>{formatTime(block.startTime)}–{formatTime(block.endTime)}: {block.publicReason}{block.publicDescription ? ` — ${block.publicDescription}` : ''}</p>)}</aside>}
             {!preview && <div className="user-booking-fields">{extraSchedules.map((range, index) => {
               const choices = extraAvailability[range.date] || []
               const setRange = (key, value) => setExtraSchedules(current => current.map((item, i) => i === index ? { ...item, [key]: value, ...(key === 'date' ? { facilityId: '', startTime: '', endTime: '' } : {}) } : item))
-              return <div className="user-schedule-extra-row" key={`extra-${index}`}><label className="user-form-field"><span>Additional event date</span><input type="date" min={earliestBookingDate} value={range.date} onChange={event => { setRange('date', event.target.value); loadDateAvailability(event.target.value) }} required /></label><div className="user-form-field user-availability-field"><span>Available times</span><AvailabilityWindows date={range.date} facilities={choices} /></div><div className="user-form-two-col"><label className="user-form-field"><span>Start time</span><input type="text" inputMode="numeric" placeholder="HH:mm" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Enter time in 24-hour format, for example 17:30" value={range.startTime} onChange={event => setRange('startTime', event.target.value)} required /></label><label className="user-form-field"><span>End time</span><input type="text" inputMode="numeric" placeholder="HH:mm" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Enter time in 24-hour format, for example 17:30" value={range.endTime} onChange={event => setRange('endTime', event.target.value)} required /></label></div>{(choices[0]?.blocks || []).length > 0 && <aside className="user-field-help"><strong>Blocked times on this date</strong>{choices[0].blocks.map((block, blockIndex) => <p key={`${block.startTime}-${blockIndex}`}>{block.startTime}–{block.endTime}: {block.publicReason}{block.publicDescription ? ` — ${block.publicDescription}` : ''}</p>)}</aside>}<button type="button" className="admin-link-button" onClick={() => setExtraSchedules(current => current.filter((_, i) => i !== index))}>Remove date</button></div>
-            })}<button type="button" className="admin-link-button" disabled={extraSchedules.length >= 29} onClick={() => setExtraSchedules(current => [...current, { date: '', facilityId: '', startTime: '', endTime: '' }])}>Add another event date{extraSchedules.length >= 29 ? ' · 30 date limit reached' : ''}</button></div>}
+              return <div className="user-schedule-extra-row" key={`extra-${index}`}><label className="user-form-field"><span>Additional event date</span><input type="date" min={earliestBookingDate} value={range.date} onChange={event => { setRange('date', event.target.value); loadDateAvailability(event.target.value) }} required /></label><div className="user-form-field user-availability-field"><span>Available times</span><AvailabilityWindows date={range.date} facilities={choices} /></div><div className="user-form-two-col"><label className="user-form-field"><span>Start time</span><TimeInput12Hour value={range.startTime} onChange={value => setRange('startTime', value)} required /></label><label className="user-form-field"><span>End time</span><TimeInput12Hour value={range.endTime} onChange={value => setRange('endTime', value)} required /></label></div>{(choices[0]?.blocks || []).length > 0 && <aside className="user-field-help"><strong>Blocked times on this date</strong>{choices[0].blocks.map((block, blockIndex) => <p key={`${block.startTime}-${blockIndex}`}>{formatTime(block.startTime)}–{formatTime(block.endTime)}: {block.publicReason}{block.publicDescription ? ` — ${block.publicDescription}` : ''}</p>)}</aside>}<button type="button" className="admin-link-button" onClick={() => setExtraSchedules(current => current.filter((_, i) => i !== index))}>Remove date</button></div>
+            })}<button type="button" className="admin-link-button user-booking-add-button" disabled={extraSchedules.length >= 29} onClick={() => setExtraSchedules(current => [...current, { date: '', facilityId: '', startTime: '', endTime: '' }])}>Add another event date{extraSchedules.length >= 29 ? ' · 30 date limit reached' : ''}</button></div>}
             {!preview && <section className="user-booking-fields" aria-label="Optional setup access">
               <strong>Optional setup access</strong>
               {setupSchedules.map((range, index) => {
@@ -370,13 +400,13 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
                   <label className="user-form-field"><span>Setup date</span><input type="date" min={earliestBookingDate} value={range.date} onChange={event => { setRange('date', event.target.value); loadSetupAvailability(event.target.value) }} required /></label>
                   <div className="user-form-field user-availability-field"><span>Available setup times</span><AvailabilityWindows date={range.date} facilities={choices} /></div>
                   <div className="user-form-two-col">
-                    <label className="user-form-field"><span>Setup start</span><input type="text" inputMode="numeric" placeholder="HH:mm" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Enter time in 24-hour format, for example 17:30" value={range.startTime} onChange={event => setRange('startTime', event.target.value)} required /></label>
-                    <label className="user-form-field"><span>Setup end</span><input type="text" inputMode="numeric" placeholder="HH:mm" maxLength={5} pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" title="Enter time in 24-hour format, for example 17:30" value={range.endTime} onChange={event => setRange('endTime', event.target.value)} required /></label>
+                    <label className="user-form-field"><span>Setup start</span><TimeInput12Hour value={range.startTime} onChange={value => setRange('startTime', value)} required /></label>
+                    <label className="user-form-field"><span>Setup end</span><TimeInput12Hour value={range.endTime} onChange={value => setRange('endTime', value)} required /></label>
                   </div>
                   <button type="button" className="admin-link-button" onClick={() => setSetupSchedules(current => current.filter((_, i) => i !== index))}>Remove setup time</button>
                 </div>
               })}
-              <button type="button" className="admin-link-button" onClick={() => setSetupSchedules(current => [...current, { date: '', facilityId: '', startTime: '', endTime: '' }])}>Add setup access</button>
+              <button type="button" className="admin-link-button user-booking-add-button" onClick={() => setSetupSchedules(current => [...current, { date: '', facilityId: '', startTime: '', endTime: '' }])}>Add setup access</button>
             </section>}
           </div>
         </section>
@@ -388,7 +418,7 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
             <header><h2>Information</h2><p>Please fill up completely and submit at least 2 days before the date of activity.</p></header>
             <div className="user-booking-fields">
               <label className="user-form-field"><span>Applicant Classification</span><input value={requester.classification} readOnly aria-readonly="true" /><small className="user-field-help">Set from your account type.</small></label>
-              <label className="user-form-field"><span>Dept. / Organization</span><select required={form.bookingFor === 'Organization / Department'} value={requester.organization} onChange={event => setRequester(current => ({ ...current, organization: event.target.value }))}>{form.bookingFor !== 'Organization / Department' && <option value="Regular">Regular / Personal booking</option>}<option value="">Select organization / department</option>{organizationChoices.map(option => <option key={option.name} value={option.name}>{option.name}{accountType === 'Student' ? ` · ${displayOrganizationRole(option.role)}` : ''}</option>)}{accountType === 'Faculty / Staff' && <option value="Other">Other school program / department</option>}</select>{requester.organization === 'Other' && accountType === 'Faculty / Staff' && <input aria-label="Enter school program or department name" required={form.bookingFor === 'Organization / Department'} value={organizationOther} onChange={event => setOrganizationOther(event.target.value)} placeholder="Enter school program or department" />}{form.bookingFor === 'Organization / Department' && accountType === 'Student' && organizationChoices.length === 0 && <small className="user-field-help">No adviser-approved President or Vice President membership is linked to your account yet. Contact the organization’s faculty adviser to request membership or check its status.</small>}</label>
+              <label className="user-form-field"><span>Dept. / Organization</span><select required={form.bookingFor === 'Organization / Department'} value={requester.organization} onChange={event => setRequester(current => ({ ...current, organization: event.target.value }))}>{form.bookingFor !== 'Organization / Department' && <option value="Regular">Regular / Personal booking</option>}{organizationChoices.map(option => <option key={option.name} value={option.name}>{option.name}{accountType === 'Student' ? ` · ${displayOrganizationRole(option.role)}` : ''}</option>)}{accountType === 'Faculty / Staff' && <option value="Other">Other school program / department</option>}</select>{requester.organization === 'Other' && accountType === 'Faculty / Staff' && <input aria-label="Enter school program or department name" required={form.bookingFor === 'Organization / Department'} value={organizationOther} onChange={event => setOrganizationOther(event.target.value)} placeholder="Enter school program or department" />}{form.bookingFor === 'Organization / Department' && accountType === 'Student' && organizationChoices.length === 0 && <small className="user-field-help">No adviser-approved President or Vice President membership is linked to your account yet. Contact the organization’s faculty adviser to request membership or check its status.</small>}</label>
               <label className="user-form-field"><span>Name of Requester</span><input value={requester.name} onChange={event => setRequester(current => ({ ...current, name: event.target.value }))} placeholder="Enter requester name" maxLength={150} required /></label>
               <label className="user-form-field"><span>Contact Number</span><input type="tel" value={requester.contactNumber} onChange={event => setRequester(current => ({ ...current, contactNumber: event.target.value }))} placeholder="09XXXXXXXXX" maxLength={30} required /></label>
               <label className="user-form-field"><span>Address</span><input value={requester.address} onChange={event => setRequester(current => ({ ...current, address: event.target.value }))} placeholder="Enter address" maxLength={255} required /></label>
@@ -396,15 +426,19 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
           </section>
           <div className="user-booking-request-column">
             <section className="user-booking-form-card user-booking-request-card">
-              <header><h2>Gym requests</h2><p>The gym reservation is included. Select any optional services you need.</p></header>
-              <p className="user-booking-facility-note"><strong>KALAMPUSAN Gym · CTU Argao</strong><span>Base reservation</span></p>
+              <header><h2>Type Of Request</h2></header>
               <div className="user-request-type-list">{[
-                'Air-conditioning',
-                'Sound system',
+                ...gymRequestOptions,
                 'Others',
-              ].map(type => <label key={type} className="user-request-type-option"><input type="checkbox" checked={requestTypes.includes(type)} onChange={event => setRequestTypes(current => event.target.checked ? [...current, type] : current.filter(item => item !== type))} /><span>{type === 'Others' ? 'Others (Please specify):' : type}</span>{type === 'Others' && requestTypes.includes('Others') && <input className="user-request-other-input" value={otherRequest} onChange={event => setOtherRequest(event.target.value)} aria-label="Specify other facility request" />}</label>)}</div>
+              ].map(type => <label key={type} className="user-request-type-option"><input type="checkbox" checked={requestTypes.includes(type)} onChange={event => setRequestTypes(current => {
+                if (!event.target.checked) return current.filter(item => item !== type)
+                return gymRequestOptions.includes(type)
+                  ? [...current.filter(item => !gymRequestOptions.includes(item)), type]
+                  : [...current, type]
+              })} /><span>{type === 'Others' ? 'Others (Please specify):' : type}</span>{type === 'Others' && requestTypes.includes('Others') && <input className="user-request-other-input" value={otherRequest} onChange={event => setOtherRequest(event.target.value)} aria-label="Specify other facility request" />}</label>)}</div>
+              <aside className="user-booking-facility-note"><strong>Facility selection note</strong><span>Air-conditioning is subject to campus assessment and will be confirmed separately after admin approval.</span></aside>
             </section>
-            <section className="user-booking-schedule-summary"><strong>{form.date ? `${new Date(`${form.date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · ${formatTime(form.startTime)}–${formatTime(form.endTime)} · ${durationLabel}` : 'Date and time not selected'}</strong><span>{availableSlots[0]?.facilityName || 'KALAMPUSAN Gym · CTU Argao'} · {requestTypes.filter(type => type !== 'Others').join(' + ') || 'Gym reservation'}</span>{['Organization / Department', 'Academic / School Activity'].includes(form.bookingFor) && accountType !== 'Outsider' && <b>School organization and academic bookings are free.</b>}{outsiderRateApplies && <b>₱15,000 per 4-hour block for each event date. Pay at the campus cashier only after staff approval.</b>}<small>Requests are reviewed by staff. Add each event date under this same booking request.</small></section>
+            <section className="user-booking-schedule-summary"><strong>{form.date ? `${new Date(`${form.date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · ${formatTime(form.startTime)}–${formatTime(form.endTime)} · ${durationLabel}` : 'Date and time not selected'}</strong><span>{availableSlots[0]?.facilityName || 'KALAMPUSAN Gym · CTU Argao'} · {[requestTypes.some(type => type.toLowerCase().includes('air-conditioning')) && 'Air-conditioning', requestTypes.some(type => type.toLowerCase().includes('sound system')) && 'Sound system', requestTypes.includes('Others') && otherRequest].filter(Boolean).join(' + ') || 'Gymnasium only'}</span>{['Organization / Department', 'Academic / School Activity'].includes(form.bookingFor) && accountType !== 'Outsider' && <b>School organization and academic bookings are free.</b>}{outsiderRateApplies && <b>₱15,000 per 4-hour block for each event date. Pay at the campus cashier only after staff approval.</b>}<small>Requests are reviewed by staff. Add each event date under this same booking request.</small></section>
           </div>
         </div>
       </section>}

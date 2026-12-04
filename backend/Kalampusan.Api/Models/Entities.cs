@@ -77,6 +77,7 @@ public static class OrganizationMembershipStates
 {
     public const string Pending = "Pending";
     public const string Active = "Active";
+    public const string Approved = "Approved";
     public const string Rejected = "Rejected";
     public const string Revoked = "Revoked";
 }
@@ -97,6 +98,18 @@ public sealed class CollegeRecord
 {
     public int CollegeId { get; set; }
     [MaxLength(150)] public string CollegeName { get; set; } = "";
+}
+
+public sealed class OrganizationAdviserAssignmentRecord
+{
+    public int OrganizationAdviserAssignmentId { get; set; }
+    public int OrganizationId { get; set; }
+    public OrganizationRecord Organization { get; set; } = null!;
+    public int AdviserUserId { get; set; }
+    public User Adviser { get; set; } = null!;
+    public int? AssignedByUserId { get; set; }
+    public User? AssignedBy { get; set; }
+    public DateTime AssignedAtUtc { get; set; } = DateTime.UtcNow;
 }
 
 public sealed class OrganizationMembershipRecord

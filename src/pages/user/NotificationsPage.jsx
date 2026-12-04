@@ -5,38 +5,9 @@ function Icon({ name }) {
   return <i className={`fa-solid ${name}`} aria-hidden="true" />
 }
 
-export const previewNotifications = [
-  {
-    id: 'preview-booking-approved',
-    tone: 'success',
-    icon: 'fa-circle-check',
-    title: 'Booking request approved',
-    detail: 'Your organization booking for Kalampusan Gym is approved. Check My Bookings for the schedule.',
-    time: 'Today · 9:15 AM',
-    unread: true,
-  },
-  {
-    id: 'preview-adviser-review',
-    tone: 'info',
-    icon: 'fa-user-check',
-    title: 'Organization role verified',
-    detail: 'Your adviser reviewed an organization membership request.',
-    time: 'Yesterday',
-    unread: true,
-  },
-  {
-    id: 'preview-maintenance',
-    tone: 'warning',
-    icon: 'fa-triangle-exclamation',
-    title: 'Gym availability advisory',
-    detail: 'A scheduled facility check may affect upcoming booking slots. Review the calendar before submitting.',
-    time: 'This week',
-    unread: false,
-  },
-]
-
 export default function NotificationsPage({ preview, notifications: previewItems, onRead: onPreviewRead, onMarkAllRead: onPreviewMarkAllRead, onClear: onPreviewClear, onLiveUnreadChange }) {
   const [liveItems, setLiveItems] = useState([])
+  const [activeAnnouncements, setActiveAnnouncements] = useState([])
   const [loading, setLoading] = useState(!preview)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -49,7 +20,13 @@ export default function NotificationsPage({ preview, notifications: previewItems
   const load = useCallback(async () => {
     if (preview) return
     setLoading(true); setError('')
-    try { const rows = await apiRequest('/notifications/mine'); const items = Array.isArray(rows) ? rows : []; setLiveItems(items); onLiveUnreadChange?.(items.filter(item => !item.isRead).length) }
+    try {
+      const [rows, announcements] = await Promise.all([apiRequest('/notifications/mine'), apiRequest('/notifications/announcements/active')])
+      const items = Array.isArray(rows) ? rows : []
+      setLiveItems(items)
+      setActiveAnnouncements(Array.isArray(announcements) ? announcements : [])
+      onLiveUnreadChange?.(items.filter(item => !item.isRead).length)
+    }
     catch (problem) { setError(problem.message || 'Could not load notifications.') }
     finally { setLoading(false) }
   }, [preview, onLiveUnreadChange])
@@ -98,7 +75,7 @@ export default function NotificationsPage({ preview, notifications: previewItems
       <div>
         <p className="workspace-eyebrow">MY ACCOUNT</p>
         <h2 id="user-notifications-title">Notifications</h2>
-        <p>{preview ? 'Example updates only. Changes here are kept in this preview session.' : 'Announcements and booking updates sent to your account.'}</p>
+        <p>{preview ? 'Example updates only. Changes here are kept in this preview session.' : 'Current announcements for your audience and booking updates sent to your account.'}</p>
       </div>
       <div className="user-notifications-actions">
         <button type="button" onClick={openArchive}>Archived</button>
@@ -108,6 +85,18 @@ export default function NotificationsPage({ preview, notifications: previewItems
     </header>
 
     {error && <p className="admin-organization-message is-error" role="alert">{error}</p>}{notice && <p className="admin-organization-message is-success" role="status">{notice}</p>}
+
+    {!preview && <section className="user-current-announcements" aria-labelledby="current-announcements-title">
+      <div className="user-current-announcements-heading"><div><h3 id="current-announcements-title">Current announcements</h3><p>Published updates for your account type. New users can see announcements that are still active.</p></div></div>
+      {activeAnnouncements.length ? <div className="user-current-announcements-list">{activeAnnouncements.map(item => <article key={item.announcementId}>
+        <span className="user-notification-icon tone-info"><Icon name="fa-bullhorn" /></span>
+        <button className="user-notification-copy" type="button" onClick={() => setSelected({ id: item.announcementId, title: item.announcementTitle, detail: item.announcementMessage, time: new Date(item.datePublished).toLocaleString(), unread: false, type: item.announcementType || 'Announcement', tone: 'info', icon: 'fa-bullhorn', currentAnnouncement: true })}>
+          <span className="user-notification-title"><strong>{item.announcementTitle}</strong><span className="user-announcement-current-label">Current</span></span>
+          <span>{item.announcementMessage}</span>
+        </button>
+        <time>{new Date(item.datePublished).toLocaleDateString()}</time>
+      </article>)}</div> : <div className="user-current-announcements-empty">{loading ? 'Loading current announcements…' : 'There are no current announcements for your account.'}</div>}
+    </section>}
 
     {notifications.length > 0 && <div className="user-notification-list">
       {notifications.map(item => <article className={`user-notification-row ${item.unread ? 'is-unread' : ''}`} key={item.id}>
@@ -121,7 +110,7 @@ export default function NotificationsPage({ preview, notifications: previewItems
 
     {!notifications.length && <div className="user-notifications-empty">
       <span><Icon name="fa-bell-slash" /></span><strong>{loading ? 'Loading notifications…' : preview ? 'No preview notifications' : 'No new notifications'}</strong>
-      <p>{preview ? 'Sample booking and facility updates will appear here in preview mode.' : 'When an announcement or booking update is sent to you, it will appear here.'}</p>
+      <p>{preview ? 'Sample booking and facility updates will appear here in preview mode.' : 'Booking and account updates sent to you will appear here. Current announcements are listed above.'}</p>
     </div>}
     {selected && <div className="user-notification-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelected(null) }}>
       <section className="user-notification-modal" role="dialog" aria-modal="true" aria-labelledby="user-notification-modal-title">

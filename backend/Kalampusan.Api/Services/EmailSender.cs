@@ -79,8 +79,8 @@ public sealed class EmailSender(IWebHostEnvironment environment, IConfiguration 
         if (!string.IsNullOrWhiteSpace(username)) client.Credentials = new NetworkCredential(username, password);
         using var message = new MailMessage(from, email)
         {
-            Subject = $"Your KALAMPUSAN booking is confirmed · KAL-{bookingId:D6}",
-            Body = $"Hello {name},\r\n\r\nYour gym booking has been confirmed. The approved booking document is attached as a PDF. Please keep it for your records and follow the approved schedule and facility conditions.\r\n\r\nBooking number: KAL-{bookingId:D6}\r\n\r\nKALAMPUSAN Gym Booking System",
+            Subject = $"Your KALAMPUSAN booking is confirmed · BK-{bookingId:D5}",
+            Body = $"Hello {name},\r\n\r\nYour gym booking has been confirmed. The approved booking document is attached as a PDF. Please keep it for your records and follow the approved schedule and facility conditions.\r\n\r\nBooking number: BK-{bookingId:D5}\r\n\r\nKALAMPUSAN Gym Booking System",
             IsBodyHtml = false
         };
         using var attachmentStream = new MemoryStream(pdf, writable: false);

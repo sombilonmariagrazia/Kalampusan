@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { apiRequest } from '../../services/authApi'
+import { formatTime12Hour } from '../../utils/timeFormat'
 
 const pendingStatuses = ['Submitted', 'UnderReview', 'NeedsCorrection']
 const tabStatuses = {
@@ -20,7 +21,7 @@ function dateLabel(value) {
 }
 
 function timeLabel(value) {
-  return value ? String(value).slice(0, 5) : ''
+  return formatTime12Hour(value, '')
 }
 
 const requestCode = booking => `BK-${String(booking.bookingId).padStart(5, '0')}`
@@ -133,9 +134,11 @@ export default function LiveBookingRequestsPage({ query = '' }) {
       <section className="admin-card admin-live-booking-info"><h3>Request details</h3><dl>
         <dt>Requested by</dt><dd>{selected.requester || 'Account user'} · {selected.requesterEmail}{selected.requesterContactNumber ? <><br />{selected.requesterContactNumber}</> : null}{selected.requesterAddress ? <><br />{selected.requesterAddress}</> : null}</dd>
         <dt>Activity purpose</dt><dd>{selected.purpose}</dd>
+        {selected.requesterCorrectionResponse && <><dt>User correction response</dt><dd>{selected.requesterCorrectionResponse.replace(/^Requester updated booking details and responded:\s*/, '')}</dd></>}
         <dt>Participants</dt><dd>{selected.numberOfAttendees}</dd>
         <dt>Facility</dt><dd>{selected.schedule?.facilityName}</dd>
         <dt>Schedule</dt><dd>{(selected.schedules?.length ? selected.schedules : [selected.schedule]).filter(Boolean).map((schedule, index) => <div key={`${schedule.scheduleDate}-${index}`}>{dateLabel(schedule.scheduleDate)} · {schedule.rangePurpose || 'Event'} · {timeLabel(schedule.startTime)}–{timeLabel(schedule.endTime)}{schedule.facilityName ? ` · ${schedule.facilityName}` : ''}</div>)}</dd>
+        {selected.equipment?.length > 0 && <><dt>Gym equipment</dt><dd>{selected.equipment.map((item, index) => <div key={`${item.equipmentName}-${index}`}>{item.equipmentName} · {item.quantityRequested} requested</div>)}</dd></>}
         {selected.requiresAfterHoursApproval && <><dt>After-hours</dt><dd>Requested; administrator approval is required.</dd></>}
         <dt>Submitted</dt><dd>{selected.dateSubmitted ? new Date(selected.dateSubmitted).toLocaleString() : '—'}</dd>
         {selected.correctionDeadlineAt && <><dt>Correction deadline</dt><dd>{new Date(selected.correctionDeadlineAt).toLocaleString()}</dd></>}

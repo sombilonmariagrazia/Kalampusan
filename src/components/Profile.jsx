@@ -191,10 +191,12 @@ export default function Profile({ user, preview, onUserUpdate, view, setView, ro
     const loadOrRestorePhoto = async () => {
       try {
         objectUrl = await fetchAuthAsset('/profile/photo')
-        clearLegacyProfilePhoto(user)
-        if (active) setPhoto(objectUrl)
-        else URL.revokeObjectURL(objectUrl)
-        return
+        if (objectUrl) {
+          clearLegacyProfilePhoto(user)
+          if (active) setPhoto(objectUrl)
+          else URL.revokeObjectURL(objectUrl)
+          return
+        }
       } catch { /* Older profile photos may still be stored in this browser. */ }
       const localPhoto = legacyProfilePhoto(user)
       if (!localPhoto.startsWith('data:image/')) return
@@ -216,8 +218,12 @@ export default function Profile({ user, preview, onUserUpdate, view, setView, ro
   const [saving, setSaving] = useState(false)
   const [details, setDetails] = useState({ fullName: user.fullName || '', address: user.address || '', contactNumber: user.contactNumber || '', programDepartment: user.programDepartment || '' })
   const [preferences, setPreferences] = useState({ emailUpdates: true, maintenanceAlerts: true, eventReminders: false })
+  const [savedPreferences, setSavedPreferences] = useState({ emailUpdates: true, maintenanceAlerts: true, eventReminders: false })
   const [savingPreferences, setSavingPreferences] = useState(false)
   const [preferencesLoaded, setPreferencesLoaded] = useState(preview)
+  const [preferencesStatus, setPreferencesStatus] = useState(preview ? 'Preferences are up to date.' : 'Loading preferences…')
+  const [preferencesStatusType, setPreferencesStatusType] = useState('success')
+  const preferencesDirty = ['emailUpdates', 'maintenanceAlerts', 'eventReminders'].some(key => preferences[key] !== savedPreferences[key])
   const passwordFields = [
     { id: 'current', label: 'Current Password' },
     { id: 'next', label: 'New Password' },
@@ -239,7 +245,12 @@ export default function Profile({ user, preview, onUserUpdate, view, setView, ro
           }
         }
         clearLegacyPreferences(user)
-        if (active) setPreferences(next)
+        if (active) {
+          setPreferences(next)
+          setSavedPreferences(next)
+          setPreferencesStatus('Preferences are up to date.')
+          setPreferencesStatusType('success')
+        }
       } catch { /* Keep the toggles disabled until preferences can be loaded from the database. */ }
       finally { if (active) setPreferencesLoaded(true) }
     }
@@ -247,18 +258,33 @@ export default function Profile({ user, preview, onUserUpdate, view, setView, ro
     return () => { active = false }
   }, [preview, user.userId, user.email])
 
-  const savePreferences = async next => {
-    if (preview) { setPreferences(next); return }
+  const savePreferences = next => {
+    setPreferences(next)
+    setPreferencesStatus('Unsaved changes. Select Save preferences to apply them.')
+    setPreferencesStatusType('pending')
+  }
+  const persistPreferences = async () => {
+    if (!preferencesDirty || savingPreferences) return
+    if (preview) {
+      setSavedPreferences(preferences)
+      setPreferencesStatus('Preview preferences saved locally.')
+      setPreferencesStatusType('success')
+      return
+    }
     setSavingPreferences(true)
+    setPreferencesStatus('Saving preferences…')
+    setPreferencesStatusType('pending')
     try {
-      const result = await authRequest('/profile/preferences', { method: 'PUT', body: next })
-      setPreferences(result.preferences || next)
+      const result = await authRequest('/profile/preferences', { method: 'PUT', body: preferences })
+      const saved = result.preferences || preferences
+      setPreferences(saved)
+      setSavedPreferences(saved)
       clearLegacyPreferences(user)
-      setNoticeType('success')
-      setNotice('Notification preferences saved to your account.')
+      setPreferencesStatus('Notification preferences saved.')
+      setPreferencesStatusType('success')
     } catch (error) {
-      setNoticeType('error')
-      setNotice(error.message || 'Could not save notification preferences. Please try again.')
+      setPreferencesStatus(error.message || 'Could not save notification preferences. Please try again.')
+      setPreferencesStatusType('error')
     } finally { setSavingPreferences(false) }
   }
   const handlePhoto = event => {
@@ -347,6 +373,7 @@ export default function Profile({ user, preview, onUserUpdate, view, setView, ro
       {role === 'User' && <section className="user-profile-card user-profile-preferences">
         <h3>Notification Preferences</h3>
         {[['emailUpdates', 'School Email Updates', 'Receive booking approvals and status logs immediately.'], ['maintenanceAlerts', 'Real-time Maintenance Alerts', 'Get urgent notifications on physical facility closures.'], ['eventReminders', 'Event Reminders', 'Receive a reminder email 2 hours before your schedule.']].map(([key, title, description]) => <label className="user-profile-toggle-row" key={key}><span><strong>{title}</strong><small>{description}</small></span><input type="checkbox" disabled={savingPreferences || (!preview && !preferencesLoaded)} checked={preferences[key]} onChange={event => savePreferences({ ...preferences, [key]: event.target.checked })} /></label>)}
+        <div className="user-profile-preferences-actions"><p className={`user-profile-preferences-status is-${preferencesStatusType}`} role={preferencesStatusType === 'error' ? 'alert' : 'status'}>{preferencesStatus}</p><button type="button" className="user-profile-save" onClick={persistPreferences} disabled={!preferencesLoaded || savingPreferences || !preferencesDirty}>{savingPreferences ? 'Saving…' : 'Save preferences'}</button></div>
       </section>}
     </div>
     {view === 'overview' && organizationContent}

@@ -103,6 +103,7 @@ export async function fetchAuthAsset(path) {
       return fetchAuthAsset(path)
     } catch { /* Preserve the original unauthorized response below. */ }
   }
+  if (response.status === 204) return ''
   if (!response.ok) throw new Error(`Could not load image (${response.status}).`)
   return URL.createObjectURL(await response.blob())
 }
@@ -144,7 +145,7 @@ export function readAuthResponse(path = '/refresh') {
   if (path === '/refresh' && refreshInFlight) return refreshInFlight
   const request = authRequest(path).then(async data => {
     setAccessToken(data.accessToken)
-    const user = await fetchCurrentUser()
+    const user = data.user ?? await fetchCurrentUser()
     return { accessToken: data.accessToken, user }
   })
   if (path !== '/refresh') return request

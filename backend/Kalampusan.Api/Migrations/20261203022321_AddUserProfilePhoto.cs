@@ -11,20 +11,14 @@ namespace Kalampusan.Api.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AddColumn<string>(
-                name: "ProfilePhotoPath",
-                table: "User",
-                type: "nvarchar(255)",
-                maxLength: 255,
-                nullable: true);
+            // Some installations already have this column from the published SQL schema.
+            migrationBuilder.Sql("IF COL_LENGTH(N'dbo.User', N'ProfilePhotoPath') IS NULL ALTER TABLE dbo.[User] ADD ProfilePhotoPath nvarchar(255) NULL;");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropColumn(
-                name: "ProfilePhotoPath",
-                table: "User");
+            // Keep the column: it may have existed before this migration was recorded.
         }
     }
 }
