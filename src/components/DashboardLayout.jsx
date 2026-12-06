@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import DashboardSidebar from './DashboardSidebar'
 import ProfilePhotoViewer from './ProfilePhotoViewer'
+import WorkspaceSearch from './WorkspaceSearch'
 import { fetchAuthAsset } from '../services/authApi'
 
 function Icon({ name }) {
@@ -11,7 +12,7 @@ function initials(name = '') {
   return name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'U'
 }
 
-export default function DashboardLayout({ user, role, sections, activeSection, onNavigate, onLogout, menuOpen, onToggleMenu, preview = false, headerTitle, pageTitleOverride, notificationCount = 0, searchPlaceholder = 'Search bookings, codes...', layoutClassName = '', children }) {
+export default function DashboardLayout({ user, role, sections, activeSection, onNavigate, onLogout, menuOpen, onToggleMenu, preview = false, headerTitle, pageTitleOverride, notificationCount = 0, searchQuery = '', onSearchChange, layoutClassName = '', children }) {
   const [currentYear] = useState(() => new Date().getFullYear())
   const [photo, setPhoto] = useState('')
   useEffect(() => {
@@ -44,7 +45,7 @@ export default function DashboardLayout({ user, role, sections, activeSection, o
             ? <h1 className="workspace-user-header-title">{userPageTitle}</h1>
             : <div className="workspace-breadcrumb"><span>Workspace</span><Icon name="fa-chevron-right" /><strong>{current?.label || 'Overview'}</strong></div>}
           <div className="workspace-user-header-actions">
-            <label className="workspace-global-search"><Icon name="fa-magnifying-glass" /><input aria-label={searchPlaceholder} placeholder={searchPlaceholder} /></label>
+            <WorkspaceSearch role={role} sections={sections} onNavigate={onNavigate} value={searchQuery} onChange={onSearchChange} preview={preview} />
             <button className="workspace-notification-button" aria-label={`Open notifications${notificationCount ? `, ${notificationCount} unread` : ''}`} onClick={() => onNavigate('notifications')}><Icon name="fa-bell" />{notificationCount > 0 && <span>{notificationCount > 99 ? '99+' : notificationCount}</span>}</button>
             <div className="workspace-user">{photo ? <ProfilePhotoViewer src={photo} alt={`${user.fullName}'s profile photo`} className="workspace-avatar" /> : <span className="workspace-avatar">{initials(user.fullName)}</span>}<div><strong>{user.fullName}</strong><small>{preview ? 'Frontend preview' : role === 'User' ? profileLine : 'Operations staff'}</small></div></div>
           </div>

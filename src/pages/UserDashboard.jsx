@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import DashboardLayout from '../components/DashboardLayout'
 import ProfilePhotoViewer from '../components/ProfilePhotoViewer'
+import FacilityCalendarGrid from '../components/FacilityCalendarGrid'
 import { previewNotifications } from './user/previewNotifications'
 import { fetchApiAsset, apiRequest } from '../services/authApi'
 import '../styles/Dashboard.css'
@@ -396,24 +397,7 @@ function UserCalendar({ onNavigate, preview }) {
   const [calendarLoading, setCalendarLoading] = useState(!preview)
   const [calendarError, setCalendarError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
-  const monthStart = new Date(month.getFullYear(), month.getMonth(), 1)
-  const gridStart = new Date(monthStart)
-  gridStart.setDate(gridStart.getDate() - gridStart.getDay())
-  const dayCount = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
-  const cellCount = Math.ceil((monthStart.getDay() + dayCount) / 7) * 7
-  const dates = Array.from({ length: cellCount }, (_, index) => {
-    const date = new Date(gridStart)
-    date.setDate(gridStart.getDate() + index)
-    return date
-  })
-  const eventMap = new Map()
-  if (preview) {
-    previewCalendarEvents.forEach(event => {
-      const events = eventMap.get(event.date) || []
-      events.push(event)
-      eventMap.set(event.date, events)
-    })
-  }
+  const events = preview ? previewCalendarEvents : liveEvents.map(event => ({ ...event, title: `${event.isSetup ? 'Setup · ' : ''}${event.title}`, detail: `${event.status} · ${event.detail}` }))
   const eventTypes = [
     { id: 'approved', label: 'Approved Bookings' },
     { id: 'pending', label: 'Pending Requests' },
@@ -425,8 +409,12 @@ function UserCalendar({ onNavigate, preview }) {
   useEffect(() => {
     if (preview) return undefined
     let active = true
-    const from = toDateKey(dates[0])
-    const to = toDateKey(dates[dates.length - 1])
+    const first = new Date(month.getFullYear(), month.getMonth(), 1)
+    first.setDate(first.getDate() - first.getDay())
+    const last = new Date(month.getFullYear(), month.getMonth() + 1, 0)
+    last.setDate(last.getDate() + (6 - last.getDay()))
+    const from = toDateKey(first)
+    const to = toDateKey(last)
     setCalendarLoading(true)
     setCalendarError('')
     apiRequest(`/bookings/calendar?startDate=${from}&endDate=${to}`)
@@ -435,18 +423,6 @@ function UserCalendar({ onNavigate, preview }) {
       .finally(() => { if (active) setCalendarLoading(false) })
     return () => { active = false }
   }, [preview, month, reloadKey])
-
-  if (!preview) {
-    liveEvents.forEach(event => {
-      const events = eventMap.get(event.date) || []
-      events.push({
-        type: event.type,
-        title: `${event.isSetup ? 'Setup · ' : ''}${event.title}`,
-        detail: `${event.status} · ${event.detail}`,
-      })
-      eventMap.set(event.date, events)
-    })
-  }
 
   return <section className="user-calendar-page" aria-label="Gym scheduling calendar">
     <div className="user-calendar-toolbar">
@@ -465,18 +441,7 @@ function UserCalendar({ onNavigate, preview }) {
     </div>
     <p className="user-calendar-reminder"><Icon name="fa-circle-info" /><span><strong>Booking reminder:</strong> Please reserve your slot at least 2 days (48 hours) before your event.</span></p>
     {!preview && <p className="user-calendar-tip" role={calendarError ? 'alert' : 'status'}><Icon name={calendarError ? 'fa-triangle-exclamation' : 'fa-circle-info'} /><span>{calendarError || (calendarLoading ? 'Loading live booking schedules…' : 'Live gym reservations and active maintenance blocks for this calendar range.')}{calendarError && <> <button type="button" className="workspace-secondary-button" onClick={() => setReloadKey(key => key + 1)}>Retry</button></>}</span></p>}
-    <div className="user-calendar-board">
-      <div className="user-calendar-weekdays" role="row">{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => <span role="columnheader" key={day}>{day}</span>)}</div>
-      <div className="user-calendar-days" role="grid" aria-label={month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}>
-        {dates.map(date => {
-          const events = (eventMap.get(toDateKey(date)) || []).filter(event => filter === 'all' || event.type === filter)
-          return <div className={`user-calendar-day ${date.getMonth() !== month.getMonth() ? 'is-outside-month' : ''}`} role="gridcell" key={toDateKey(date)}>
-            <span className="user-calendar-day-number">{date.getDate()}</span>
-            {events.map(event => <span className={`user-calendar-event event-${event.type}`} key={event.title} title={event.detail}>{event.title}</span>)}
-          </div>
-        })}
-      </div>
-    </div>
+    <FacilityCalendarGrid month={month} events={events} eventFilter={filter} label="Gym scheduling calendar" />
     <p className="user-calendar-tip"><Icon name="fa-circle-info" /><span><strong>Scheduling tip:</strong> Hover over or click reserved blocks to view complete facility manager requirements, contact person details, and approved equipment requisitions.</span></p>
   </section>
 }
@@ -754,6 +719,7 @@ export default function UserDashboard({ user, onLogout, onUserUpdate, preview = 
   const [menuOpen, setMenuOpen] = useState(false)
   const [bookingSubmitted, setBookingSubmitted] = useState(false)
   const [profileView, setProfileView] = useState('overview')
+  const [searchQuery, setSearchQuery] = useState('')
   const [notifications, setNotifications] = useState(() => preview ? previewNotifications : [])
   const [liveUnreadNotifications, setLiveUnreadNotifications] = useState(0)
   const [bookingDraft, setBookingDraft] = useState(null)
@@ -774,13 +740,12 @@ export default function UserDashboard({ user, onLogout, onUserUpdate, preview = 
   const pageTitleOverride = selectedSection === 'calendar'
     ? 'Gym Scheduling Calendar'
     : selectedSection === 'profile'
-      ? profileView === 'overview' ? 'My Profile' : profileView === 'password' ? 'Change Password' : 'Change Details'
+      ? profileView === 'details' ? 'Change Details' : 'My Profile'
       : selectedSection === 'book' && bookingSubmitted ? 'Booking Specifications' : undefined
-  const searchPlaceholder = selectedSection === 'feedback' ? 'Search feedback, sessions, users...' : 'Search bookings, codes...'
   let page
   if (selectedSection === 'overview') page = <UserOverview user={user} preview={preview} onNavigate={navigate} />
   else if (selectedSection === 'book') page = <BookingDetailsPage key={draftVersion} user={user} preview={preview} onBack={() => navigate('overview')} onSubmitted={() => setBookingSubmitted(true)} bookingDraft={bookingDraft} />
-  else if (selectedSection === 'my-bookings') page = <MyBookingsPage preview={preview} sampleBookings={sampleBookings} onNavigate={navigate} />
+  else if (selectedSection === 'my-bookings') page = <MyBookingsPage preview={preview} sampleBookings={sampleBookings} onNavigate={navigate} query={searchQuery} />
   else if (selectedSection === 'notifications') page = <NotificationsPage
     preview={preview}
     notifications={notifications}
@@ -788,13 +753,14 @@ export default function UserDashboard({ user, onLogout, onUserUpdate, preview = 
     onMarkAllRead={() => setNotifications(current => current.map(item => ({ ...item, unread: false })))}
     onClear={() => setNotifications([])}
     onLiveUnreadChange={updateLiveUnread}
+    query={searchQuery}
   />
   else page = <UserPlaceholder section={selectedSection} user={user} preview={preview} onNavigate={navigate} onUserUpdate={onUserUpdate} profileView={profileView} setProfileView={setProfileView} />
 
   const unreadNotificationCount = preview ? notifications.filter(item => item.unread).length : liveUnreadNotifications
 
   return <>
-    <DashboardLayout user={user} role="User" sections={userSections} activeSection={selectedSection} onNavigate={navigate} onLogout={onLogout} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(open => !open)} preview={preview} notificationCount={unreadNotificationCount} layoutClassName={calendarPage ? `workspace-calendar-preview ${preview ? '' : 'workspace-calendar-account'}` : ''} pageTitleOverride={pageTitleOverride} searchPlaceholder={searchPlaceholder}><Suspense fallback={<div className="user-home-empty" role="status">Loading section…</div>}>{page}</Suspense></DashboardLayout>
+    <DashboardLayout user={user} role="User" sections={userSections} activeSection={selectedSection} onNavigate={navigate} onLogout={onLogout} menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(open => !open)} preview={preview} notificationCount={unreadNotificationCount} searchQuery={searchQuery} onSearchChange={setSearchQuery} layoutClassName={calendarPage ? `workspace-calendar-preview ${preview ? '' : 'workspace-calendar-account'}` : ''} pageTitleOverride={pageTitleOverride}><Suspense fallback={<div className="user-home-empty" role="status">Loading section…</div>}>{page}</Suspense></DashboardLayout>
     <UserHelpChat onNavigate={navigate} onUseDraft={useBookingDraft} preview={preview} />
   </>
 }

@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiRequest } from '../../services/authApi'
+import '../../styles/NotificationDialogs.css'
 
 function Icon({ name }) {
   return <i className={`fa-solid ${name}`} aria-hidden="true" />
 }
 
-export default function NotificationsPage({ preview, notifications: previewItems, onRead: onPreviewRead, onMarkAllRead: onPreviewMarkAllRead, onClear: onPreviewClear, onLiveUnreadChange }) {
+export default function NotificationsPage({ preview, notifications: previewItems, onRead: onPreviewRead, onMarkAllRead: onPreviewMarkAllRead, onClear: onPreviewClear, onLiveUnreadChange, query = '' }) {
   const [liveItems, setLiveItems] = useState([])
   const [activeAnnouncements, setActiveAnnouncements] = useState([])
   const [loading, setLoading] = useState(!preview)
+  const [announcementError, setAnnouncementError] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [selected, setSelected] = useState(null)
@@ -17,18 +19,31 @@ export default function NotificationsPage({ preview, notifications: previewItems
   const [archiveLoading, setArchiveLoading] = useState(false)
   const notifications = preview ? previewItems : liveItems.map(item => ({ id: item.id, title: item.notificationTitle, detail: item.notificationMessage, time: new Date(item.dateCreated).toLocaleString(), unread: !item.isRead, type: item.notificationType, tone: item.notificationType === 'Announcement' ? 'info' : 'success', icon: item.notificationType === 'Announcement' ? 'fa-bullhorn' : 'fa-circle-check' }))
   const unreadCount = notifications.filter(item => item.unread).length
+  const searchTerm = query.trim().toLocaleLowerCase()
+  const visibleAnnouncements = activeAnnouncements.filter(item => `${item.announcementTitle} ${item.announcementMessage} ${item.announcementType}`.toLocaleLowerCase().includes(searchTerm))
+  const visibleNotifications = notifications.filter(item => `${item.title} ${item.detail} ${item.type}`.toLocaleLowerCase().includes(searchTerm))
   const load = useCallback(async () => {
     if (preview) return
     setLoading(true); setError('')
-    try {
-      const [rows, announcements] = await Promise.all([apiRequest('/notifications/mine'), apiRequest('/notifications/announcements/active')])
-      const items = Array.isArray(rows) ? rows : []
+    const [notificationsResult, announcementsResult] = await Promise.allSettled([
+      apiRequest('/notifications/mine'),
+      apiRequest('/notifications/announcements/active'),
+    ])
+    if (notificationsResult.status === 'fulfilled') {
+      const items = Array.isArray(notificationsResult.value) ? notificationsResult.value : []
       setLiveItems(items)
-      setActiveAnnouncements(Array.isArray(announcements) ? announcements : [])
       onLiveUnreadChange?.(items.filter(item => !item.isRead).length)
+    } else {
+      setError(notificationsResult.reason?.message || 'Could not load notifications.')
     }
-    catch (problem) { setError(problem.message || 'Could not load notifications.') }
-    finally { setLoading(false) }
+    if (announcementsResult.status === 'fulfilled') {
+      setActiveAnnouncements(Array.isArray(announcementsResult.value) ? announcementsResult.value : [])
+      setAnnouncementError('')
+    } else {
+      setActiveAnnouncements([])
+      setAnnouncementError(announcementsResult.reason?.message || 'Could not load current announcements.')
+    }
+    setLoading(false)
   }, [preview, onLiveUnreadChange])
   useEffect(() => { load() }, [load])
   useEffect(() => {
@@ -88,18 +103,18 @@ export default function NotificationsPage({ preview, notifications: previewItems
 
     {!preview && <section className="user-current-announcements" aria-labelledby="current-announcements-title">
       <div className="user-current-announcements-heading"><div><h3 id="current-announcements-title">Current announcements</h3><p>Published updates for your account type. New users can see announcements that are still active.</p></div></div>
-      {activeAnnouncements.length ? <div className="user-current-announcements-list">{activeAnnouncements.map(item => <article key={item.announcementId}>
+      {visibleAnnouncements.length ? <div className="user-current-announcements-list">{visibleAnnouncements.map(item => <article key={item.announcementId}>
         <span className="user-notification-icon tone-info"><Icon name="fa-bullhorn" /></span>
         <button className="user-notification-copy" type="button" onClick={() => setSelected({ id: item.announcementId, title: item.announcementTitle, detail: item.announcementMessage, time: new Date(item.datePublished).toLocaleString(), unread: false, type: item.announcementType || 'Announcement', tone: 'info', icon: 'fa-bullhorn', currentAnnouncement: true })}>
           <span className="user-notification-title"><strong>{item.announcementTitle}</strong><span className="user-announcement-current-label">Current</span></span>
           <span>{item.announcementMessage}</span>
         </button>
         <time>{new Date(item.datePublished).toLocaleDateString()}</time>
-      </article>)}</div> : <div className="user-current-announcements-empty">{loading ? 'Loading current announcements…' : 'There are no current announcements for your account.'}</div>}
+      </article>)}</div> : <div className="user-current-announcements-empty">{loading ? 'Loading current announcements…' : searchTerm ? 'No announcements match your search.' : announcementError || 'There are no current announcements for your account.'}</div>}
     </section>}
 
-    {notifications.length > 0 && <div className="user-notification-list">
-      {notifications.map(item => <article className={`user-notification-row ${item.unread ? 'is-unread' : ''}`} key={item.id}>
+    {visibleNotifications.length > 0 && <div className="user-notification-list">
+      {visibleNotifications.map(item => <article className={`user-notification-row ${item.unread ? 'is-unread' : ''}`} key={item.id}>
         <span className={`user-notification-icon tone-${item.tone}`}><Icon name={item.icon} /></span>
         <button className="user-notification-copy" type="button" onClick={() => { setSelected(item); if (item.unread) read(item) }} aria-label={`Read notification: ${item.title}`}>
           <span className="user-notification-title"><strong>{item.title}</strong>{item.unread && <span className="user-notification-unread-label">New</span>}</span><span>{item.detail}</span>
@@ -108,9 +123,9 @@ export default function NotificationsPage({ preview, notifications: previewItems
       </article>)}
     </div>}
 
-    {!notifications.length && <div className="user-notifications-empty">
-      <span><Icon name="fa-bell-slash" /></span><strong>{loading ? 'Loading notifications…' : preview ? 'No preview notifications' : 'No new notifications'}</strong>
-      <p>{preview ? 'Sample booking and facility updates will appear here in preview mode.' : 'Booking and account updates sent to you will appear here. Current announcements are listed above.'}</p>
+    {!visibleNotifications.length && <div className="user-notifications-empty">
+      <span><Icon name={searchTerm ? 'fa-magnifying-glass' : 'fa-bell-slash'} /></span><strong>{loading ? 'Loading notifications…' : searchTerm ? 'No matching notifications' : preview ? 'No preview notifications' : 'No new notifications'}</strong>
+      <p>{searchTerm ? 'Try a different announcement title or notification detail.' : preview ? 'Sample booking and facility updates will appear here in preview mode.' : 'Booking and account updates sent to you will appear here. Current announcements are listed above.'}</p>
     </div>}
     {selected && <div className="user-notification-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelected(null) }}>
       <section className="user-notification-modal" role="dialog" aria-modal="true" aria-labelledby="user-notification-modal-title">

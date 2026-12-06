@@ -90,7 +90,8 @@ public static class AdminEndpoints
         });
 
         admin.MapGet("/maintenance", async (KalampusanDbContext db, CancellationToken ct) =>
-            Results.Ok(await (from m in db.MaintenanceBlocks.AsNoTracking()
+        {
+            var rows = await (from m in db.MaintenanceBlocks.AsNoTracking()
                 join category in db.MaintenanceCategories.AsNoTracking() on m.CategoryId equals category.CategoryId
                 join reporter in db.Users.AsNoTracking() on m.ReportedByUserId equals reporter.UserId
                 join facility in db.Facilities.AsNoTracking() on m.FacilityId equals facility.FacilityId into facilities
@@ -100,7 +101,13 @@ public static class AdminEndpoints
                 where !m.IsCalendarBlock
                 orderby m.DateReported descending
                 select new { m.MaintenanceId, m.MaintenanceTitle, m.Description, m.Priority, m.MaintenanceStatus, m.DateReported, m.ScheduledStartAt, m.ScheduledEndAt, m.CompletionDate, m.Remarks, m.BookingId, bookingTitle = m.BookingId == null ? null : db.Bookings.Where(b => b.BookingId == m.BookingId).Select(b => b.BookingTitle).FirstOrDefault(), category = category.CategoryName, reporter = reporter.FullName, reporterUserId = reporter.UserId, facilityName = facility == null ? null : facility.FacilityName, assignedToUserId = m.AssignedToUserId, assignedTo = assignee == null ? null : assignee.FullName })
-                .ToListAsync(ct)));
+                .ToListAsync(ct);
+            var taskIds = rows.Select(x => x.MaintenanceId).ToArray();
+            var checklist = await db.MaintenanceChecklistItems.AsNoTracking().Where(x => taskIds.Contains(x.MaintenanceId))
+                .OrderBy(x => x.SortOrder).Select(x => new { x.MaintenanceChecklistItemId, x.MaintenanceId, x.ItemText, x.SortOrder, x.IsCompleted, x.CompletedAt }).ToListAsync(ct);
+            var checklistByTask = checklist.GroupBy(x => x.MaintenanceId).ToDictionary(group => group.Key, group => group.ToArray());
+            return Results.Ok(rows.Select(task => new { task.MaintenanceId, task.MaintenanceTitle, task.Description, task.Priority, task.MaintenanceStatus, task.DateReported, task.ScheduledStartAt, task.ScheduledEndAt, task.CompletionDate, task.Remarks, task.BookingId, task.bookingTitle, task.category, task.reporter, task.reporterUserId, task.facilityName, task.assignedToUserId, task.assignedTo, checklistItems = checklistByTask.GetValueOrDefault(task.MaintenanceId) ?? [] }));
+        });
 
         admin.MapPost("/maintenance", async (CreateMaintenanceTaskRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
         {
@@ -109,6 +116,11 @@ public static class AdminEndpoints
             var description = request.Description?.Trim();
             if (string.IsNullOrWhiteSpace(title) || title.Length > 200 || string.IsNullOrWhiteSpace(description))
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["title"] = ["Enter a title (up to 200 characters) and task description."] });
+            var checklistItems = (request.ChecklistItems ?? Array.Empty<string>()).Select(item => item?.Trim() ?? "").Where(item => item.Length > 0).ToArray();
+            if (checklistItems.Length == 0)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["checklistItems"] = ["Add at least one checklist step before assigning maintenance work."] });
+            if (checklistItems.Length > 30 || checklistItems.Any(item => item.Length > 500))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["checklistItems"] = ["A checklist can contain up to 30 items, each up to 500 characters."] });
             if (request.Priority is not ("Low" or "Medium" or "High"))
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["priority"] = ["Choose Low, Medium, or High."] });
             var category = await db.MaintenanceCategories.SingleOrDefaultAsync(x => x.CategoryId == request.CategoryId && x.CategoryStatus == "Active", ct);
@@ -121,11 +133,15 @@ public static class AdminEndpoints
             var task = new MaintenanceBlockRecord { CategoryId = category.CategoryId, FacilityId = request.FacilityId, BookingId = request.BookingId, ReportedByUserId = adminId, AssignedToUserId = operatorUser.UserId, MaintenanceTitle = title, Description = description, Priority = request.Priority, MaintenanceStatus = "Assigned", DateReported = DateTime.UtcNow, ScheduledStartAt = request.ScheduledStartAt, ScheduledEndAt = request.ScheduledEndAt, Remarks = request.Remarks?.Trim(), IsCalendarBlock = false };
             if (task.ScheduledStartAt.HasValue != task.ScheduledEndAt.HasValue || (task.ScheduledStartAt.HasValue && task.ScheduledEndAt <= task.ScheduledStartAt))
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["scheduledStartAt"] = ["Provide both scheduled date/time values and ensure the end is after the start."] });
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
             db.MaintenanceBlocks.Add(task);
             db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = "MaintenanceAssigned", EntityName = "Maintenance", ActionDescription = $"Created and assigned '{title}' to {operatorUser.FullName}." });
             await db.SaveChangesAsync(ct);
+            for (var index = 0; index < checklistItems.Length; index++)
+                db.MaintenanceChecklistItems.Add(new MaintenanceChecklistItemRecord { MaintenanceId = task.MaintenanceId, ItemText = checklistItems[index], SortOrder = index });
             db.Notifications.Add(new NotificationRecord { UserId = operatorUser.UserId, NotificationTitle = "New maintenance assignment", NotificationMessage = $"You were assigned: {title}. Open Maintenance to review the task details.", NotificationType = "Maintenance", RelatedEntityType = "Maintenance", RelatedEntityId = task.MaintenanceId, DateCreated = DateTime.UtcNow });
             await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
             return Results.Created($"/api/admin/maintenance/{task.MaintenanceId}", new { task.MaintenanceId, task.MaintenanceTitle, task.MaintenanceStatus, assignedToUserId = operatorUser.UserId, assignedTo = operatorUser.FullName });
         });
 
@@ -152,6 +168,8 @@ public static class AdminEndpoints
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["status"] = ["Choose a valid maintenance status."] });
             var task = await db.MaintenanceBlocks.SingleOrDefaultAsync(x => x.MaintenanceId == maintenanceId && !x.IsCalendarBlock, ct);
             if (task is null) return Results.NotFound(new { message = "Maintenance task not found." });
+            if (request.Status == "Completed" && await db.MaintenanceChecklistItems.AnyAsync(item => item.MaintenanceId == maintenanceId && !item.IsCompleted, ct))
+                return Results.Conflict(new { message = "Complete every assigned checklist item before closing this maintenance task." });
             var previous = task.MaintenanceStatus;
             task.MaintenanceStatus = request.Status;
             task.CompletionDate = request.Status == "Completed" ? DateTime.UtcNow : null;
@@ -363,7 +381,7 @@ public static class AdminEndpoints
 }
 
 public sealed record UpdateAccountStatusRequest(string AccountStatus);
-public sealed record CreateMaintenanceTaskRequest(string? Title, string? Description, string Priority, int CategoryId, int? FacilityId, int AssignedToUserId, DateTime? ScheduledStartAt, DateTime? ScheduledEndAt, string? Remarks, int? BookingId = null);
+public sealed record CreateMaintenanceTaskRequest(string? Title, string? Description, string Priority, int CategoryId, int? FacilityId, int AssignedToUserId, DateTime? ScheduledStartAt, DateTime? ScheduledEndAt, string? Remarks, int? BookingId = null, string[]? ChecklistItems = null);
 public sealed record AssignMaintenanceRequest(int AssignedToUserId, string? Note);
 public sealed record UpdateMaintenanceStatusRequest(string Status);
 public sealed record CreateAnnouncementRequest(string? Title, string? Message, string? Type, string? TargetAudience, DateTime? ExpirationDate);

@@ -5,14 +5,14 @@ Gym booking portal with a React and Vite frontend and an ASP.NET Core 8 API.
 ## Project layout
 
 ```text
+.env.example      Local environment template; copy it to the ignored .env
 src/
-  components/   Shared interface pieces, including dashboard navigation
-  pages/        Individual app screens
-  services/     Frontend API calls
-  utils/        Shared validation rules and helpers
-  styles/       Global, shared, and page-specific CSS
-  assets/       Images imported by source files
-public/         Static files served as-is
+  components/     Shared interface pieces, including dashboard navigation
+  pages/          Screens grouped by user, operator, and admin role
+  services/       Frontend API calls
+  utils/          Shared validation rules and helpers
+  styles/         Global, shared, and page-specific CSS
+public/images/    Static images served as-is
 backend/
   Kalampusan.Api/
     Data/        Entity Framework database context
@@ -20,22 +20,25 @@ backend/
     Models/      Database entities and API request/response models
     Services/    Email and assistant services
     Database/    SQL scripts for schema updates
+design/           Design references
+output/pdf/        Sample generated booking document
 ```
 
 Each screen stays in its own page file. Reusable layouts and navigation belong in `src/components`; keep styles in the matching file under `src/styles`.
 
 ## Run locally
 
+Copy `.env.example` to `.env` at the project root. Set `ConnectionStrings__DefaultConnection` to the SQL Server 2019 instance hosting `KalampusanDB`. Set `Jwt__SigningKey` to a private random value of at least 32 characters for stable local sessions. The root `.env` is ignored by Git. ASP.NET loads it only for local Development runs; Vite reads only the public `VITE_API_URL` setting. Never put secrets in a `VITE_` variable.
+
 Open two terminals at the project root.
 
 **Terminal 1 — API**
 
 ```powershell
-cd backend\Kalampusan.Api
-dotnet run
+dotnet run --project backend\Kalampusan.Api\Kalampusan.Api.csproj --launch-profile Kalampusan.Api
 ```
 
-The development API connects directly to `NL100P` and the `KalampusanDB` database configured in `appsettings.Development.json`. The API rejects any connection string whose database name is not `KalampusanDB`; it does not fall back to LocalDB or create another database. The API does not create tables or apply EF Core migrations on startup. Run `backend/Kalampusan.Api/Database/KalampusanDB_Final.sql` once in SSMS to create the clean schema, then run `backend/Kalampusan.Api/Database/SeedGymnasiumEquipment.sql` to add the gym equipment inventory. Swagger is available at `http://localhost:5080/swagger` when running in Development.
+The API reads local settings from `.env` and rejects any connection string whose database name is not `KalampusanDB`; it does not fall back to LocalDB or create another database. The API does not create tables or apply EF Core migrations on startup. Run `backend/Kalampusan.Api/Database/KalampusanDB_Final.sql` once in SSMS to create the clean schema, then run `backend/Kalampusan.Api/Database/SeedGymnasiumEquipment.sql` to add the gym equipment inventory. Swagger is available at `http://localhost:5080/swagger` when running in Development.
 
 ## EF Core migrations
 
@@ -48,7 +51,7 @@ The first migration is `20261202025033_InitialCreate`. `20261202055711_AddOperat
 
 The design-time context factory reads the configured `KalampusanDB` connection string and does not start API bootstrap provisioning. EF migrations are explicit; the API still does not modify the schema at startup.
 
-If an older User Secrets value overrides the development connection string, update it from `backend\Kalampusan.Api`:
+If you prefer .NET User Secrets instead of `.env`, set the development connection string from `backend\Kalampusan.Api`:
 
 ```powershell
 dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Server=NL100P;Database=KalampusanDB;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True"
@@ -82,4 +85,4 @@ Public registration always creates a `Member`. It does not accept a role, so use
 
 The bootstrap flag and password are only for local Development setup. After the first Admin is created, set `BootstrapAccounts:Enabled` to `false` and remove `BootstrapAccounts:Admin:Password` from User Secrets. Do not enable bootstrap in Production.
 
-For local API secrets, run `dotnet user-secrets set "Section:Key" "value"` from `backend\Kalampusan.Api`. For example, use `ConnectionStrings:DefaultConnection` for your database and `Jwt:SigningKey` for a stable development signing key.
+Local API settings can be supplied through `.env`, .NET User Secrets, or the hosting provider's environment-variable settings. Explicit process/host environment variables take priority over `.env`; `.env` values override appsettings and User Secrets in Development. For hosted deployments, configure `ConnectionStrings__DefaultConnection`, `Jwt__SigningKey`, and any SMTP/Gemini keys in the API host's secret settings; do not deploy the local `.env` file.

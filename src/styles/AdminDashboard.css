@@ -2675,3 +2675,23 @@
   .admin-calendar-day small { font-size: 6px; }
   .admin-calendar-setup .admin-slot-form .admin-facility-form-row { gap: 6px; }
 }
+
+/* Checklist assignment and completion review */
+.admin-maintenance-checklist-field { display: grid; grid-column: 1 / -1; gap: 8px; }
+.admin-maintenance-checklist-field-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.admin-maintenance-checklist-field-heading > div { display: grid; gap: 5px; }
+.admin-maintenance-checklist-field-heading label { font-weight: 600; }
+.admin-maintenance-checklist-field-heading small { color: #718076; font-weight: 400; }
+.admin-maintenance-checklist-template { width: auto; flex: 0 0 auto; }
+.admin-maintenance-work-card .admin-maintenance-table { min-width: 980px; }
+.admin-maintenance-work-card .admin-maintenance-table th:nth-child(1) { width: 18%; }
+.admin-maintenance-work-card .admin-maintenance-table th:nth-child(2) { width: 17%; }
+.admin-maintenance-work-card .admin-maintenance-table th:nth-child(3) { width: 8%; }
+.admin-maintenance-work-card .admin-maintenance-table th:nth-child(4) { width: 14%; }
+.admin-maintenance-work-card .admin-maintenance-table th:nth-child(5) { width: 17%; }
+.admin-maintenance-work-card .admin-maintenance-table th:nth-child(6) { width: 11%; }
+.admin-maintenance-work-card .admin-maintenance-table th:nth-child(7) { width: 15%; }
+.admin-maintenance-checklist summary { color: #176b4d; cursor: pointer; font-weight: 650; }
+.admin-maintenance-checklist ul { display: grid; gap: 4px; max-width: 260px; margin: 8px 0 0; padding-left: 18px; white-space: normal; }
+.admin-maintenance-checklist li { overflow-wrap: anywhere; }
+.admin-maintenance-checklist li.is-complete { color: #718076; }

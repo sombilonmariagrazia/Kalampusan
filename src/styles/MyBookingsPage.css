@@ -246,3 +246,5 @@
     padding-bottom: 0;
   }
 }
+.user-booking-document-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.user-booking-document-actions > button { min-height: 42px; }

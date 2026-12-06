@@ -15,6 +15,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 
+var configuredEnvironment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
+    ?? Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT");
+if (string.Equals(configuredEnvironment, Environments.Development, StringComparison.OrdinalIgnoreCase))
+    DevelopmentEnvLoader.Load();
+
 var builder = WebApplication.CreateBuilder(args);
 var signingKey = builder.Configuration["Jwt:SigningKey"];
 if (string.IsNullOrWhiteSpace(signingKey))
@@ -137,6 +142,7 @@ app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
 app.MapBookingEndpoints();
 app.MapAdminEndpoints();
 app.MapFeedbackEndpoints();
+app.MapSearchEndpoints();
 
 app.MapPost("/api/assistant/chat", async (AssistantChatRequest request, GeminiAssistantService assistant, CancellationToken ct) =>
 {

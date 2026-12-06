@@ -127,6 +127,25 @@ export async function downloadApiFile(path, fallbackName) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+export async function previewApiFile(path) {
+  const previewWindow = window.open('about:blank', '_blank')
+  if (!previewWindow) throw new Error('Allow pop-ups for this site to preview the booking confirmation.')
+  previewWindow.opener = null
+  try {
+    const response = await apiFetch(path)
+    if (!response.ok) {
+      const data = await readResponseBody(response)
+      throw new Error(getErrorMessage(data, response.status))
+    }
+    const url = URL.createObjectURL(await response.blob())
+    previewWindow.location.href = url
+    window.setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000)
+  } catch (error) {
+    previewWindow.close()
+    throw error
+  }
+}
+
 export async function fetchDevelopmentEmail(email) {
   const response = await fetch(`${API_URL}/api/auth/development-mailbox?email=${encodeURIComponent(email)}`, { credentials: 'include' })
   const data = await readResponseBody(response)

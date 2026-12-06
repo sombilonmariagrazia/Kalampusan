@@ -273,6 +273,17 @@ public sealed class MaintenanceCategoryRecord
     public string CategoryStatus { get; set; } = "Active";
 }
 
+public sealed class MaintenanceChecklistItemRecord
+{
+    public int MaintenanceChecklistItemId { get; set; }
+    public int MaintenanceId { get; set; }
+    public string ItemText { get; set; } = "";
+    public int SortOrder { get; set; }
+    public bool IsCompleted { get; set; }
+    public int? CompletedByUserId { get; set; }
+    public DateTime? CompletedAt { get; set; }
+}
+
 public sealed class PaymentRecord
 {
     public int PaymentId { get; set; }

@@ -11,6 +11,12 @@ function dateLabel(value) {
 function timeLabel(value) {
   return formatTime12Hour(value, '')
 }
+function localDateKey(date = new Date()) {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
 function statusTone(status = '') {
   const value = status.toLowerCase()
   if (value.includes('approved') || value.includes('confirmed') || value.includes('ready') || value.includes('completed')) return 'success'
@@ -25,7 +31,7 @@ const previewBookings = [
   { bookingId: 3, bookingTitle: 'Community volleyball event', bookingFor: 'Outsider', purpose: 'Community recreation event.', numberOfAttendees: 40, bookingStatus: 'Confirmed', dateSubmitted: '2026-11-27T09:00:00Z', requestedEquipment: [], schedule: { scheduleId: 3, scheduleDate: '2026-12-07', startTime: '13:00', endTime: '15:00', facilityName: 'Kalampusan Gymnasium', capacity: 500 } },
 ]
 
-export default function OperatorBookingsPage({ preview = false }) {
+export default function OperatorBookingsPage({ preview = false, searchQuery = '' }) {
   const [bookings, setBookings] = useState(() => preview ? previewBookings : [])
   const [loading, setLoading] = useState(!preview)
   const [error, setError] = useState('')
@@ -51,11 +57,11 @@ export default function OperatorBookingsPage({ preview = false }) {
 
   const selectedBooking = bookings.find(booking => booking.bookingId === selectedId) || null
   const upcomingCount = bookings.length
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localDateKey()
   const visibleBookings = useMemo(() => bookings.filter(booking => {
     const dates = booking.schedules?.length ? booking.schedules.map(schedule => schedule.scheduleDate) : [booking.schedule?.scheduleDate]
     const matchesFilter = filter === 'All approved' || dates.some(date => date && date >= today)
-    const matchesQuery = `${booking.bookingTitle} ${booking.bookingFor} ${booking.organizationDepartment || ''} ${booking.schedule?.facilityName || ''} ${booking.bookingStatus}`.toLowerCase().includes(query.toLowerCase())
+    const matchesQuery = `${booking.bookingTitle} ${booking.bookingFor} ${booking.organizationDepartment || ''} ${booking.schedule?.facilityName || ''} ${booking.bookingStatus} BK-${String(booking.bookingId).padStart(5, '0')}`.toLowerCase().includes(`${query} ${searchQuery}`.toLowerCase())
     return matchesFilter && matchesQuery
   }), [bookings, filter, query, today])
 

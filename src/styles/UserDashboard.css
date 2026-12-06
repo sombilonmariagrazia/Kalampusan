@@ -451,12 +451,11 @@
 .user-profile-organization-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 -4px; }
 .user-profile-organization-heading h3 { margin: 0; color: #27332d; font-size: 15px; }
 .user-profile-organization-heading p { margin: 4px 0 0; color: #758078; font-size: 11px; }
-.user-profile-page-details .user-profile-banner,.user-profile-page-password .user-profile-banner { display: none; }
+.user-profile-page-details .user-profile-banner { display: none; }
 .user-profile-page-details .user-profile-preferences { display: none; }
 .user-profile-page-details .user-profile-columns { grid-template-columns: minmax(0, 1fr); }
 .user-profile-page-details .user-profile-account { width: min(100%, 680px); }
 .user-profile-page-details .user-profile-card-heading > .user-profile-outline-button { display: none; }
-.user-profile-page-password .user-profile-columns { display: none; }
 .user-profile-page-password .user-profile-password { width: min(100%, 680px); }
 .user-profile-page-password .user-profile-password form { grid-template-columns: minmax(0,1fr); }
 .user-profile-page-password .user-profile-password .user-profile-save { grid-column: 1; }
@@ -1576,12 +1575,17 @@
 .user-notification-icon.tone-info { color: #387ea3; background: #eaf3f8; }
 .user-notification-icon.tone-danger { color: #b3483e; background: #faeeeb; }
 
-.user-notification-row > .user-notification-copy {
+.user-notification-row > .user-notification-copy,
+.user-current-announcements-list > article > .user-notification-copy {
   display: grid;
+  width: 100%;
   min-width: 0;
+  justify-items: start;
+  align-items: start;
   gap: 7px;
   padding: 0;
   border: 0;
+  border-radius: 0;
   color: inherit;
   background: transparent;
   font: inherit;
@@ -1596,13 +1600,15 @@
   gap: 8px;
 }
 
-.user-notification-row > .user-notification-copy strong {
+.user-notification-row > .user-notification-copy strong,
+.user-current-announcements-list > article > .user-notification-copy strong {
   color: #293930;
   font-size: 16px;
   font-weight: 650;
 }
 
-.user-notification-row > .user-notification-copy > span:last-child {
+.user-notification-row > .user-notification-copy > span:last-child,
+.user-current-announcements-list > article > .user-notification-copy > span:last-child {
   color: #66756d;
   font-size: 16px;
   line-height: 1.45;

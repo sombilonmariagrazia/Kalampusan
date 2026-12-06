@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using Kalampusan.Api.Services;
 
 namespace Kalampusan.Api.Data;
 
@@ -12,6 +13,7 @@ public sealed class KalampusanDesignTimeDbContextFactory : IDesignTimeDbContextF
 {
     public KalampusanDbContext CreateDbContext(string[] args)
     {
+        DevelopmentEnvLoader.Load();
         var configuration = new ConfigurationBuilder()
             .SetBasePath(AppContext.BaseDirectory)
             .AddJsonFile("appsettings.json", optional: true)

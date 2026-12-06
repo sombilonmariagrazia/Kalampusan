@@ -710,6 +710,43 @@ namespace Kalampusan.Api.Migrations
                     b.ToTable("MaintenanceCategory", (string)null);
                 });
 
+            modelBuilder.Entity("Kalampusan.Api.Models.MaintenanceChecklistItemRecord", b =>
+                {
+                    b.Property<int>("MaintenanceChecklistItemId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("MaintenanceChecklistItemId"));
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CompletedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsCompleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("ItemText")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("MaintenanceId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.HasKey("MaintenanceChecklistItemId");
+
+                    b.HasIndex("CompletedByUserId");
+
+                    b.HasIndex("MaintenanceId", "SortOrder");
+
+                    b.ToTable("MaintenanceChecklistItem", (string)null);
+                });
+
             modelBuilder.Entity("Kalampusan.Api.Models.NotificationRecord", b =>
                 {
                     b.Property<int>("NotificationId")
@@ -1288,6 +1325,20 @@ namespace Kalampusan.Api.Migrations
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Kalampusan.Api.Models.MaintenanceChecklistItemRecord", b =>
+                {
+                    b.HasOne("Kalampusan.Api.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("CompletedByUserId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Kalampusan.Api.Models.MaintenanceBlockRecord", null)
+                        .WithMany()
+                        .HasForeignKey("MaintenanceId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

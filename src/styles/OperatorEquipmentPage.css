@@ -1,0 +1,35 @@
+.workspace-role-operator .operator-equipment-panel { min-width: 0; margin-bottom: 20px; overflow: hidden; }
+.workspace-role-operator .operator-equipment-table-scroll { width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
+.workspace-role-operator .operator-equipment-inventory-table { min-width: 650px; table-layout: fixed; }
+.workspace-role-operator .operator-equipment-inventory-table th:nth-child(1), .workspace-role-operator .operator-equipment-inventory-table td:nth-child(1) { width: 42%; }
+.workspace-role-operator .operator-equipment-inventory-table th:nth-child(2), .workspace-role-operator .operator-equipment-inventory-table td:nth-child(2) { width: 16%; }
+.workspace-role-operator .operator-equipment-inventory-table th:nth-child(3), .workspace-role-operator .operator-equipment-inventory-table td:nth-child(3) { width: 21%; }
+.workspace-role-operator .operator-equipment-inventory-table th:nth-child(4), .workspace-role-operator .operator-equipment-inventory-table td:nth-child(4) { width: 21%; }
+.workspace-role-operator .operator-equipment-requests-table { min-width: 980px; table-layout: fixed; }
+.workspace-role-operator .operator-equipment-requests-table th:nth-child(1), .workspace-role-operator .operator-equipment-requests-table td:nth-child(1) { width: 22%; }
+.workspace-role-operator .operator-equipment-requests-table th:nth-child(2), .workspace-role-operator .operator-equipment-requests-table td:nth-child(2) { width: 13%; }
+.workspace-role-operator .operator-equipment-requests-table th:nth-child(3), .workspace-role-operator .operator-equipment-requests-table td:nth-child(3) { width: 18%; }
+.workspace-role-operator .operator-equipment-requests-table th:nth-child(4), .workspace-role-operator .operator-equipment-requests-table td:nth-child(4) { width: 11%; }
+.workspace-role-operator .operator-equipment-requests-table th:nth-child(5), .workspace-role-operator .operator-equipment-requests-table td:nth-child(5) { width: 22%; }
+.workspace-role-operator .operator-equipment-requests-table th:nth-child(6), .workspace-role-operator .operator-equipment-requests-table td:nth-child(6) { width: 14%; }
+.workspace-role-operator .operator-equipment-table-scroll:focus-visible { outline: 2px solid #176b4d; outline-offset: -2px; }
+.workspace-role-operator .operator-equipment-fulfillment-list { display: grid; padding: 0 20px 8px; }
+.workspace-role-operator .operator-equipment-fulfillment-row { min-width: 0; padding: 18px 0; border-bottom: 1px solid #e6ede8; }
+.workspace-role-operator .operator-equipment-fulfillment-row:last-child { border-bottom: 0; }
+.workspace-role-operator .operator-equipment-fulfillment-row > div { display: grid; min-width: 0; width: 100%; gap: 12px; }
+.workspace-role-operator .operator-equipment-fulfillment-row > div > strong { color: #344239; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.workspace-role-operator .operator-equipment-fulfillment-row > div > small { color: #748078; font-size: 12px; line-height: 1.4; }
+.workspace-role-operator .operator-equipment-fulfillment-row .user-form-two-col { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.workspace-role-operator .operator-equipment-fulfillment-row .user-form-two-col > label { display: grid; min-width: 0; gap: 5px; color: #44544a; font-size: 12px; font-weight: 600; }
+.workspace-role-operator .operator-equipment-fulfillment-row input, .workspace-role-operator .operator-equipment-fulfillment-row select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 42px; padding: 8px 10px; border: 1px solid #d8e0da; border-radius: 7px; color: #344239; background: #fff; font: inherit; }
+.workspace-role-operator .operator-equipment-fulfillment-row .workspace-secondary-button { min-height: 42px; align-self: end; }
+@media (max-width: 760px) {
+  .workspace-role-operator .operator-equipment-table-scroll { margin-inline: 0; }
+  .workspace-role-operator .operator-equipment-fulfillment-list { padding-inline: 16px; }
+  .workspace-role-operator .operator-equipment-fulfillment-row .user-form-two-col { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  .workspace-role-operator .operator-equipment-fulfillment-list { padding-inline: 12px; }
+  .workspace-role-operator .operator-equipment-fulfillment-row { padding-block: 14px; }
+  .workspace-role-operator .operator-equipment-fulfillment-row .user-form-two-col { grid-template-columns: minmax(0, 1fr); }
+}

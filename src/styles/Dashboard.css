@@ -262,6 +262,21 @@
 .workspace-global-search i { font-size: 12px; }
 .workspace-global-search input { width: 100%; min-width: 0; border: 0; outline: 0; color: #505b54; background: transparent; font-size: 10px; }
 .workspace-global-search input::placeholder { color: #6b726f; }
+.workspace-search-container { position: relative; flex: 0 0 auto; }
+.workspace-search-container > .workspace-global-search { width: 280px; max-width: min(34vw, 360px); }
+.workspace-search-suggestions { position: absolute; z-index: 1200; top: calc(100% + 8px); right: 0; display: grid; width: min(390px, calc(100vw - 24px)); max-height: min(65vh, 440px); overflow: auto; padding: 6px; border: 1px solid #dce7df; border-radius: 12px; background: #fff; box-shadow: 0 14px 36px rgb(26 55 39 / 18%); }
+.workspace-search-suggestions > button { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-width: 0; padding: 9px; border: 0; border-radius: 8px; color: #344239; text-align: left; background: #fff; cursor: pointer; }
+.workspace-search-suggestions > button:hover,
+.workspace-search-suggestions > button[aria-selected="true"] { background: #f1f7f3; }
+.workspace-search-result-icon { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 8px; color: #176b4d; background: #e9f4ed; }
+.workspace-search-suggestions > button > span:nth-child(2) { display: grid; min-width: 0; gap: 3px; }
+.workspace-search-suggestions strong,
+.workspace-search-suggestions small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-search-suggestions strong { font-size: 13px; }
+.workspace-search-suggestions small { color: #718076; font-size: 11px; }
+.workspace-search-suggestions em { color: #718076; font-size: 10px; font-style: normal; }
+.workspace-search-suggestions > p { margin: 0; padding: 12px; color: #718076; font-size: 12px; }
+.workspace-search-container :focus-visible { outline: 2px solid #176b4d; outline-offset: 2px; }
 .workspace-notification-button { position: relative; display: grid; width: 40px; height: 40px; place-items: center; border: 0; color: #176b4d; background: transparent; font-size: 18px; }
 .workspace-notification-button > span { position: absolute; top: 5px; right: 5px; display: grid; width: 15px; height: 15px; place-items: center; border-radius: 50%; color: white; background: #c62828; font-size: 8px; font-weight: 700; }
 .workspace-notification-button > span { min-width: 17px; width: auto; height: 17px; padding: 0 4px; font-size: 9px; }

@@ -47,6 +47,7 @@
   box-shadow: 0 2px 8px rgb(25 57 38 / 5%);
 }
 
+
 .workspace-role-operator .workspace-stat-card {
   padding: 20px;
 }
@@ -275,43 +276,6 @@
   gap: 8px;
 }
 
-.workspace-role-operator .operator-facility-grid {
-  gap: 24px;
-}
-
-.workspace-role-operator .operator-facility-options {
-  padding: 8px 20px 20px;
-}
-
-.workspace-role-operator .operator-facility-options button {
-  gap: 8px;
-  padding: 12px;
-}
-
-.workspace-role-operator .operator-slot-list {
-  padding: 8px 20px;
-}
-
-.workspace-role-operator .operator-facility-meta > span,
-.workspace-role-operator .operator-slot-list article {
-  gap: 8px;
-}
-
-.workspace-role-operator .operator-slot-list article {
-  padding: 16px 0;
-}
-
-.workspace-role-operator .operator-facility-grid > *,
-.workspace-role-operator .operator-facility-slots,
-.workspace-role-operator .operator-facility-summary {
-  min-width: 0;
-}
-
-.workspace-role-operator .operator-slot-title {
-  color: var(--workspace-muted);
-  white-space: normal;
-}
-
 .workspace-role-operator .operator-equipment-panel {
   margin-bottom: 24px;
 }
@@ -452,11 +416,45 @@
 }
 .operator-reports { display: grid; gap: 16px; }
 .operator-reports .report-preview { margin-top: 0; }
-.operator-reports .operator-report-actions { display: flex; gap: 8px; }
+.operator-reports .workspace-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 0; }
+.operator-reports .workspace-stats .workspace-stat-card { display: grid; min-height: 130px; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(2.6em, auto) auto minmax(1.4em, auto); align-items: start; gap: 4px; padding: 18px; }
+.operator-reports .workspace-stats .workspace-stat-label { grid-column: 1; grid-row: 1; align-self: start; overflow: visible; color: #68776d; font-size: 13px; line-height: 1.35; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
+.operator-reports .workspace-stats .workspace-stat-card > strong { grid-column: 1; grid-row: 2; align-self: start; margin: 3px 0 0; font-size: 28px; line-height: 1.1; }
+.operator-reports .workspace-stats .workspace-stat-card > small { grid-column: 1; grid-row: 3; align-self: end; overflow: visible; font-size: 11px; line-height: 1.35; text-overflow: clip; white-space: normal; }
+.operator-reports .operator-report-actions { display: flex; flex: 0 0 auto; gap: 8px; }
+.operator-reports .workspace-panel-heading > div:first-child { min-width: 0; flex: 1 1 auto; }
 .operator-reports .workspace-panel-heading > div:last-child { flex-shrink: 0; }
+.operator-reports .report-bars { height: 220px; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 18px; padding: 20px 24px 14px; }
+.operator-reports .report-bar-group { min-width: 0; gap: 8px; }
+.operator-reports .report-bar-value { font-size: 13px; font-weight: 600; }
+.operator-reports .report-bar-track { width: min(42px, 65%); height: 145px; }
+.operator-reports .report-bar-group small { font-size: 11px; }
+.operator-reports .report-bar-group.is-zero .report-bar-track { background: transparent; }
 .operator-report-lists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .operator-report-lists > .workspace-panel { min-width: 0; overflow: hidden; }
+.operator-report-table-scroll { min-width: 0; overflow-x: auto; overscroll-behavior-inline: contain; }
+.workspace-role-operator .operator-report-lists .workspace-table { width: 100%; min-width: 0; table-layout: fixed; }
+.workspace-role-operator .operator-report-equipment-table th:nth-child(1), .workspace-role-operator .operator-report-equipment-table td:nth-child(1) { width: 50%; }
+.workspace-role-operator .operator-report-equipment-table th:nth-child(2), .workspace-role-operator .operator-report-equipment-table td:nth-child(2) { width: 27%; }
+.workspace-role-operator .operator-report-equipment-table th:nth-child(3), .workspace-role-operator .operator-report-equipment-table td:nth-child(3) { width: 23%; }
+.workspace-role-operator .operator-report-maintenance-table th:nth-child(1), .workspace-role-operator .operator-report-maintenance-table td:nth-child(1) { width: 48%; }
+.workspace-role-operator .operator-report-maintenance-table th:nth-child(2), .workspace-role-operator .operator-report-maintenance-table td:nth-child(2) { width: 30%; }
+.workspace-role-operator .operator-report-maintenance-table th:nth-child(3), .workspace-role-operator .operator-report-maintenance-table td:nth-child(3) { width: 22%; }
 .operator-report-empty, .operator-report-error { margin: 14px 16px; color: #748077; font-size: 13px; }
 .operator-report-error { color: #b42318; }
 .operator-report-lists .workspace-table td { white-space: normal; }
 @media (max-width: 760px) { .operator-report-lists { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) {
+  .operator-reports .workspace-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .operator-reports .workspace-stats .workspace-stat-card { min-height: 122px; padding: 14px; }
+  .operator-reports .workspace-stats .workspace-stat-label { font-size: 12px; }
+  .operator-reports .report-bars { gap: 8px; padding-inline: 12px; }
+  .operator-reports .report-bar-track { width: min(32px, 72%); }
+  .operator-reports .workspace-panel-heading { align-items: flex-start; gap: 10px; }
+  .operator-reports .workspace-panel-heading h2 { font-size: 15px; }
+  .operator-reports .workspace-panel-heading p { font-size: 11px; line-height: 1.4; }
+}
+@media (max-width: 360px) {
+  .operator-reports .workspace-stats { grid-template-columns: minmax(0, 1fr); }
+  .operator-reports .workspace-stats .workspace-stat-card { min-height: 106px; }
+}

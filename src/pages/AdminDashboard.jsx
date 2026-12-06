@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { apiRequest, fetchApiAsset } from '../services/authApi'
 import DashboardSidebar from '../components/DashboardSidebar'
 import ProfilePhotoViewer from '../components/ProfilePhotoViewer'
+import FacilityCalendarGrid from '../components/FacilityCalendarGrid'
 import Profile from '../components/Profile'
+import WorkspaceSearch from '../components/WorkspaceSearch'
 import OrganizationsPage from './admin/OrganizationsPage'
 import FacilitySchedulingPage from './admin/FacilitySchedulingPage'
 import LiveBookingRequestsPage from './admin/LiveBookingRequestsPage'
@@ -326,10 +328,6 @@ function CalendarSection({ preview }) {
   const [calendarError, setCalendarError] = useState('')
   const [calendarRevision, setCalendarRevision] = useState(0)
   const monthLabel = month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
-  const firstDay = new Date(month.getFullYear(), month.getMonth(), 1).getDay()
-  const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
-  const selectedDay = Number(selectedDate.slice(-2))
-
   useEffect(() => {
     if (preview) {
       setCalendarLoading(false)
@@ -386,19 +384,7 @@ function CalendarSection({ preview }) {
         <div className="admin-month-controls"><button aria-label="Previous month" onClick={() => shiftMonth(-1)}>‹</button><h2>{monthLabel}</h2><button aria-label="Next month" onClick={() => shiftMonth(1)}>›</button></div>
         <div className="admin-calendar-legend"><span><i className="legend-booked" />Booked</span><span><i className="legend-pending" />Pending</span><span><i className="legend-blocked" />Blocked slot</span></div>
       </header>
-      <div className="admin-calendar-week">{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => <span key={day}>{day}</span>)}</div>
-      <div className="admin-calendar-grid">
-        {Array.from({ length: firstDay }, (_, index) => <span className="admin-calendar-blank" key={`blank-${index}`} />)}
-        {Array.from({ length: daysInMonth }, (_, index) => {
-          const day = index + 1
-          const dateKey = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
-          const eventsForDay = events.filter(item => item.date === dateKey)
-          return <button type="button" key={day} onClick={() => setSelectedDate(dateKey)} className={`admin-calendar-day ${selectedDate === dateKey ? 'is-selected' : ''}`}>
-            <span>{day}</span>{eventsForDay.slice(0, 2).map((item, itemIndex) => <small key={`${item.type}-${item.label}-${itemIndex}`} className={`calendar-event-${item.type}`} title={item.detail || item.label}>{item.label}</small>)}{eventsForDay.length > 2 && <small className="calendar-event-more">+{eventsForDay.length - 2} more</small>}
-          </button>
-        })}
-        {Array.from({ length: (7 - ((firstDay + daysInMonth) % 7)) % 7 }, (_, index) => <span className="admin-calendar-blank" aria-hidden="true" key={`trailing-blank-${index}`} />)}
-      </div>
+      <FacilityCalendarGrid month={month} events={events} selectedDate={selectedDate} onSelectDate={setSelectedDate} label="Administrator gym calendar" />
       <p className="admin-section-note">{calendarLoading ? 'Loading bookings and active blocks…' : calendarError || `Selected date: ${new Date(`${selectedDate}T12:00:00`).toLocaleDateString()}. Select a day to review its schedule.`}</p>
     </section>
     <section className="admin-card admin-calendar-day-details">
@@ -878,7 +864,7 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
         <button className="admin-menu-toggle" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(open => !open)}><Icon name="fa-bars" /></button>
         <h1>{activeSection === 'overview' ? 'Administrative Overview' : activeSection === 'maintenance' ? 'Maintenance Reports' : pageTitles[activeSection]}</h1>
         <div className="admin-topbar-actions">
-          <label className="admin-search"><Icon name="fa-magnifying-glass" /><input value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Search reports, codes, users..." aria-label="Search dashboard" /></label>
+          <WorkspaceSearch role="Admin" sections={navigation} onNavigate={navigate} value={searchQuery} onChange={setSearchQuery} preview={preview} className="admin-search" />
           <button className="admin-notification-button" aria-label="Open notifications" onClick={() => navigate('notifications')}><Icon name="fa-bell" />{unreadNotifications > 0 && <span>{unreadNotifications}</span>}</button>
           <div className="admin-profile-button">{profilePhoto ? <ProfilePhotoViewer src={profilePhoto} alt={`${profileUser.fullName}'s profile photo`} className="admin-profile-avatar" /> : <span className="admin-profile-avatar">{initials(profileUser.fullName)}</span>}<button className="admin-profile-text" type="button" onClick={() => navigate('profile')}><strong>{profileUser.fullName}</strong><small>{profileUser.programDepartment || 'Facilities Dept'}</small></button></div>
         </div>

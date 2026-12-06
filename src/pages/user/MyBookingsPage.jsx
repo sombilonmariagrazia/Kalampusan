@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import TimeInput12Hour from '../../components/TimeInput12Hour'
-import { apiRequest, downloadApiFile } from '../../services/authApi'
+import { apiRequest, downloadApiFile, previewApiFile } from '../../services/authApi'
 import { formatTime12Hour } from '../../utils/timeFormat'
 import '../../styles/MyBookingsPage.css'
 
@@ -23,7 +23,7 @@ const timeLabel = value => {
   return formatTime12Hour(value, '')
 }
 
-export default function MyBookingsPage({ preview, sampleBookings, onNavigate }) {
+export default function MyBookingsPage({ preview, sampleBookings, onNavigate, query = '' }) {
   const [bookings, setBookings] = useState([])
   const [loading, setLoading] = useState(!preview)
   const [error, setError] = useState('')
@@ -77,13 +77,14 @@ export default function MyBookingsPage({ preview, sampleBookings, onNavigate }) 
     BookingStatus: item.status,
     schedule: { ScheduleDate: item.date, FacilityName: 'Kalampusan Gymnasium' },
   })) : bookings
+  const filteredBookings = shownBookings.filter(booking => `${booking.bookingId || ''} BK-${String(booking.bookingId || '').padStart(5, '0')} ${booking.bookingTitle || booking.BookingTitle || ''} ${booking.organizationDepartment || booking.BookingFor || ''} ${booking.bookingStatus || booking.BookingStatus || ''} ${booking.purpose || ''}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
 
   return <div className="my-bookings-page">
     <div className="workspace-page-heading"><div><p className="workspace-eyebrow">MY ACCOUNT</p><h1>My bookings</h1><p>Track your booking requests, decisions, and upcoming reservations.</p></div></div>
     {error && bookings.length > 0 && <p className="user-booking-notice" role="alert">{error}</p>}
     {loading ? <div className="user-home-empty" role="status"><span className="empty-state-icon"><i className="fa-solid fa-spinner fa-spin" aria-hidden="true" /></span><strong>Loading your bookings…</strong></div>
       : error ? <section className="my-bookings-empty-card" role="alert"><span className="empty-state-icon"><i className="fa-solid fa-triangle-exclamation" aria-hidden="true" /></span><div><strong>Could not load bookings</strong><p>{error}</p><button type="button" className="workspace-primary-button" onClick={() => setReloadKey(current => current + 1)}>Retry</button></div></section>
-      : shownBookings.length ? <div className="user-booking-list my-bookings-list">{shownBookings.map((booking, index) => {
+      : filteredBookings.length ? <div className="user-booking-list my-bookings-list">{filteredBookings.map((booking, index) => {
         const schedules = booking.schedules?.length ? booking.schedules : booking.schedule ? [booking.schedule] : []
         return <article className="user-booking-item" key={booking.bookingId || `${booking.BookingTitle}-${index}`}>
         <div className="user-booking-primary">
@@ -115,9 +116,9 @@ export default function MyBookingsPage({ preview, sampleBookings, onNavigate }) 
           </div> })()}
           {booking.bookingStatus === 'AwaitingDeposit' && booking.depositDeadlineAt && <p className="user-booking-notice">Deposit due by {new Date(booking.depositDeadlineAt).toLocaleString()}. The request expires at this deadline if payment is not recorded.</p>}
           {booking.bookingStatus === 'Cancelled' && booking.cancellationReason && <p className="user-booking-notice">Cancellation reason: {booking.cancellationReason}</p>}
-          {!preview && ['Confirmed', 'Ready', 'Completed'].includes(booking.bookingStatus) && <button type="button" className="workspace-secondary-button" onClick={async () => { try { await downloadApiFile(`/bookings/${booking.bookingId}/pdf`, `Kalampusan-Booking-${booking.bookingId}.pdf`) } catch (problem) { setError(problem.message || 'Could not download the approved booking document.') } }}>Download approved booking PDF</button>}
+          {!preview && ['Confirmed', 'Ready', 'Completed'].includes(booking.bookingStatus) && <div className="user-booking-document-actions"><button type="button" className="workspace-primary-button" onClick={async () => { try { await previewApiFile(`/bookings/${booking.bookingId}/pdf`) } catch (problem) { setError(problem.message || 'Could not preview the approved booking confirmation.') } }}>Preview booking confirmation</button><button type="button" className="workspace-secondary-button" onClick={async () => { try { await downloadApiFile(`/bookings/${booking.bookingId}/pdf`, `Kalampusan-Booking-${booking.bookingId}.pdf`) } catch (problem) { setError(problem.message || 'Could not download the approved booking document.') } }}>Download PDF</button></div>}
         </div>
       </article>})}</div>
-      : <section className="my-bookings-empty-card"><span className="empty-state-icon"><i className="fa-solid fa-calendar-check" aria-hidden="true" /></span><div><strong>No bookings yet</strong><p>Your booking requests and their status will appear here after you submit one.</p><button type="button" className="workspace-primary-button" onClick={() => onNavigate?.('book')}>Start a gym booking</button></div></section>}
+      : <section className="my-bookings-empty-card"><span className="empty-state-icon"><i className={`fa-solid ${query ? 'fa-magnifying-glass' : 'fa-calendar-check'}`} aria-hidden="true" /></span><div><strong>{query ? 'No matching bookings' : 'No bookings yet'}</strong><p>{query ? 'Try another event name, booking code, or status.' : 'Your booking requests and their status will appear here after you submit one.'}</p>{!query && <button type="button" className="workspace-primary-button" onClick={() => onNavigate?.('book')}>Start a gym booking</button>}</div></section>}
   </div>
 }

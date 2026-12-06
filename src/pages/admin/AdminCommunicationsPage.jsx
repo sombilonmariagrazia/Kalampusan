@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiRequest } from '../../services/authApi'
+import '../../styles/NotificationDialogs.css'
 
 function defaultExpirationDate() {
   const date = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)

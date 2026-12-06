@@ -444,6 +444,22 @@ public static class BookingEndpoints
                 }).ToListAsync(ct);
             return Results.Ok(schedules);
         });
+        operations.MapGet("/calendar-blocks", async (DateOnly? startDate, DateOnly? endDate, KalampusanDbContext db, CancellationToken ct) =>
+        {
+            var start = (startDate ?? DateOnly.FromDateTime(DateTime.UtcNow)).ToDateTime(TimeOnly.MinValue);
+            var end = (endDate ?? startDate ?? DateOnly.FromDateTime(DateTime.UtcNow)).ToDateTime(TimeOnly.MaxValue);
+            if (end < start) return Results.ValidationProblem(new Dictionary<string, string[]> { ["endDate"] = ["End date must be on or after the start date."] });
+            var blocks = await (from block in db.MaintenanceBlocks.AsNoTracking()
+                join facility in db.Facilities.AsNoTracking() on block.FacilityId equals (int?)facility.FacilityId
+                where block.IsCalendarBlock && block.FacilityId.HasValue
+                    && block.MaintenanceStatus != "Cancelled" && block.MaintenanceStatus != "Completed"
+                    && block.ScheduledStartAt.HasValue && block.ScheduledEndAt.HasValue
+                    && block.ScheduledStartAt.Value <= end && block.ScheduledEndAt.Value >= start
+                orderby block.ScheduledStartAt
+                select new { block.MaintenanceId, block.FacilityId, facility.FacilityName, block.PublicReason, block.PublicDescription, block.ScheduledStartAt, block.ScheduledEndAt, block.MaintenanceStatus })
+                .ToListAsync(ct);
+            return Results.Ok(blocks);
+        });
         operations.MapGet("/equipment", async (KalampusanDbContext db, CancellationToken ct) =>
         {
             var inventory = await db.Equipment.AsNoTracking().OrderBy(x => x.EquipmentName)
@@ -453,6 +469,7 @@ public static class BookingEndpoints
                 join request in db.EquipmentRequests.AsNoTracking() on detail.RequestId equals request.RequestId
                 join booking in db.Bookings.AsNoTracking() on request.BookingId equals booking.BookingId
                 join equipment in db.Equipment.AsNoTracking() on detail.EquipmentId equals equipment.EquipmentId
+                where request.RequestStatus != "Cancelled"
                 select new { request.RequestId, request.RequestStatus, booking.BookingId, booking.BookingTitle, booking.BookingStatus,
                     ScheduleDate = db.BookingSchedules.Where(schedule => schedule.BookingId == booking.BookingId).OrderBy(schedule => schedule.ScheduleDate).Select(schedule => schedule.ScheduleDate).FirstOrDefault(),
                     detail.RequestDetailId, equipment.EquipmentName, quantityRequested = detail.QuantityRequested, detail.QuantityApproved,
@@ -464,14 +481,38 @@ public static class BookingEndpoints
         operations.MapGet("/maintenance", async (ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
         {
             if (!TryGetUserId(principal, out var operatorId)) return Results.Unauthorized();
-            return Results.Ok(await (from task in db.MaintenanceBlocks.AsNoTracking()
+            var tasks = await (from task in db.MaintenanceBlocks.AsNoTracking()
                 join category in db.MaintenanceCategories.AsNoTracking() on task.CategoryId equals category.CategoryId
                 join facility in db.Facilities.AsNoTracking() on task.FacilityId equals facility.FacilityId into facilities
                 from facility in facilities.DefaultIfEmpty()
                 where !task.IsCalendarBlock && task.AssignedToUserId == operatorId
                 orderby task.ScheduledStartAt, task.DateReported descending
                 select new { task.MaintenanceId, task.MaintenanceTitle, task.Description, task.Priority, task.MaintenanceStatus, task.ScheduledStartAt, task.ScheduledEndAt, task.DateReported, task.Remarks, task.BookingId, bookingTitle = task.BookingId == null ? null : db.Bookings.Where(booking => booking.BookingId == task.BookingId).Select(booking => booking.BookingTitle).FirstOrDefault(), category = category.CategoryName, facilityName = facility == null ? null : facility.FacilityName })
-                .ToListAsync(ct));
+                .ToListAsync(ct);
+            var taskIds = tasks.Select(task => task.MaintenanceId).ToArray();
+            var checklist = await db.MaintenanceChecklistItems.AsNoTracking().Where(item => taskIds.Contains(item.MaintenanceId))
+                .OrderBy(item => item.SortOrder).Select(item => new { item.MaintenanceChecklistItemId, item.MaintenanceId, item.ItemText, item.SortOrder, item.IsCompleted, item.CompletedAt }).ToListAsync(ct);
+            var checklistByTask = checklist.GroupBy(item => item.MaintenanceId).ToDictionary(group => group.Key, group => group.ToArray());
+            return Results.Ok(tasks.Select(task => new { task.MaintenanceId, task.MaintenanceTitle, task.Description, task.Priority, task.MaintenanceStatus, task.ScheduledStartAt, task.ScheduledEndAt, task.DateReported, task.Remarks, task.BookingId, task.bookingTitle, task.category, task.facilityName, checklistItems = checklistByTask.GetValueOrDefault(task.MaintenanceId) ?? [] }));
+        });
+        operations.MapPut("/maintenance/{maintenanceId:int}/checklist/{itemId:int}", async (int maintenanceId, int itemId, UpdateMaintenanceChecklistItemRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
+        {
+            if (!TryGetUserId(principal, out var operatorId)) return Results.Unauthorized();
+            var task = await db.MaintenanceBlocks.SingleOrDefaultAsync(item => item.MaintenanceId == maintenanceId && item.AssignedToUserId == operatorId && !item.IsCalendarBlock, ct);
+            if (task is null) return Results.NotFound(new { message = "Assigned maintenance task not found." });
+            if (task.MaintenanceStatus is "Cancelled" or "Completed") return Results.Conflict(new { message = "This maintenance task is already closed." });
+            var checklistItem = await db.MaintenanceChecklistItems.SingleOrDefaultAsync(item => item.MaintenanceChecklistItemId == itemId && item.MaintenanceId == maintenanceId, ct);
+            if (checklistItem is null) return Results.NotFound(new { message = "Checklist item not found." });
+            if (checklistItem.IsCompleted == request.IsCompleted)
+                return Results.Ok(new { checklistItem.MaintenanceChecklistItemId, checklistItem.IsCompleted, checklistItem.CompletedAt });
+            var now = DateTime.UtcNow;
+            checklistItem.IsCompleted = request.IsCompleted;
+            checklistItem.CompletedByUserId = request.IsCompleted ? operatorId : null;
+            checklistItem.CompletedAt = request.IsCompleted ? now : null;
+            if (request.IsCompleted && task.MaintenanceStatus == "Assigned") task.MaintenanceStatus = "InProgress";
+            db.AuditLogs.Add(new AuditLogRecord { UserId = operatorId, ActionType = request.IsCompleted ? "MaintenanceChecklistItemCompleted" : "MaintenanceChecklistItemReopened", EntityName = "Maintenance", RecordId = maintenanceId, ActionDescription = $"{(request.IsCompleted ? "Completed" : "Reopened")} checklist item '{checklistItem.ItemText}' for '{task.MaintenanceTitle}'.", ActionDate = now });
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { checklistItem.MaintenanceChecklistItemId, checklistItem.IsCompleted, checklistItem.CompletedAt, task.MaintenanceStatus });
         });
         operations.MapPut("/maintenance/{maintenanceId:int}/status", async (int maintenanceId, UpdateOperatorMaintenanceStatusRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
         {
@@ -480,6 +521,8 @@ public static class BookingEndpoints
             var task = await db.MaintenanceBlocks.SingleOrDefaultAsync(x => x.MaintenanceId == maintenanceId && x.AssignedToUserId == operatorId && !x.IsCalendarBlock, ct);
             if (task is null) return Results.NotFound(new { message = "Assigned maintenance task not found." });
             if (task.MaintenanceStatus is "Cancelled" or "Completed") return Results.Conflict(new { message = "This maintenance task is already closed." });
+            if (request.Status == "Completed" && await db.MaintenanceChecklistItems.AnyAsync(item => item.MaintenanceId == maintenanceId && !item.IsCompleted, ct))
+                return Results.Conflict(new { message = "Complete every assigned checklist item before closing this maintenance task." });
             var previous = task.MaintenanceStatus;
             task.MaintenanceStatus = request.Status;
             task.CompletionDate = request.Status == "Completed" ? DateTime.UtcNow : null;
@@ -1005,4 +1048,5 @@ public static class BookingEndpoints
 }
 
 public sealed record UpdateOperatorMaintenanceStatusRequest(string Status);
+public sealed record UpdateMaintenanceChecklistItemRequest(bool IsCompleted);
 public sealed record CalendarEventResponse(string Id, string Date, string Title, string Type, string Detail, string Status, bool IsSetup);

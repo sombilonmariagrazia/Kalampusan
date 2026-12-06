@@ -17,6 +17,7 @@ public sealed class KalampusanDbContext(DbContextOptions<KalampusanDbContext> op
     public DbSet<FacilityOperatingHoursRecord> FacilityOperatingHours => Set<FacilityOperatingHoursRecord>();
     public DbSet<MaintenanceBlockRecord> MaintenanceBlocks => Set<MaintenanceBlockRecord>();
     public DbSet<MaintenanceCategoryRecord> MaintenanceCategories => Set<MaintenanceCategoryRecord>();
+    public DbSet<MaintenanceChecklistItemRecord> MaintenanceChecklistItems => Set<MaintenanceChecklistItemRecord>();
     public DbSet<BookingScheduleRecord> BookingSchedules => Set<BookingScheduleRecord>();
     public DbSet<BookingRecord> Bookings => Set<BookingRecord>();
     public DbSet<BookingStatusHistoryRecord> BookingStatusHistory => Set<BookingStatusHistoryRecord>();
@@ -183,6 +184,17 @@ public sealed class KalampusanDbContext(DbContextOptions<KalampusanDbContext> op
         {
             entity.ToTable("MaintenanceCategory");
             entity.HasKey(category => category.CategoryId);
+        });
+
+        modelBuilder.Entity<MaintenanceChecklistItemRecord>(entity =>
+        {
+            entity.ToTable("MaintenanceChecklistItem");
+            entity.HasKey(item => item.MaintenanceChecklistItemId);
+            entity.Property(item => item.ItemText).HasMaxLength(500).IsRequired();
+            entity.Property(item => item.CompletedAt).HasColumnType("datetime2");
+            entity.HasIndex(item => new { item.MaintenanceId, item.SortOrder });
+            entity.HasOne<MaintenanceBlockRecord>().WithMany().HasForeignKey(item => item.MaintenanceId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<User>().WithMany().HasForeignKey(item => item.CompletedByUserId).OnDelete(DeleteBehavior.NoAction);
         });
 
         modelBuilder.Entity<BookingScheduleRecord>(entity =>

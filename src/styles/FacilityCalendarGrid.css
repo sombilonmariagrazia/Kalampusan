@@ -1,0 +1,29 @@
+.facility-calendar-grid-wrap { min-width: 0; overflow: hidden; border: 1px solid #e1e9e3; border-radius: 10px; background: #fff; }
+.facility-calendar-weekdays, .facility-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.facility-calendar-weekdays { background: #f5f8f5; }
+.facility-calendar-weekdays > span { padding: 10px 6px; color: #6e7d73; font-size: 11px; font-weight: 700; text-align: center; }
+.facility-calendar-day { display: flex; min-width: 0; min-height: 94px; flex-direction: column; align-items: stretch; gap: 4px; padding: 7px; border: 0; border-top: 1px solid #e8eee9; border-right: 1px solid #e8eee9; color: #344239; background: #fff; font: inherit; text-align: left; }
+.facility-calendar-day:nth-child(7n) { border-right: 0; }
+button.facility-calendar-day { cursor: pointer; }
+button.facility-calendar-day:hover { background: #f5faf6; }
+.facility-calendar-day.is-selected { box-shadow: inset 0 0 0 2px #176b4d; background: #f1f8f4; }
+.facility-calendar-day.is-outside-month { background: #fafbf9; }
+.facility-calendar-day.is-outside-month .facility-calendar-day-number { color: #a4aea7; }
+.facility-calendar-day-number { align-self: flex-start; color: #344239; font-size: 12px; font-weight: 700; }
+.facility-calendar-event, .facility-calendar-more { display: block; min-width: 0; overflow: hidden; padding: 3px 5px; border-radius: 4px; color: #176b4d; background: #eaf5ef; font-size: 9px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+.facility-calendar-event.event-pending { color: #8e6418; background: #fbf3df; }
+.facility-calendar-event.event-blocked, .facility-calendar-event.event-red { color: #9c3932; background: #fae9e7; }
+.facility-calendar-event.event-ongoing { color: #27688a; background: #e8f2f7; }
+.facility-calendar-event.event-blue { color: #27688a; background: #e8f2f7; }
+.facility-calendar-event.event-purple { color: #634b89; background: #f0eafa; }
+.facility-calendar-more { color: #6e7d73; background: #f1f3f1; }
+@media (max-width: 760px) {
+  .facility-calendar-day { min-height: 76px; padding: 5px; }
+  .facility-calendar-weekdays > span { padding: 8px 2px; font-size: 9px; }
+  .facility-calendar-event, .facility-calendar-more { padding: 2px 3px; font-size: 8px; }
+}
+@media (max-width: 480px) {
+  .facility-calendar-day { min-height: 62px; padding: 4px 3px; gap: 3px; }
+  .facility-calendar-day-number { font-size: 10px; }
+  .facility-calendar-event, .facility-calendar-more { font-size: 7px; }
+}
