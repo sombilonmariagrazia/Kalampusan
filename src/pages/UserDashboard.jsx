@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import DashboardLayout from '../components/DashboardLayout'
 import ProfilePhotoViewer from '../components/ProfilePhotoViewer'
-import FacilityCalendarGrid from '../components/FacilityCalendarGrid'
+import FacilityCalendar from '../components/FacilityCalendar'
 import { previewNotifications } from './user/previewNotifications'
 import { fetchApiAsset, apiRequest } from '../services/authApi'
 import '../styles/Dashboard.css'
@@ -393,6 +393,7 @@ function UserAbout({ onNavigate }) {
 function UserCalendar({ onNavigate, preview }) {
   const [month, setMonth] = useState(() => preview ? new Date(2026, 9, 1) : new Date(new Date().getFullYear(), new Date().getMonth(), 1))
   const [filter, setFilter] = useState('all')
+  const [selectedDate, setSelectedDate] = useState('')
   const [liveEvents, setLiveEvents] = useState([])
   const [calendarLoading, setCalendarLoading] = useState(!preview)
   const [calendarError, setCalendarError] = useState('')
@@ -405,6 +406,8 @@ function UserCalendar({ onNavigate, preview }) {
     { id: 'blocked', label: 'Blocked/Maintenance' },
   ]
   const toDateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+  const shiftMonth = amount => setMonth(current => new Date(current.getFullYear(), current.getMonth() + amount, 1))
+  const goToToday = () => { const now = new Date(); setMonth(new Date(now.getFullYear(), now.getMonth(), 1)); setSelectedDate(toDateKey(now)) }
 
   useEffect(() => {
     if (preview) return undefined
@@ -425,24 +428,11 @@ function UserCalendar({ onNavigate, preview }) {
   }, [preview, month, reloadKey])
 
   return <section className="user-calendar-page" aria-label="Gym scheduling calendar">
-    <div className="user-calendar-toolbar">
-      <div className="user-calendar-month">
-        <button type="button" aria-label="Previous month" onClick={() => setMonth(current => new Date(current.getFullYear(), current.getMonth() - 1, 1))}><Icon name="fa-chevron-left" /></button>
-        <h2>{month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</h2>
-        <button type="button" aria-label="Next month" onClick={() => setMonth(current => new Date(current.getFullYear(), current.getMonth() + 1, 1))}><Icon name="fa-chevron-right" /></button>
-      </div>
-      <div className="user-calendar-actions">
-        <label className="user-calendar-filter"><select aria-label="Filter calendar events" value={filter} onChange={event => setFilter(event.target.value)}><option value="all">Filter: All Bookings</option>{eventTypes.map(type => <option key={type.id} value={type.id}>{type.label}</option>)}</select><Icon name="fa-chevron-down" /></label>
-        <button type="button" className="workspace-primary-button" onClick={() => onNavigate('book')}><Icon name="fa-plus" /> Reserve Slot</button>
-      </div>
-    </div>
-    <div className="user-calendar-legend" aria-label="Calendar legend">
-      {eventTypes.map(type => <span key={type.id}><i className={`calendar-dot dot-${type.id}`} />{type.label}</span>)}
-    </div>
     <p className="user-calendar-reminder"><Icon name="fa-circle-info" /><span><strong>Booking reminder:</strong> Please reserve your slot at least 2 days (48 hours) before your event.</span></p>
     {!preview && <p className="user-calendar-tip" role={calendarError ? 'alert' : 'status'}><Icon name={calendarError ? 'fa-triangle-exclamation' : 'fa-circle-info'} /><span>{calendarError || (calendarLoading ? 'Loading live booking schedules…' : 'Live gym reservations and active maintenance blocks for this calendar range.')}{calendarError && <> <button type="button" className="workspace-secondary-button" onClick={() => setReloadKey(key => key + 1)}>Retry</button></>}</span></p>}
-    <FacilityCalendarGrid month={month} events={events} eventFilter={filter} label="Gym scheduling calendar" />
-    <p className="user-calendar-tip"><Icon name="fa-circle-info" /><span><strong>Scheduling tip:</strong> Hover over or click reserved blocks to view complete facility manager requirements, contact person details, and approved equipment requisitions.</span></p>
+    <FacilityCalendar month={month} onShiftMonth={shiftMonth} onToday={goToToday} events={events} selectedDate={selectedDate} onSelectDate={setSelectedDate} eventFilter={filter} label="Gym scheduling calendar" actions={<><label className="user-calendar-filter"><select aria-label="Filter calendar events" value={filter} onChange={event => setFilter(event.target.value)}><option value="all">Filter: All Bookings</option>{eventTypes.map(type => <option key={type.id} value={type.id}>{type.label}</option>)}</select><Icon name="fa-chevron-down" /></label><button type="button" className="workspace-primary-button" onClick={() => onNavigate('book')}><Icon name="fa-plus" /> Reserve Slot</button></>} legend={eventTypes.map(type => <span key={type.id}><i className={`calendar-dot dot-${type.id}`} />{type.label}</span>)}>
+      <p className="user-calendar-tip"><Icon name="fa-circle-info" /><span><strong>Scheduling tip:</strong> Select a date with an event or maintenance block to view its details.</span></p>
+    </FacilityCalendar>
   </section>
 }
 

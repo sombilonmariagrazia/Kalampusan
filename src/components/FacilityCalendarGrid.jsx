@@ -6,7 +6,7 @@ function dayKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
-function eventKind(event) {
+export function eventKind(event) {
   if (event.type) return event.type.toLowerCase()
   if (event.color) return event.color.toLowerCase()
   const status = String(event.status || '').toLowerCase()

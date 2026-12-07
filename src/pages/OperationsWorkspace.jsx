@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import DashboardLayout from '../components/DashboardLayout'
 import Profile from '../components/Profile'
 import TimeInput12Hour from '../components/TimeInput12Hour'
-import FacilityCalendarGrid from '../components/FacilityCalendarGrid'
+import FacilityCalendar from '../components/FacilityCalendar'
 import OperatorBookingsPage from './operator/OperatorBookingsPage'
 import OperatorEquipmentPage from './operator/OperatorEquipmentPage'
 import OperatorMaintenancePage from './operator/OperatorMaintenancePage'
@@ -504,7 +504,6 @@ function CalendarPage({ role, preview }) {
   const [calendarLoading, setCalendarLoading] = useState(role === 'Operator' && !preview)
   const [calendarError, setCalendarError] = useState('')
   const [blocksError, setBlocksError] = useState('')
-  const monthName = month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
   const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
   const startDate = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}-01`
   const endDate = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}-${String(daysInMonth).padStart(2, '0')}`
@@ -564,16 +563,13 @@ function CalendarPage({ role, preview }) {
   const events = calendarEvents.filter(event => event.date === selectedDate)
   const campusUser = role === 'User'
   const shiftMonth = amount => { const next = new Date(month.getFullYear(), month.getMonth() + amount, 1); setMonth(next); setSelectedDate(`${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-01`) }
+  const goToToday = () => { const now = new Date(); setMonth(new Date(now.getFullYear(), now.getMonth(), 1)); setSelectedDate(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`) }
   return <>
     <PageHeading title={campusUser ? 'Find a facility time' : 'Facility calendar'} description={campusUser ? 'Check the gymnasium schedule before requesting a booking.' : 'Review approved reservations and facility activity.'} action={campusUser ? <button className="workspace-primary-button" onClick={() => window.alert('Booking requests will be connected to the booking API.') }><Icon name="fa-plus" /> Request booking</button> : null} />
     {(preview || campusUser) && <PreviewNotice />}
-    <section className="workspace-panel calendar-panel">
-      <div className="calendar-toolbar"><div><h2>{monthName}</h2><span>{operatorFacility?.facilityName || 'Argao Campus Gymnasium'}{operatorFacility?.capacity ? ` · Capacity ${operatorFacility.capacity}` : ''}{operatorFacility?.facilityStatus ? ` · ${operatorFacility.facilityStatus}` : ''}</span></div><div className="calendar-controls"><button className="workspace-icon-button" aria-label="Previous month" onClick={() => shiftMonth(-1)}><Icon name="fa-chevron-left" /></button><button className="calendar-today" onClick={() => { const now = new Date(); setMonth(new Date(now.getFullYear(), now.getMonth(), 1)); setSelectedDate(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`) }}>Today</button><button className="workspace-icon-button" aria-label="Next month" onClick={() => shiftMonth(1)}><Icon name="fa-chevron-right" /></button></div></div>
-      <FacilityCalendarGrid month={month} events={calendarEvents} selectedDate={selectedDate} onSelectDate={setSelectedDate} label="Facility calendar" />
-      <div className="calendar-legend"><span><i className="event-dot event-green" /> Approved</span>{(role !== 'Operator' || !preview) && <span><i className="event-dot event-red" /> Blocked / maintenance</span>}{role !== 'Operator' && <span><i className="event-dot event-amber" /> Awaiting review</span>}</div>
-    </section>
-    <section className="workspace-panel selected-date-panel"><div className="workspace-panel-heading"><div><h2>{new Date(`${selectedDate}T12:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })} schedule</h2><p>Items for the selected date</p></div></div>{events.length ? <div className="selected-event-list">{events.map((event, eventIndex) => <div key={event.id || `${event.title}-${eventIndex}`} className="selected-event"><span className={`event-dot event-${event.color || (event.status === 'Blocked' ? 'red' : 'green')}`} /><strong>{event.time || ''}</strong><span>{event.title}{event.detail ? <small>{event.detail}</small> : null}</span><span className={`workspace-status status-${event.status === 'Blocked' ? 'danger' : role === 'Operator' && !preview ? 'success' : 'warning'}`}><i />{event.status || (role === 'Operator' && !preview ? 'Approved' : 'Preview')}</span></div>)}</div> : <div className="workspace-empty compact-empty"><span className="empty-state-icon"><Icon name="fa-calendar-day" /></span><strong>{role === 'Operator' && !preview ? calendarError ? 'Calendar unavailable' : calendarLoading ? 'Loading schedule…' : 'No bookings or closures on this date' : 'No preview events on this date'}</strong><span>{calendarError || blocksError || (role === 'Operator' && !preview ? 'Confirmed bookings and facility closures for the selected date appear here.' : 'Live facility slots will appear when the calendar API is connected.')}</span></div>}</section>
-    {role === 'Operator' && blocksError && events.length > 0 && <p className="calendar-role-note" role="status">{blocksError} Confirmed bookings are still shown.</p>}
+    <FacilityCalendar month={month} onShiftMonth={shiftMonth} onToday={goToToday} events={calendarEvents} selectedDate={selectedDate} onSelectDate={setSelectedDate} label="Facility calendar" subtitle={`${operatorFacility?.facilityName || 'Argao Campus Gymnasium'}${operatorFacility?.capacity ? ` · Capacity ${operatorFacility.capacity}` : ''}${operatorFacility?.facilityStatus ? ` · ${operatorFacility.facilityStatus}` : ''}`} legend={<><span><i />{role === 'Operator' && !preview ? 'Approved' : 'Booked'}</span>{(role !== 'Operator' || !preview) && <span><i className="legend-blocked" />Blocked / maintenance</span>}{role !== 'Operator' && <span><i className="legend-pending" />Awaiting review</span>}</>}>
+      {role === 'Operator' && blocksError && events.length > 0 && <p className="calendar-role-note" role="status">{blocksError} Confirmed bookings are still shown.</p>}
+    </FacilityCalendar>
     <p className="calendar-role-note">{role === 'Admin' ? 'Admin view: manage the campus-wide facility schedule.' : role === 'Operator' ? 'This calendar shows confirmed bookings and facility closures. Payment verification and closure changes are handled by Admin.' : 'Availability shown is a preview. Booking requests will be checked by the system before submission.'}</p>
   </>
 }

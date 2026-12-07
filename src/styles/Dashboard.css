@@ -338,7 +338,7 @@
 .user-announcements-panel > h2 { margin: 0 0 13px; }
 .user-announcement-list { display: flex; flex-direction: column; gap: 10px; }
 .user-announcement-card { display: flex; flex-direction: column; gap: 6px; padding: 11px; border: 1px solid #e0e3df; border-radius: 8px; background: #f7f8f6; }
-.user-announcement-card.is-unread { border-color: #9bcab5; background: #f1f8f4; }
+.user-announcement-card.is-unread { border-color: #78ad91; background: #eaf5ee; box-shadow: inset 4px 0 #176b4d; }
 .user-announcement-list > button.user-announcement-card { width: 100%; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .user-announcement-list > button.user-announcement-card:hover { border-color: #176b4d; background: #edf7f1; }
 .user-announcement-card > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

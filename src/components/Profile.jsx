@@ -181,7 +181,9 @@ function ProfilePhotoEditor({ source, onCancel, onSave }) {
 }
 
 export default function Profile({ user, preview, onUserUpdate, view, setView, role = 'User', organizationContent }) {
+  const visibleView = view === 'details' || view === 'password' ? 'overview' : (view || 'overview')
   const [passwordVisible, setPasswordVisible] = useState({ current: false, next: false, confirm: false })
+  const [passwordOpen, setPasswordOpen] = useState(false)
   const [editing, setEditing] = useState(false)
   const [photo, setPhoto] = useState('')
   useEffect(() => {
@@ -340,13 +342,12 @@ export default function Profile({ user, preview, onUserUpdate, view, setView, ro
     setSaving(true)
     try {
       if (!preview) await authRequest('/change-password', { body: { currentPassword, newPassword } })
-      formElement.reset(); setView('overview'); setNoticeType('success'); setNotice(preview ? 'Password form is ready in preview.' : 'Your password has been changed.')
+      formElement.reset(); setPasswordOpen(false); setNoticeType('success'); setNotice(preview ? 'Password form is ready in preview.' : 'Your password has been changed.')
     } catch (error) { setNoticeType('error'); setNotice(error.message || 'Could not change your password. Please try again.') }
     finally { setSaving(false) }
   }
 
-  return <section className={`user-profile-page user-profile-page-${role.toLowerCase()} user-profile-page-${view}${role === 'Operator' ? ' user-profile-page-operator' : ''}`}>
-    {view === 'details' && <div className="user-profile-subpage-heading"><button type="button" className="user-profile-back-button" onClick={() => { setEditing(false); setView('overview') }} aria-label="Back to My Profile"><Icon name="fa-arrow-left" /></button><div><h2>Change Profile Details</h2><p>Update your account information below.</p></div></div>}
+  return <section className={`user-profile-page user-profile-page-${role.toLowerCase()} user-profile-page-${visibleView}${role === 'Operator' ? ' user-profile-page-operator' : ''}`}>
     <section className="user-profile-banner">
       <div className="user-profile-picture-wrap">{photo ? <ProfilePhotoViewer src={photo} alt="Profile photo" className="user-profile-picture" /> : <span className="user-profile-picture user-profile-initials">{(user.fullName || 'User').split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase()}</span>}
         <label className="user-profile-photo-button" title="Change profile picture"><Icon name="fa-camera" /><span>Change photo</span><input type="file" accept="image/*" onChange={handlePhoto} aria-label="Choose a profile picture" /></label>
@@ -357,8 +358,8 @@ export default function Profile({ user, preview, onUserUpdate, view, setView, ro
     <div className="user-profile-columns">
       <section className="user-profile-card user-profile-account">
         <div className="user-profile-card-heading">
-          {role === 'Operator' ? <div className="operator-profile-info-title"><span><Icon name="fa-id-card" /></span><div><small>YOUR ACCOUNT</small><h3>Information</h3><p>Contact details used for campus operations.</p></div></div> : <h3>Account Information</h3>}
-          {!editing && view === 'overview' && <button type="button" className="user-profile-outline-button" onClick={() => { setDetails({ fullName: user.fullName || '', address: user.address || '', contactNumber: user.contactNumber || '', programDepartment: user.programDepartment || '' }); setEditing(true); setView('details') }}>Change Details</button>}
+          <div className="operator-profile-info-title"><span><Icon name="fa-id-card" /></span><div><small>YOUR ACCOUNT</small><h3>Information</h3><p>{role === 'User' ? 'Contact details used for your bookings and account.' : role === 'Admin' ? 'Contact details used for administration.' : 'Contact details used for campus operations.'}</p></div></div>
+          {!editing && visibleView === 'overview' && <button type="button" className="user-profile-outline-button" onClick={() => { setPasswordOpen(false); setDetails({ fullName: user.fullName || '', address: user.address || '', contactNumber: user.contactNumber || '', programDepartment: user.programDepartment || '' }); setEditing(true) }}>Change Details</button>}
         </div>
         <form onSubmit={saveDetails}>
           <label className="user-profile-detail-field"><span>Full Name <b>*</b></span><input required minLength="2" maxLength="100" disabled={!editing} value={details.fullName} onChange={event => setDetails(current => ({ ...current, fullName: event.target.value }))} /></label>
@@ -367,7 +368,7 @@ export default function Profile({ user, preview, onUserUpdate, view, setView, ro
           <label className="user-profile-detail-field"><span>Contact Number</span><input type="tel" maxLength="20" disabled={!editing} value={details.contactNumber} onChange={event => setDetails(current => ({ ...current, contactNumber: event.target.value }))} placeholder="Add your contact number" /></label>
           {editing && <label className="user-profile-detail-field"><span>Program / Department</span><input maxLength="120" disabled={user.accountType === 'Outsider'} value={details.programDepartment} onChange={event => setDetails(current => ({ ...current, programDepartment: event.target.value }))} /></label>}
           <p className="user-profile-updated">Last profile update: {user.updatedAtUtc ? new Date(user.updatedAtUtc).toLocaleDateString() : 'Today'}</p>
-          <div className="user-profile-account-actions">{!editing && <button type="button" className="user-profile-outline-button" aria-expanded={view === 'password'} aria-controls="user-change-password" onClick={() => setView(current => current === 'password' ? 'overview' : 'password')}>{view === 'password' ? 'Cancel password change' : 'Change Password'}</button>}{editing && <><button type="button" className="user-profile-cancel-button" onClick={() => { setEditing(false); setView('overview') }}>Cancel</button><button type="submit" className="user-profile-save" disabled={saving}>{saving ? 'Saving…' : 'Save Details'}</button></>}</div>
+          <div className="user-profile-account-actions">{!editing && <button type="button" className="user-profile-outline-button" aria-expanded={passwordOpen} aria-controls="user-change-password" onClick={() => setPasswordOpen(open => !open)}>{passwordOpen ? 'Cancel password change' : 'Change Password'}</button>}{editing && <><button type="button" className="user-profile-cancel-button" onClick={() => { setEditing(false); setView('overview') }}>Cancel</button><button type="submit" className="user-profile-save" disabled={saving}>{saving ? 'Saving…' : 'Save Details'}</button></>}</div>
         </form>
       </section>
       {role === 'User' && <section className="user-profile-card user-profile-preferences">
@@ -376,9 +377,8 @@ export default function Profile({ user, preview, onUserUpdate, view, setView, ro
         <div className="user-profile-preferences-actions"><p className={`user-profile-preferences-status is-${preferencesStatusType}`} role={preferencesStatusType === 'error' ? 'alert' : 'status'}>{preferencesStatus}</p><button type="button" className="user-profile-save" onClick={persistPreferences} disabled={!preferencesLoaded || savingPreferences || !preferencesDirty}>{savingPreferences ? 'Saving…' : 'Save preferences'}</button></div>
       </section>}
     </div>
-    {view === 'overview' && organizationContent}
-    {view === 'password' && <section className="user-profile-card user-profile-password" id="user-change-password">
-      {role === 'Operator' ? <div className="operator-password-heading"><span className="operator-password-icon"><Icon name="fa-lock" /></span><div><small>ACCOUNT SECURITY</small><h3>Change Password</h3><p>Update your password to keep your operations account secure.</p></div><span className="operator-password-private"><Icon name="fa-shield-halved" /> Private</span></div> : <h3>Change Password</h3>}
+    {passwordOpen && <section className="user-profile-card user-profile-password" id="user-change-password">
+      <div className="operator-password-heading"><span className="operator-password-icon"><Icon name="fa-lock" /></span><div><small>ACCOUNT SECURITY</small><h3>Change Password</h3><p>{role === 'User' ? 'Update your password to keep your account secure.' : role === 'Admin' ? 'Update your password to keep your administrator account secure.' : 'Update your password to keep your operations account secure.'}</p></div><span className="operator-password-private"><Icon name="fa-shield-halved" /> Private</span></div>
       <form onSubmit={changePassword}>
         {passwordFields.map(field => <label className="user-profile-field" key={field.id}>
           <span>{field.label} <b>*</b></span>
@@ -389,6 +389,7 @@ export default function Profile({ user, preview, onUserUpdate, view, setView, ro
         <button className="user-profile-save" type="submit" disabled={saving}>{saving ? 'Updating…' : 'Update Password'}</button>
       </form>
     </section>}
+    {visibleView === 'overview' && organizationContent}
     {pendingPhoto && <ProfilePhotoEditor source={pendingPhoto} onCancel={() => { setPendingPhoto(''); setNoticeType('success'); setNotice('Photo change canceled. Your current profile picture is unchanged.') }} onSave={savePhoto} />}
   </section>
 }

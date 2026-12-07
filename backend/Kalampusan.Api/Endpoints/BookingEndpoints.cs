@@ -343,6 +343,10 @@ public static class BookingEndpoints
             var errors = Validate(request);
             if (errors is not null) return Results.ValidationProblem(errors);
             if (!TryGetUserId(principal, out var adminId)) return Results.Unauthorized();
+            var publicReason = request.PublicReason.Trim();
+            var publicDescription = request.PublicDescription?.Trim();
+            if (publicReason.Length < 2)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["publicReason"] = ["Enter a reason with at least 2 non-space characters."] });
             if (request.EndTime <= request.StartTime) return Results.ValidationProblem(new Dictionary<string, string[]> { ["endTime"] = ["End time must be later than start time."] });
             if (request.ScheduleDate < DateOnly.FromDateTime(DateTime.UtcNow.AddHours(8))) return Results.ValidationProblem(new Dictionary<string, string[]> { ["scheduleDate"] = ["Choose today or a future date."] });
             if (!await db.Facilities.AnyAsync(x => x.FacilityId == gymId && x.FacilityStatus == "Active", ct)) return Results.NotFound(new { message = "Active gym record not found." });
@@ -370,16 +374,17 @@ public static class BookingEndpoints
             var block = new MaintenanceBlockRecord
             {
                 CategoryId = categoryId.Value, FacilityId = gymId, ReportedByUserId = adminId,
-                MaintenanceTitle = request.PublicReason.Trim(), Description = request.PublicDescription?.Trim() ?? request.PublicReason.Trim(),
+                MaintenanceTitle = publicReason, Description = publicDescription ?? publicReason,
                 Priority = "Medium", MaintenanceStatus = "Blocked", DateReported = DateTime.UtcNow,
                 ScheduledStartAt = request.ScheduleDate.ToDateTime(request.StartTime), ScheduledEndAt = request.ScheduleDate.ToDateTime(request.EndTime),
-                IsCalendarBlock = true, PublicReason = request.PublicReason.Trim(), PublicDescription = request.PublicDescription?.Trim()
+                IsCalendarBlock = true, PublicReason = publicReason, PublicDescription = string.IsNullOrWhiteSpace(publicDescription) ? null : publicDescription
             };
             db.MaintenanceBlocks.Add(block);
+            db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = "CalendarBlockCreated", EntityName = "Maintenance", ActionDescription = $"Blocked gym #{gymId} on {request.ScheduleDate:yyyy-MM-dd} from {request.StartTime.ToString("hh\\:mm tt", CultureInfo.InvariantCulture)} to {request.EndTime.ToString("hh\\:mm tt", CultureInfo.InvariantCulture)} for: {publicReason}." });
+            await db.SaveChangesAsync(ct);
             var affectedUsers = await db.Users.Where(x => x.AccountStatus == AccountStates.Active).Select(x => x.UserId).ToListAsync(ct);
             foreach (var recipientId in affectedUsers)
-                db.Notifications.Add(new NotificationRecord { UserId = recipientId, NotificationTitle = "Gym schedule blocked", NotificationMessage = $"{request.PublicReason.Trim()} · {request.ScheduleDate:MMM d, yyyy}, {request.StartTime.ToString("hh\\:mm tt", CultureInfo.InvariantCulture)}–{request.EndTime.ToString("hh\\:mm tt", CultureInfo.InvariantCulture)}. {request.PublicDescription?.Trim()}", NotificationType = "ScheduleBlock", RelatedEntityType = "Maintenance", RelatedEntityId = block.MaintenanceId, DateCreated = DateTime.UtcNow });
-            db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = "CalendarBlockCreated", EntityName = "Maintenance", ActionDescription = $"Blocked gym #{gymId} on {request.ScheduleDate:yyyy-MM-dd} from {request.StartTime.ToString("hh\\:mm tt", CultureInfo.InvariantCulture)} to {request.EndTime.ToString("hh\\:mm tt", CultureInfo.InvariantCulture)} for: {request.PublicReason.Trim()}." });
+                db.Notifications.Add(new NotificationRecord { UserId = recipientId, NotificationTitle = "Gym schedule blocked", NotificationMessage = $"{publicReason} · {request.ScheduleDate:MMM d, yyyy}, {request.StartTime.ToString("hh\\:mm tt", CultureInfo.InvariantCulture)}–{request.EndTime.ToString("hh\\:mm tt", CultureInfo.InvariantCulture)}{(string.IsNullOrWhiteSpace(publicDescription) ? "" : $". {publicDescription}")}", NotificationType = "ScheduleBlock", RelatedEntityType = "Maintenance", RelatedEntityId = block.MaintenanceId, DateCreated = DateTime.UtcNow });
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             return Results.Created($"/api/operator/facilities/{gymId}/blocks", new { block.MaintenanceId, block.ScheduledStartAt, block.ScheduledEndAt, block.PublicReason, block.PublicDescription, block.MaintenanceStatus });

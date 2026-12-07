@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { apiRequest, fetchApiAsset } from '../services/authApi'
 import DashboardSidebar from '../components/DashboardSidebar'
 import ProfilePhotoViewer from '../components/ProfilePhotoViewer'
-import FacilityCalendarGrid from '../components/FacilityCalendarGrid'
+import FacilityCalendar from '../components/FacilityCalendar'
 import Profile from '../components/Profile'
 import WorkspaceSearch from '../components/WorkspaceSearch'
 import OrganizationsPage from './admin/OrganizationsPage'
@@ -327,7 +327,6 @@ function CalendarSection({ preview }) {
   const [calendarLoading, setCalendarLoading] = useState(!preview)
   const [calendarError, setCalendarError] = useState('')
   const [calendarRevision, setCalendarRevision] = useState(0)
-  const monthLabel = month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
   useEffect(() => {
     if (preview) {
       setCalendarLoading(false)
@@ -376,22 +375,12 @@ function CalendarSection({ preview }) {
     setMonth(nextMonth)
     setSelectedDate(`${nextMonth.getFullYear()}-${String(nextMonth.getMonth() + 1).padStart(2, '0')}-01`)
   }
+  const goToToday = () => { const now = new Date(); setMonth(new Date(now.getFullYear(), now.getMonth(), 1)); setSelectedDate(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`) }
 
   return <div className="admin-calendar-page">
-    <div className="admin-calendar-layout">
-    <section className="admin-card admin-calendar-card">
-      <header className="admin-calendar-toolbar">
-        <div className="admin-month-controls"><button aria-label="Previous month" onClick={() => shiftMonth(-1)}>‹</button><h2>{monthLabel}</h2><button aria-label="Next month" onClick={() => shiftMonth(1)}>›</button></div>
-        <div className="admin-calendar-legend"><span><i className="legend-booked" />Booked</span><span><i className="legend-pending" />Pending</span><span><i className="legend-blocked" />Blocked slot</span></div>
-      </header>
-      <FacilityCalendarGrid month={month} events={events} selectedDate={selectedDate} onSelectDate={setSelectedDate} label="Administrator gym calendar" />
-      <p className="admin-section-note">{calendarLoading ? 'Loading bookings and active blocks…' : calendarError || `Selected date: ${new Date(`${selectedDate}T12:00:00`).toLocaleDateString()}. Select a day to review its schedule.`}</p>
-    </section>
-    <section className="admin-card admin-calendar-day-details">
-      <header className="admin-card-heading"><div><h2>{new Date(`${selectedDate}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</h2><p>Schedule for the selected date</p></div></header>
-      {calendarLoading ? <p className="admin-empty-message">Loading schedule…</p> : events.filter(item => item.date === selectedDate).length ? <div className="admin-facility-slot-list">{events.filter(item => item.date === selectedDate).map((item, index) => <article className="admin-facility-slot-row" key={`${item.type}-${item.label}-${index}`}><span><strong>{item.label}</strong><small>{item.detail || (item.type === 'blocked' ? 'Blocked time' : item.type === 'pending' ? 'Awaiting review' : 'Booked')}</small></span><small className={`admin-calendar-status status-${item.type}`}>{item.type === 'blocked' ? 'Blocked' : item.type === 'pending' ? 'Pending' : 'Booked'}</small></article>)}</div> : <p className="admin-empty-message">{calendarError ? 'Schedule data is unavailable.' : 'No bookings or blocks for this date.'}</p>}
-    </section>
-    </div>
+    <FacilityCalendar month={month} onShiftMonth={shiftMonth} onToday={goToToday} events={events} selectedDate={selectedDate} onSelectDate={setSelectedDate} label="Administrator gym calendar" legend={<><span><i />Booked</span><span><i className="legend-pending" />Pending</span><span><i className="legend-blocked" />Blocked slot</span></>}>
+      <p className="admin-section-note">{calendarLoading ? 'Loading bookings and active blocks…' : calendarError || 'Select a date with a booking or block to view its schedule details.'}</p>
+    </FacilityCalendar>
     {calendarError && <p className="admin-organization-message is-error" role="alert">{calendarError}</p>}
     <details className="admin-card admin-calendar-setup" open>
       <summary><span><strong>KALAMPUSAN Gym hours & schedule blocks</strong><small>Set weekly opening hours or block time for maintenance and events.</small></span><i className="fa-solid fa-chevron-down" aria-hidden="true" /></summary>
@@ -827,9 +816,9 @@ export default function AdminDashboard({ user, onLogout, preview = false }) {
       <div className="admin-overview-aside">
         <section className="admin-card admin-confirmed-card">
           <header className="admin-card-heading"><div><h2>Confirmed Today</h2>{!preview && <p>Live approved schedule</p>}</div></header>
-          <div className="admin-confirmed-event">{(preview ? confirmedEvents : liveToday).map((event, index) => <article key={`${event.title}-${index}`}>
+          <div className="admin-confirmed-event">{(preview ? confirmedEvents : liveToday).length ? (preview ? confirmedEvents : liveToday).map((event, index) => <article key={`${event.title}-${index}`}>
             <strong>{event.time}</strong><span><b>{event.title}</b><small>{event.detail}</small></span>
-          </article>)}</div>
+          </article>) : <p className="admin-confirmed-empty"><Icon name="fa-calendar-check" /><span><strong>No confirmed bookings today</strong><small>Approved gym schedules for today will appear here.</small></span></p>}</div>
         </section>
         <section className="admin-alert-card">
           <h2><Icon name="fa-circle-exclamation" /> System Alerts{preview ? ' (1)' : ''}</h2>
