@@ -46,6 +46,17 @@ export default function AuthFlowPage({ page, email, resetCode, setEmail, setRese
   const [notice, setNotice] = useState('')
   const [noticeKind, setNoticeKind] = useState('error')
   const [busy, setBusy] = useState(false)
+  const [resendCooldown, setResendCooldown] = useState(0)
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return undefined
+    const timer = window.setTimeout(() => setResendCooldown(value => Math.max(0, value - 1)), 1000)
+    return () => window.clearTimeout(timer)
+  }, [resendCooldown])
+
+  const resendLabel = resendCooldown > 0
+    ? `Resend code in ${Math.floor(resendCooldown / 60)}:${String(resendCooldown % 60).padStart(2, '0')}`
+    : 'Resend code'
 
   const run = async (event, action) => {
     event.preventDefault()
@@ -53,7 +64,7 @@ export default function AuthFlowPage({ page, email, resetCode, setEmail, setRese
     setNoticeKind('error')
     setBusy(true)
     try { await action() }
-    catch (error) { setNoticeKind('error'); setNotice(error.message) }
+    catch (error) { setNoticeKind('error'); setNotice(error.message); if (error.retryAfterSeconds) setResendCooldown(error.retryAfterSeconds) }
     finally { setBusy(false) }
   }
 
@@ -68,7 +79,7 @@ export default function AuthFlowPage({ page, email, resetCode, setEmail, setRese
       <FormNotice>{notice}</FormNotice>
       <button className="primary-btn full-btn" disabled={busy || code.length !== 6}>{busy ? 'Verifying…' : 'Verify Email'}</button>
     </form>
-    <p className="switch-page">Didn&apos;t receive it? <button className="text-link" type="button" onClick={event => run(event, async () => { await authRequest('/resend-verification', { body: { email } }); setCode('') })}>Resend code</button></p>
+    <p className="switch-page">Didn&apos;t receive it? <button className="text-link" type="button" disabled={busy || resendCooldown > 0} onClick={event => run(event, async () => { await authRequest('/resend-verification', { body: { email } }); setCode(''); setResendCooldown(0) })}>{busy ? 'Sending…' : resendLabel}</button></p>
   </AuthLayout>
 
   if (page === 'registration-success') return <AuthLayout cardClassName="auth-flow-card" title="Account Created" description="Your email has been verified and your account is ready." onBack={() => navigate('login')}>
@@ -100,7 +111,7 @@ export default function AuthFlowPage({ page, email, resetCode, setEmail, setRese
       <FormNotice kind={noticeKind}>{notice}</FormNotice>
       <button className="primary-btn full-btn" disabled={busy || code.length !== 6}>{busy ? 'Checking…' : 'Continue'}</button>
     </form>
-    <p className="switch-page">Need another code? <button className="text-link" type="button" onClick={event => run(event, async () => { await authRequest('/forgot-password', { body: { email } }); setCode(''); setResetCode(''); setNoticeKind('success'); setNotice('If an active account uses that email, a new reset code will be sent shortly.') })}>Resend code</button></p>
+    <p className="switch-page">Need another code? <button className="text-link" type="button" disabled={busy || resendCooldown > 0} onClick={event => run(event, async () => { await authRequest('/forgot-password', { body: { email } }); setCode(''); setResetCode(''); setResendCooldown(0); setNoticeKind('success'); setNotice('If an active account uses that email, a new reset code will be sent shortly.') })}>{busy ? 'Sending…' : resendLabel}</button></p>
   </AuthLayout>
 
   if (page === 'new-password') return <AuthLayout cardClassName="auth-flow-card" title="Create a New Password" description="Choose a new password for your account." onBack={() => navigate('forgot-code')}>

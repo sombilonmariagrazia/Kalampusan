@@ -22,6 +22,9 @@ public static class BookingPdfDocument
         var paid = deposit?.AmountPaid ?? 0m;
         var remaining = Math.Max(0m, booking.TotalFeeAmount - paid);
         var amountDueNow = Math.Max(0m, booking.DepositRequiredAmount - paid);
+        var baseRentalFee = booking.BookingFor is "Personal" or "Outsider"
+            ? schedules.Where(item => item.RangePurpose == "Event").GroupBy(item => item.Date).Sum(day => (decimal)Math.Ceiling(day.Sum(item => (item.End - item.Start).TotalHours) / 4d) * 15000m)
+            : 0m;
         var status = booking.TotalFeeAmount <= 0m ? "APPROVED / NO FEE" : paid > 0m ? "APPROVED / DEPOSIT VERIFIED" : "APPROVED / UNPAID";
         var pdf = new A4PdfDocument(status, logoPng is { Length: > 0 } ? CreateInlineLogo(logoPng) : null);
 
@@ -59,7 +62,7 @@ public static class BookingPdfDocument
         }
         else
         {
-            var blocks = (int)Math.Ceiling(booking.TotalFeeAmount / 15000m);
+            var blocks = (int)Math.Ceiling(baseRentalFee / 15000m);
             pdf.DrawRow("Outside base rental", $"PHP 15,000 per 4-hour block x {blocks} block(s)");
         }
         pdf.DrawRow("Total assessed fee", Money(booking.TotalFeeAmount));
@@ -70,22 +73,47 @@ public static class BookingPdfDocument
             if (paid > 0m) pdf.DrawRow("Verified deposit", Money(paid));
         }
 
-        pdf.DrawSection("CAMPUS CASHIER INSTRUCTIONS");
+        pdf.DrawSection("PAYMENT RECORD");
         var cashierText = booking.TotalFeeAmount <= 0m
             ? "No payment is due for this booking. Keep this confirmation and follow the approved schedule and facility rules."
             : paid > 0m
-                ? $"Your deposit has been verified. The remaining balance of {Money(remaining)} is due after the event. Keep the cashier receipt for your records."
-                : $"Bring booking reference {reference} to the campus cashier and pay {Money(amountDueNow)}. Give the cashier receipt number to the administrator for verification. This confirmation is not proof of payment.";
+                ? $"Your deposit has been verified. The remaining balance of {Money(remaining)} is due after the event. Keep your cashier receipt or GCash transaction confirmation for your records."
+                : $"Pay {Money(amountDueNow)} in person at the campus cashier or through the official campus GCash instructions. Submit the receipt or transaction reference and proof in My Bookings for Admin verification. This confirmation is not proof of payment.";
         pdf.DrawParagraph(cashierText, 11, 14, 74);
 
         pdf.DrawSection("ACCEPTANCE & POLICY ACKNOWLEDGMENT");
         var acceptedDate = booking.DisclosureAcceptedAt == default
             ? "on submission"
             : booking.DisclosureAcceptedAt.ToLocalTime().ToString("MMM d, yyyy h:mm tt", CultureInfo.InvariantCulture);
-        pdf.DrawParagraph($"The requester accepted the facility disclosure and confidentiality acknowledgment ({booking.DisclosureVersion}) on {acceptedDate}. Use only the approved schedule, supervise attendees, follow campus safety instructions, return equipment, and leave the facility clean. The campus's official policies take precedence.", 11, 14, 74);
+        pdf.DrawParagraph($"The requester accepted the facility rules, privacy, payment, cancellation, and damage responsibility terms ({booking.DisclosureVersion}) on {acceptedDate}. CTU-affiliated students, faculty, staff, and recognized organizations are not charged for damage. For outsider bookings, campus staff assess repair or replacement costs for damaged or missing items; air-conditioning use itself has no additional fee, and the PHP 400 per hour air-conditioning damage rate applies only when damage is reported and assessed. Assessed charges are payable through the campus cashier. If a verified deposit was paid and the booking is cancelled, 50% is retained and the remaining 50% is refunded by cheque after campus staff record it. The campus's official policies take precedence.", 11, 14, 74);
 
         pdf.DrawApprovalAndSignatures(reference, approver, requester,
             booking.DecisionDate?.ToLocalTime().ToString("MMM d, yyyy", CultureInfo.InvariantCulture) ?? "On file");
+        pdf.DrawFooter(reference);
+        return pdf.ToBytes();
+    }
+
+    public static byte[] CreatePaymentReceipt(BookingRecord booking, PaymentRecord payment, string requester,
+        string? requesterEmail, string? organization, IReadOnlyList<(DateOnly Date, TimeOnly Start, TimeOnly End, string Facility, string RangePurpose)> schedules,
+        byte[]? logoPng = null)
+    {
+        var reference = $"BK-{booking.BookingId:D5}";
+        var pdf = new A4PdfDocument("PAYMENT VERIFIED", logoPng is { Length: > 0 } ? CreateInlineLogo(logoPng) : null, "OFFICIAL PAYMENT RECEIPT");
+        pdf.DrawSection("OFFICIAL PAYMENT RECEIPT");
+        pdf.DrawRow("Receipt reference", payment.ReceiptNumber);
+        pdf.DrawRow("Booking reference", reference);
+        pdf.DrawRow("Issued", payment.VerifiedAt?.ToLocalTime().ToString("MMM d, yyyy h:mm tt", CultureInfo.InvariantCulture));
+        pdf.DrawRow("Payment method", payment.PaymentMethod == "GCash" ? "GCash" : "In person at campus cashier");
+        pdf.DrawSection("PAYER & BOOKING");
+        pdf.DrawRow("Payer", requester);
+        pdf.DrawRow("Email", requesterEmail);
+        pdf.DrawRow("Organization", organization ?? booking.OrganizationDepartment);
+        pdf.DrawRow("Event", booking.BookingTitle);
+        pdf.DrawRow("Event date(s)", string.Join(", ", schedules.Where(row => row.RangePurpose != "Setup").Select(row => row.Date.ToString("MMM d, yyyy", CultureInfo.InvariantCulture)).Distinct()));
+        pdf.DrawSection("PAYMENT DETAILS");
+        pdf.DrawRow("Payment type", payment.PaymentType);
+        pdf.DrawAmountBanner("AMOUNT RECEIVED", Money(payment.AmountPaid ?? 0m));
+        pdf.DrawParagraph("Payment was reviewed and recorded by an administrator against the submitted cashier receipt or GCash transaction proof. Keep this receipt with your booking confirmation.", 10, 14, 82);
         pdf.DrawFooter(reference);
         return pdf.ToBytes();
     }
@@ -179,7 +207,7 @@ public static class BookingPdfDocument
         return leftDistance <= aboveDistance && leftDistance <= upperLeftDistance ? left : aboveDistance <= upperLeftDistance ? above : upperLeft;
     }
 
-    private sealed class A4PdfDocument(string status, string? inlineLogo)
+    private sealed class A4PdfDocument(string status, string? inlineLogo, string documentTitle = "BOOKING CONFIRMATION - NOT A RECEIPT")
     {
         private readonly List<StringBuilder> pages = [new()];
         private StringBuilder current => pages[^1];
@@ -273,11 +301,13 @@ public static class BookingPdfDocument
                     .Append("BT /F1 7.5 Tf 108 764 Td (CEBU TECHNOLOGICAL UNIVERSITY - ARGAO CAMPUS) Tj ET\n")
                     .Append("q 0.02 0.39 0.27 RG 1.5 w 72 750 m 523.28 750 l S Q\n")
                     .Append("q 0.91 0.66 0.05 rg 477 748 46 3 re f Q\n")
-                    .Append("BT /F2 16 Tf 72 728 Td (BOOKING CONFIRMATION - NOT A RECEIPT) Tj ET\n")
+                    .Append("BT /F2 16 Tf 72 728 Td (").Append(Escape(documentTitle)).Append(") Tj ET\n")
                     .Append("BT /F1 10 Tf 72 708 Td (Reservation reference: ").Append(Escape(reference)).Append(") Tj ET\n")
                     .Append("q 1 0.95 0.87 rg 402 697 121 18 re f Q\n")
                     .Append("BT /F2 7.5 Tf 408 703 Td (").Append(Escape(status)).Append(") Tj ET\n");
-                var footer = $"BOOKING CONFIRMATION - NOT PROOF OF PAYMENT / {reference}";
+                var footer = documentTitle == "OFFICIAL PAYMENT RECEIPT"
+                    ? $"OFFICIAL PAYMENT RECEIPT / {reference}"
+                    : $"BOOKING CONFIRMATION - NOT PROOF OF PAYMENT / {reference}";
                 var body = page.ToString();
                 page.Clear();
                 page.Append("0.4 0.45 0.43 rg\nBT /F1 8 Tf 72 51 Td (").Append(Escape(footer)).Append(") Tj ET\n")

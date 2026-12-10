@@ -1,27 +1,47 @@
-/* One typography and icon scale shared by the admin and operator workspaces. */
-:is(.admin-dashboard, .workspace-role-operator) {
+/* Shared content type scale: 16px body, with restrained heading and caption steps. */
+:is(.admin-content, .workspace-content) {
   font-family: Inter, Arial, sans-serif;
   font-size: 16px;
 }
 
-:is(.admin-dashboard, .workspace-role-operator) :where(:not(i):not(svg)) {
+:is(.admin-content, .workspace-content) :where(:not(i):not(svg):not(path)) {
   font-size: 16px !important;
 }
 
-:is(.admin-dashboard, .workspace-role-operator) :is(h1) {
-  font-size: 25px !important;
-}
+:is(.admin-content, .workspace-content) :is(h1) { font-size: 26px !important; }
+:is(.admin-content, .workspace-content) :is(h2) { font-size: 21px !important; }
+:is(.admin-content, .workspace-content) :is(h3) { font-size: 18px !important; }
+:is(.admin-content, .workspace-content) :is(h4, h5, h6) { font-size: 16px !important; }
+:is(.admin-content, .workspace-content) :is(small, time, .workspace-eyebrow, .admin-page-heading) { font-size: 14px !important; }
+:is(.admin-content, .workspace-content) button { font-size: 14px !important; }
+:is(.admin-content, .workspace-content) button :where(:not(i):not(svg):not(path)) { font-size: 14px !important; }
+:is(.admin-content, .workspace-content) :is(input, select, textarea) { font-size: 16px !important; }
+:is(.admin-content, .workspace-content) :is(th) { font-size: 14px !important; }
+:is(.admin-content, .workspace-content) :is(td) { font-size: 15px !important; }
+:is(.admin-content, .workspace-content) :is(.admin-status, .workspace-status, [class*="badge"], [class*="pill"]) { font-size: 13px !important; }
 
-:is(.admin-dashboard, .workspace-role-operator) :is(h2) {
-  font-size: 20px !important;
-}
+/* Keep the shared user and operator calendar on the same readable scale. */
+.workspace-content .facility-calendar-month-controls h2 { font-size: 21px !important; }
+.workspace-content .facility-calendar-weekdays > span,
+.workspace-content .facility-calendar-day-number { font-size: 16px !important; }
+.workspace-content .facility-calendar-event,
+.workspace-content .facility-calendar-more { font-size: 14px !important; }
+.workspace-content .facility-calendar-legend > span { font-size: 14px !important; }
 
-:is(.admin-dashboard, .workspace-role-operator) :is(h3) {
-  font-size: 20px !important;
-}
+/* Keep the repeated top-bar text readable and at the same scale on every route. */
+.admin-topbar h1,
+.workspace-topbar .workspace-user-header-title { font-size: 24px !important; }
+.workspace-topbar .workspace-breadcrumb { font-size: 14px !important; }
+.admin-topbar .admin-profile-text strong,
+.workspace-topbar .workspace-user strong { font-size: 16px !important; }
+.admin-topbar .admin-profile-text small,
+.workspace-topbar .workspace-user small { font-size: 14px !important; }
+.admin-topbar .admin-search input,
+.workspace-topbar .workspace-search input { font-size: 14px !important; }
 
-:is(.admin-dashboard, .workspace-role-operator) :is(small) {
-  font-size: 16px !important;
+@media (max-width: 700px) {
+  .admin-topbar h1,
+  .workspace-topbar .workspace-user-header-title { font-size: 18px !important; }
 }
 
 :is(.admin-dashboard, .workspace-role-operator) :is(.admin-brand strong, .workspace-brand strong) {

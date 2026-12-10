@@ -68,6 +68,11 @@ export default function RegisterPage({ navigate, onRegistered }) {
     }
   }, [legalView])
   const update = event => setData(previous => ({ ...previous, [event.target.name]: event.target.value }))
+  const updateId = event => {
+    const { name, value } = event.target
+    const digits = value.replace(/\D/g, '')
+    setData(previous => ({ ...previous, [name]: name === 'studentId' ? digits.slice(0, 7) : digits.slice(0, 50) }))
+  }
   const programLabel = accountType === 'Student' ? 'Program *' : accountType === 'Faculty / Staff' ? 'Department / Office *' : 'Organization / Affiliation (optional)'
   const programRequired = accountType !== 'Outsider'
 
@@ -117,8 +122,8 @@ export default function RegisterPage({ navigate, onRegistered }) {
           {ACCOUNT_TYPES.map(type => <button key={type.value} type="button" className={`type-tab ${accountType === type.value ? 'active' : ''}`} aria-pressed={accountType === type.value} onClick={() => chooseType(type.value)}>{type.label}</button>)}
         </div>
       </fieldset>
-      {accountType === 'Student' && <TextField className="register-id" label="Student ID" name="studentId" placeholder="Enter your school student ID" value={data.studentId} onChange={update} required maxLength={50} />}
-      {accountType === 'Faculty / Staff' && <TextField className="register-id" label="Faculty / Staff ID (optional)" name="facultyStaffId" placeholder="Enter your staff ID if available" value={data.facultyStaffId} onChange={update} required={false} maxLength={50} />}
+      {accountType === 'Student' && <TextField className="register-id" label="Student ID" name="studentId" placeholder="Enter your 7-digit student ID" value={data.studentId} onChange={updateId} required maxLength={7} inputMode="numeric" pattern="[0-9]{7}" title="Enter exactly 7 digits. Letters and symbols are not allowed." />}
+      {accountType === 'Faculty / Staff' && <TextField className="register-id" label="Faculty / Staff ID (optional)" name="facultyStaffId" placeholder="Enter your staff ID if available" value={data.facultyStaffId} onChange={updateId} required={false} maxLength={50} inputMode="numeric" pattern="[0-9]*" title="Use digits only; letters and symbols are not allowed." />}
       <div className={`program-field ${accountType === 'Outsider' ? 'register-id' : 'register-program'}`}>
         <TextField label={programLabel} name="programDepartment" placeholder={accountType === 'Student' ? 'Enter your program' : 'Enter department or affiliation'} value={data.programDepartment} onChange={update} required={programRequired} maxLength={120} />
         {accountType === 'Student' && <small className="field-hint">Use your enrolled program; you can add an organization when booking.</small>}

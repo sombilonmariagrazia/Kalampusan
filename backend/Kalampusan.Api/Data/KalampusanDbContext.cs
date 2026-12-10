@@ -27,7 +27,9 @@ public sealed class KalampusanDbContext(DbContextOptions<KalampusanDbContext> op
     public DbSet<PaymentRecord> Payments => Set<PaymentRecord>();
     public DbSet<FeedbackRecord> Feedback => Set<FeedbackRecord>();
     public DbSet<FeedbackPhotoRecord> FeedbackPhotos => Set<FeedbackPhotoRecord>();
+    public DbSet<FeedbackMessageRecord> FeedbackMessages => Set<FeedbackMessageRecord>();
     public DbSet<AnnouncementRecord> Announcements => Set<AnnouncementRecord>();
+    public DbSet<DashboardHighlightRecord> DashboardHighlights => Set<DashboardHighlightRecord>();
     public DbSet<NotificationRecord> Notifications => Set<NotificationRecord>();
     public DbSet<AuditLogRecord> AuditLogs => Set<AuditLogRecord>();
 
@@ -271,9 +273,10 @@ public sealed class KalampusanDbContext(DbContextOptions<KalampusanDbContext> op
 
         modelBuilder.Entity<EquipmentRequestDetailRecord>(entity =>
         {
-            entity.ToTable("EquipmentRequestDetail");
+            entity.ToTable("EquipmentRequestDetail", table => table.HasCheckConstraint("CK_EquipmentRequestDetail_DamageChargeAmount", "[DamageChargeAmount] >= 0"));
             entity.HasKey(detail => detail.RequestDetailId);
             entity.Property(detail => detail.ReturnCondition).HasMaxLength(100);
+            entity.Property(detail => detail.DamageChargeAmount).HasPrecision(12, 2).HasDefaultValue(0m);
             entity.HasOne<EquipmentRequestRecord>().WithMany().HasForeignKey(detail => detail.RequestId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<EquipmentRecord>().WithMany().HasForeignKey(detail => detail.EquipmentId).OnDelete(DeleteBehavior.Restrict);
             entity.Property(detail => detail.QuantityRequested).HasColumnName("Quantity");
@@ -286,7 +289,10 @@ public sealed class KalampusanDbContext(DbContextOptions<KalampusanDbContext> op
             entity.Property(payment => payment.AmountDue).HasPrecision(12, 2);
             entity.Property(payment => payment.AmountPaid).HasPrecision(12, 2);
             entity.Property(payment => payment.PaymentType).HasMaxLength(20).IsRequired();
+            entity.Property(payment => payment.PaymentMethod).HasMaxLength(20);
             entity.Property(payment => payment.ReceiptNumber).HasMaxLength(100);
+            entity.Property(payment => payment.ReceiptProofPath).HasMaxLength(500);
+            entity.Property(payment => payment.ReceiptProofContentType).HasMaxLength(100);
             entity.Property(payment => payment.PaymentStatus).HasMaxLength(30).IsRequired();
             entity.Property(payment => payment.SubmittedAt).HasColumnType("datetime2");
             entity.Property(payment => payment.VerifiedAt).HasColumnType("datetime2");
@@ -320,6 +326,18 @@ public sealed class KalampusanDbContext(DbContextOptions<KalampusanDbContext> op
             entity.HasOne<FeedbackRecord>().WithMany().HasForeignKey(photo => photo.FeedbackId).OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<FeedbackMessageRecord>(entity =>
+        {
+            entity.ToTable("FeedbackMessage");
+            entity.HasKey(message => message.FeedbackMessageId);
+            entity.Property(message => message.SenderRole).HasMaxLength(20).IsRequired();
+            entity.Property(message => message.Message).HasMaxLength(4000).IsRequired();
+            entity.Property(message => message.SentAt).HasColumnType("datetime2");
+            entity.HasIndex(message => new { message.FeedbackId, message.SentAt });
+            entity.HasOne<FeedbackRecord>().WithMany().HasForeignKey(message => message.FeedbackId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<User>().WithMany().HasForeignKey(message => message.SenderUserId).OnDelete(DeleteBehavior.SetNull);
+        });
+
         modelBuilder.Entity<AnnouncementRecord>(entity =>
         {
             entity.ToTable("Announcement");
@@ -331,6 +349,27 @@ public sealed class KalampusanDbContext(DbContextOptions<KalampusanDbContext> op
             entity.Property(announcement => announcement.ExpirationDate).HasColumnType("datetime2");
             entity.Property(announcement => announcement.AnnouncementStatus).HasMaxLength(30).IsRequired();
             entity.HasOne<User>().WithMany().HasForeignKey(announcement => announcement.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<DashboardHighlightRecord>(entity =>
+        {
+            entity.ToTable("DashboardHighlight", table => table.HasCheckConstraint(
+                "CK_DashboardHighlight_TargetAudience", "[TargetAudience] IN (N'All', N'Student', N'FacultyStaff', N'Outsider')"));
+            entity.HasKey(item => item.DashboardHighlightId);
+            entity.Property(item => item.Title).HasMaxLength(160).IsRequired();
+            entity.Property(item => item.Description).HasMaxLength(500).IsRequired();
+            entity.Property(item => item.AltText).HasMaxLength(250).IsRequired();
+            entity.Property(item => item.TargetAudience).HasMaxLength(30).IsRequired();
+            entity.Property(item => item.ImagePath).HasMaxLength(500).IsRequired();
+            entity.Property(item => item.ContentType).HasMaxLength(50).IsRequired();
+            entity.Property(item => item.SeedKey).HasMaxLength(50);
+            entity.Property(item => item.StartsAtUtc).HasColumnType("datetime2");
+            entity.Property(item => item.ExpiresAtUtc).HasColumnType("datetime2");
+            entity.Property(item => item.CreatedAtUtc).HasColumnType("datetime2").HasDefaultValueSql("SYSUTCDATETIME()");
+            entity.Property(item => item.UpdatedAtUtc).HasColumnType("datetime2").HasDefaultValueSql("SYSUTCDATETIME()");
+            entity.HasIndex(item => new { item.IsActive, item.TargetAudience, item.DisplayOrder });
+            entity.HasIndex(item => item.SeedKey).IsUnique().HasFilter("[SeedKey] IS NOT NULL");
+            entity.HasOne<User>().WithMany().HasForeignKey(item => item.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<NotificationRecord>(entity =>

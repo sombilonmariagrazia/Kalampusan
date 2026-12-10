@@ -2,6 +2,16 @@ const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
 let accessToken = null
 let refreshInFlight = null
 
+export class ApiRequestError extends Error {
+  constructor(message, response) {
+    super(message)
+    this.name = 'ApiRequestError'
+    this.status = response.status
+    const retryAfter = Number(response.headers.get('Retry-After'))
+    this.retryAfterSeconds = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 0
+  }
+}
+
 async function readResponseBody(response) {
   if (response.status === 204) return null
   const text = await response.text()
@@ -62,7 +72,7 @@ export async function authRequest(path, { body, method = 'POST' } = {}) {
 
   const data = await readResponseBody(response)
   if (!response.ok) {
-    throw new Error(getErrorMessage(data, response.status))
+    throw new ApiRequestError(getErrorMessage(data, response.status), response)
   }
   return data
 }
@@ -108,8 +118,12 @@ export async function fetchAuthAsset(path) {
   return URL.createObjectURL(await response.blob())
 }
 
-export async function downloadApiFile(path, fallbackName) {
-  const response = await apiFetch(path)
+export async function downloadApiFile(path, fallbackName, { method = 'GET', body } = {}) {
+  const response = await apiFetch(path, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  })
   if (!response.ok) {
     const data = await readResponseBody(response)
     throw new Error(getErrorMessage(data, response.status))

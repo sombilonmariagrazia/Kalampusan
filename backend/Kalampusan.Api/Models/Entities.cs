@@ -86,7 +86,7 @@ public static class OrganizationMembershipStates
 public sealed class OrganizationRecord
 {
     public int OrganizationId { get; set; }
-    public int CollegeId { get; set; }
+    public int? CollegeId { get; set; }
     [MaxLength(150)] public string OrganizationName { get; set; } = "";
     public int? AdviserUserId { get; set; }
     public User? Adviser { get; set; }
@@ -227,6 +227,7 @@ public sealed class EquipmentRequestDetailRecord
     public int QuantityIssued { get; set; }
     public int QuantityReturned { get; set; }
     public string? ReturnCondition { get; set; }
+    public decimal DamageChargeAmount { get; set; }
     public string? Remarks { get; set; }
 }
 
@@ -292,7 +293,10 @@ public sealed class PaymentRecord
     public int? VerifiedByUserId { get; set; }
     public decimal AmountDue { get; set; }
     public decimal? AmountPaid { get; set; }
+    public string? PaymentMethod { get; set; }
     public string? ReceiptNumber { get; set; }
+    public string? ReceiptProofPath { get; set; }
+    public string? ReceiptProofContentType { get; set; }
     public string PaymentStatus { get; set; } = "PendingVerification";
     public DateTime? SubmittedAt { get; set; }
     public DateTime? VerifiedAt { get; set; }
@@ -324,6 +328,16 @@ public sealed class FeedbackPhotoRecord
     public DateTime DateUploaded { get; set; }
 }
 
+public sealed class FeedbackMessageRecord
+{
+    public int FeedbackMessageId { get; set; }
+    public int FeedbackId { get; set; }
+    public int? SenderUserId { get; set; }
+    public string SenderRole { get; set; } = "Member";
+    public string Message { get; set; } = "";
+    public DateTime SentAt { get; set; }
+}
+
 public sealed class AnnouncementRecord
 {
     public int AnnouncementId { get; set; }
@@ -335,6 +349,25 @@ public sealed class AnnouncementRecord
     public DateTime DatePublished { get; set; }
     public DateTime? ExpirationDate { get; set; }
     public string AnnouncementStatus { get; set; } = "Published";
+}
+
+public sealed class DashboardHighlightRecord
+{
+    public int DashboardHighlightId { get; set; }
+    public int CreatedByUserId { get; set; }
+    public string Title { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string AltText { get; set; } = "";
+    public string TargetAudience { get; set; } = "All";
+    public string ImagePath { get; set; } = "";
+    public string ContentType { get; set; } = "image/jpeg";
+    public string? SeedKey { get; set; }
+    public int DisplayOrder { get; set; }
+    public DateTime? StartsAtUtc { get; set; }
+    public DateTime? ExpiresAtUtc { get; set; }
+    public bool IsActive { get; set; } = true;
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
 }
 
 public sealed class NotificationRecord

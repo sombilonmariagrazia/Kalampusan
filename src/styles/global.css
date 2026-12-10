@@ -1,7 +1,11 @@
 :root {
+  --app-surface: #ffffff;
+  --app-ink: #202522;
+  --app-accent: #176b4d;
+  --app-canvas: #f5f7f5;
   font-family: Inter, Arial, sans-serif;
-  color: #202a25;
-  background: #f8faf9;
+  color: var(--app-ink);
+  background: var(--app-canvas);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -13,7 +17,7 @@ html, body, #root { width: 100%; min-width: 320px; min-height: 100%; margin: 0; 
 body { min-height: 100vh; }
 button, input { font: inherit; }
 button { cursor: pointer; }
-button:focus-visible, input:focus-visible { outline: 2px solid #d0a025; outline-offset: 2px; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--app-accent); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }

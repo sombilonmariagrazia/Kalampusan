@@ -1,4 +1,4 @@
-const LOGO = '/images/kalampusan-logo.png'
+const LOGO = '/images/kalampusan-logo-optimized.webp'
 
 export default function AuthLayout({ children, title, description, isRegister = false, cardClassName = '', onBack }) {
   return <main className={`auth-layout ${isRegister ? 'auth-layout-register' : ''}`}>
@@ -12,7 +12,7 @@ export default function AuthLayout({ children, title, description, isRegister = 
       </div>
       <p className="brand-campus">Argao Campus<br />Cebu Technological University</p>
     </aside>
-    <section className="auth-main">
+    <section className={`auth-main ${cardClassName.includes('auth-flow-card') ? 'auth-main-flow' : ''}`}>
       <div className={`form-card ${isRegister ? 'register-card' : ''} ${cardClassName}`}>
         <div className="form-header">
           <button className="back-btn" type="button" onClick={onBack} aria-label="Go back"><i className="fa-solid fa-arrow-left" aria-hidden="true" /></button>

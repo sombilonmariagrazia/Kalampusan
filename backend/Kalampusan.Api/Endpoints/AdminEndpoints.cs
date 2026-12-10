@@ -37,25 +37,32 @@ public static class AdminEndpoints
             return Results.Ok(new { userId, accountStatus = account.AccountStatus });
         });
 
-        admin.MapPut("/payments/{paymentId:int}/verify", async (int paymentId, VerifyPaymentRequest request, ClaimsPrincipal principal, KalampusanDbContext db, BookingDocumentService documents, IEmailSender mailer, ILoggerFactory loggerFactory, CancellationToken ct) =>
+        admin.MapPut("/payments/{paymentId:int}/verify", async (int paymentId, VerifyPaymentRequest request, ClaimsPrincipal principal, KalampusanDbContext db, BookingDocumentService documents, RequestLetterTemplateService requestLetters, IEmailSender mailer, ILoggerFactory loggerFactory, CancellationToken ct) =>
         {
             if (!TryUserId(principal, out var adminId)) return Results.Unauthorized();
-            var receiptNumber = request.ReceiptNumber?.Trim();
-            if (string.IsNullOrWhiteSpace(receiptNumber) || receiptNumber.Length > 100)
-                return Results.ValidationProblem(new Dictionary<string, string[]> { ["receiptNumber"] = ["Enter a cashier receipt number of up to 100 characters."] });
             await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
             var payment = await db.Payments.SingleOrDefaultAsync(item => item.PaymentId == paymentId, ct);
             if (payment is null || payment.PaymentType is not ("Deposit" or "Balance" or "Refund")) return Results.NotFound(new { message = "Pending booking payment not found." });
             if (payment.PaymentStatus != "PendingVerification") return Results.Conflict(new { message = "This payment has already been reviewed." });
+            if (request.VerifiedAmount <= 0 || request.VerifiedAmount != payment.AmountDue)
+                return Results.Conflict(new { message = $"The verified amount must match the amount due of PHP {payment.AmountDue:N2}. Check the original payment proof before confirming." });
+            var receiptNumber = request.ReceiptNumber?.Trim();
+            if (string.IsNullOrWhiteSpace(receiptNumber)) receiptNumber = payment.ReceiptNumber;
+            if (string.IsNullOrWhiteSpace(receiptNumber) || receiptNumber.Length > 100)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["receiptNumber"] = ["Enter a cashier receipt or cheque number of up to 100 characters."] });
             if (await db.Payments.AnyAsync(item => item.PaymentId != paymentId && item.ReceiptNumber == receiptNumber, ct))
                 return Results.Conflict(new { message = "That receipt number is already recorded. Check the cashier receipt and try again." });
             var booking = await db.Bookings.SingleOrDefaultAsync(item => item.BookingId == payment.BookingId, ct);
             if (booking is null) return Results.NotFound(new { message = "Payment booking not found." });
-            if (payment.PaymentType == "Deposit" && (booking.BookingStatus != "AwaitingDeposit" || booking.DepositDeadlineAt <= DateTime.UtcNow)) return Results.Conflict(new { message = "This booking is no longer waiting for an in-time deposit." });
+            var receiptSubmittedInTime = payment.PaymentType == "Deposit" && payment.ReceiptProofPath is not null
+                && payment.SubmittedAt.HasValue && payment.SubmittedAt <= booking.DepositDeadlineAt;
+            if (payment.PaymentType == "Deposit" && (booking.BookingStatus != "AwaitingDeposit"
+                || booking.DepositDeadlineAt <= DateTime.UtcNow && !receiptSubmittedInTime))
+                return Results.Conflict(new { message = "This booking is no longer waiting for an in-time deposit." });
             if (payment.PaymentType == "Balance" && booking.BookingStatus != "Completed") return Results.Conflict(new { message = "The remaining balance can be recorded after event completion." });
             if (payment.PaymentType == "Refund" && booking.BookingStatus != "Cancelled") return Results.Conflict(new { message = "This refund is not attached to a cancelled booking." });
             var now = DateTime.UtcNow;
-            payment.AmountPaid = payment.AmountDue;
+            payment.AmountPaid = request.VerifiedAmount;
             payment.ReceiptNumber = receiptNumber;
             payment.PaymentStatus = payment.PaymentType == "Refund" ? "Refunded" : "Verified";
             payment.VerifiedByUserId = adminId;
@@ -64,12 +71,13 @@ public static class AdminEndpoints
             var isDeposit = payment.PaymentType == "Deposit";
             if (isDeposit) { booking.BookingStatus = "Confirmed"; booking.ConfirmedAt = now; booking.DepositDeadlineAt = null; }
             var paymentLabel = payment.PaymentType switch { "Deposit" => "deposit", "Balance" => "remaining balance", _ => "refund" };
+            var paymentReferenceLabel = payment.PaymentMethod == "GCash" ? "GCash transaction" : "cashier receipt";
             var message = payment.PaymentType == "Deposit"
-                ? $"Your deposit was recorded against cashier receipt {receiptNumber}. Booking #{booking.BookingId} is confirmed."
+                ? $"Your deposit was verified against {paymentReferenceLabel} {receiptNumber}. Booking #{booking.BookingId} is confirmed."
                 : payment.PaymentType == "Balance"
                     ? $"Your remaining balance was recorded against cashier receipt {receiptNumber}. Thank you for using the facility."
-                    : $"Your eligible deposit refund was recorded against receipt {receiptNumber}.";
-            db.BookingStatusHistory.Add(new BookingStatusHistoryRecord { BookingId = booking.BookingId, ChangedByUserId = adminId, PreviousStatus = previousBookingStatus, NewStatus = booking.BookingStatus, Note = $"Cashier {paymentLabel} recorded. Receipt: {receiptNumber}.", ChangedAt = now });
+                    : $"Your 50% deposit refund was recorded against cheque {receiptNumber}.";
+            db.BookingStatusHistory.Add(new BookingStatusHistoryRecord { BookingId = booking.BookingId, ChangedByUserId = adminId, PreviousStatus = previousBookingStatus, NewStatus = booking.BookingStatus, Note = payment.PaymentType == "Refund" ? $"Cheque refund recorded. Cheque number: {receiptNumber}." : $"{paymentReferenceLabel} for {paymentLabel} verified. Reference: {receiptNumber}.", ChangedAt = now });
             db.Notifications.Add(new NotificationRecord { UserId = booking.UserId, NotificationTitle = isDeposit ? "Booking confirmed" : payment.PaymentType == "Balance" ? "Balance recorded" : "Refund recorded", NotificationMessage = message, NotificationType = "Payment", RelatedEntityType = "Booking", RelatedEntityId = booking.BookingId, DateCreated = now });
             db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = $"{payment.PaymentType}Recorded", EntityName = "Payment", RecordId = paymentId, ActionDescription = $"Recorded {paymentLabel} for booking #{booking.BookingId}; receipt {receiptNumber}.", NewValues = payment.AmountPaid?.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), IPAddress = null, ActionDate = now });
             await db.SaveChangesAsync(ct);
@@ -81,12 +89,43 @@ public static class AdminEndpoints
                 {
                     var recipient = await db.Users.AsNoTracking().Where(user => user.UserId == booking.UserId).Select(user => new { user.Email, user.FullName }).SingleAsync(ct);
                     var pdf = await documents.CreateApprovedPdfAsync(booking.BookingId, ct);
-                    await mailer.SendBookingConfirmationAsync(recipient.Email, recipient.FullName, booking.BookingId, pdf, ct);
+                    var requestLetter = booking.BookingFor == "Organization" ? await requestLetters.CreateForBookingAsync(booking.BookingId, booking.UserId, ct) : null;
+                    await mailer.SendBookingConfirmationAsync(recipient.Email, recipient.FullName, booking.BookingId, pdf, requestLetter, ct);
                     confirmationEmailSent = true;
                 }
                 catch (Exception exception) { loggerFactory.CreateLogger("Kalampusan.Api.Endpoints.AdminEndpoints").LogError(exception, "Could not email the approved PDF for booking {BookingId}; the booking remains confirmed.", booking.BookingId); }
             }
             return Results.Ok(new { payment.PaymentId, payment.PaymentStatus, booking.BookingId, booking.BookingStatus, payment.ReceiptNumber, payment.AmountPaid, payment.VerifiedAt, confirmationEmailSent });
+        });
+        admin.MapGet("/payments/{paymentId:int}/proof", async (int paymentId, KalampusanDbContext db, IWebHostEnvironment environment, CancellationToken ct) =>
+        {
+            var proof = await db.Payments.AsNoTracking().Where(payment => payment.PaymentId == paymentId && payment.PaymentType == "Deposit")
+                .Select(payment => new { payment.ReceiptProofPath, payment.ReceiptProofContentType }).SingleOrDefaultAsync(ct);
+            if (proof?.ReceiptProofPath is null) return Results.NotFound();
+            var fileName = Path.GetFileName(proof.ReceiptProofPath);
+            var path = Path.Combine(environment.ContentRootPath, "uploads", "payment-proofs", fileName);
+            if (!File.Exists(path))
+                path = Path.Combine(environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot"), "uploads", "payment-proofs", fileName);
+            return File.Exists(path) ? Results.File(path, proof.ReceiptProofContentType ?? "application/octet-stream") : Results.NotFound();
+        });
+        admin.MapPut("/payments/{paymentId:int}/reject", async (int paymentId, RejectPaymentRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
+        {
+            if (!TryUserId(principal, out var adminId)) return Results.Unauthorized();
+            var reason = request.Reason?.Trim();
+            if (string.IsNullOrWhiteSpace(reason) || reason.Length > 500)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["reason"] = ["Give a reason of up to 500 characters so the user can correct the submission."] });
+            var payment = await db.Payments.SingleOrDefaultAsync(item => item.PaymentId == paymentId && item.PaymentType == "Deposit", ct);
+            if (payment is null || payment.PaymentStatus != "PendingVerification") return Results.Conflict(new { message = "This deposit is no longer awaiting review." });
+            var booking = await db.Bookings.SingleOrDefaultAsync(item => item.BookingId == payment.BookingId, ct);
+            if (booking is null || booking.BookingStatus != "AwaitingDeposit") return Results.Conflict(new { message = "This booking is no longer waiting for a deposit." });
+            payment.PaymentStatus = "Rejected";
+            payment.VerifiedByUserId = adminId;
+            payment.VerifiedAt = DateTime.UtcNow;
+            payment.Remarks = reason;
+            db.Notifications.Add(new NotificationRecord { UserId = booking.UserId, NotificationTitle = "Deposit receipt needs correction", NotificationMessage = $"Your receipt for booking #{booking.BookingId} could not be verified: {reason} Submit a corrected receipt before {booking.DepositDeadlineAt?.ToLocalTime():MMM d, yyyy h:mm tt}; the held slot is released if the deadline passes.", NotificationType = "Payment", RelatedEntityType = "Booking", RelatedEntityId = booking.BookingId, DateCreated = DateTime.UtcNow });
+            db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = "DepositReceiptRejected", EntityName = "Payment", RecordId = paymentId, ActionDescription = $"Rejected receipt proof for booking #{booking.BookingId}: {reason}" });
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { payment.PaymentId, payment.PaymentStatus, payment.Remarks, booking.BookingId });
         });
 
         admin.MapGet("/maintenance", async (KalampusanDbContext db, CancellationToken ct) =>
@@ -187,14 +226,21 @@ public static class AdminEndpoints
                 .ToListAsync(ct);
             var ids = rows.Select(x => x.FeedbackId).ToArray();
             var photos = await db.FeedbackPhotos.AsNoTracking().Where(photo => ids.Contains(photo.FeedbackId)).Select(photo => new { photo.FeedbackId, photo.FeedbackPhotoId }).ToListAsync(ct);
-            return Results.Ok(rows.Select(row => new { row.FeedbackId, row.UserId, row.UserName, row.BookingId, row.BookingTitle, row.FeedbackType, row.Rating, row.Message, row.DateSubmitted, row.FeedbackStatus, row.AdminResponse, photoIds = photos.Where(photo => photo.FeedbackId == row.FeedbackId).Select(photo => photo.FeedbackPhotoId).ToArray() }));
+            var messages = await db.FeedbackMessages.AsNoTracking().Where(message => ids.Contains(message.FeedbackId))
+                .OrderBy(message => message.SentAt).ThenBy(message => message.FeedbackMessageId)
+                .Select(message => new { message.FeedbackMessageId, message.FeedbackId, message.SenderRole, SenderName = message.SenderUserId == null ? null : db.Users.Where(user => user.UserId == message.SenderUserId).Select(user => user.FullName).FirstOrDefault(), message.Message, message.SentAt })
+                .ToListAsync(ct);
+            return Results.Ok(rows.Select(row => new { row.FeedbackId, row.UserId, row.UserName, row.BookingId, row.BookingTitle, row.FeedbackType, row.Rating, row.Message, row.DateSubmitted, row.FeedbackStatus, row.AdminResponse, photoIds = photos.Where(photo => photo.FeedbackId == row.FeedbackId).Select(photo => photo.FeedbackPhotoId).ToArray(), messages = messages.Where(message => message.FeedbackId == row.FeedbackId) }));
         });
         admin.MapGet("/feedback/photos/{photoId:int}", async (int photoId, KalampusanDbContext db, IWebHostEnvironment environment, CancellationToken ct) =>
         {
             var photo = await db.FeedbackPhotos.AsNoTracking().Where(item => item.FeedbackPhotoId == photoId)
                 .Select(item => new { item.PhotoPath, item.ContentType }).SingleOrDefaultAsync(ct);
             if (photo is null) return Results.NotFound();
-            var diskPath = Path.Combine(environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot"), "uploads", "feedback", Path.GetFileName(photo.PhotoPath));
+            var fileName = Path.GetFileName(photo.PhotoPath);
+            var diskPath = Path.Combine(environment.ContentRootPath, "uploads", "feedback", fileName);
+            if (!File.Exists(diskPath))
+                diskPath = Path.Combine(environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot"), "uploads", "feedback", fileName);
             return File.Exists(diskPath) ? Results.File(diskPath, photo.ContentType ?? "application/octet-stream") : Results.NotFound();
         });
         admin.MapPut("/feedback/{feedbackId:int}/response", async (int feedbackId, AdminFeedbackResponseRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
@@ -202,14 +248,33 @@ public static class AdminEndpoints
             if (!TryUserId(principal, out var adminId)) return Results.Unauthorized();
             var feedback = await db.Feedback.SingleOrDefaultAsync(x => x.FeedbackId == feedbackId, ct);
             if (feedback is null) return Results.NotFound(new { message = "Feedback not found." });
-            if (request.Status is not ("Visible" or "Hidden" or "Reviewed")) return Results.ValidationProblem(new Dictionary<string, string[]> { ["status"] = ["Choose Visible, Hidden, or Reviewed."] });
-            feedback.AdminResponse = string.IsNullOrWhiteSpace(request.Response) ? null : request.Response.Trim();
-            feedback.RespondedByUserId = string.IsNullOrWhiteSpace(request.Response) ? null : adminId;
-            feedback.RespondedAt = string.IsNullOrWhiteSpace(request.Response) ? null : DateTime.UtcNow;
-            feedback.FeedbackStatus = request.Status;
-            db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = "FeedbackReviewed", EntityName = "Feedback", RecordId = feedbackId, ActionDescription = $"Feedback was marked {request.Status}{(feedback.AdminResponse == null ? "." : " and an admin response was added.")}" });
+            var response = request.Response?.Trim();
+            if (string.IsNullOrWhiteSpace(response) || response.Length > 4000) return Results.ValidationProblem(new Dictionary<string, string[]> { ["response"] = ["Enter a reply of up to 4,000 characters."] });
+            var now = DateTime.UtcNow;
+            db.FeedbackMessages.Add(new FeedbackMessageRecord { FeedbackId = feedbackId, SenderUserId = adminId, SenderRole = "Admin", Message = response, SentAt = now });
+            feedback.AdminResponse = response;
+            feedback.RespondedByUserId = adminId;
+            feedback.RespondedAt = now;
+            feedback.FeedbackStatus = "AwaitingUser";
+            db.Notifications.Add(new NotificationRecord { UserId = feedback.UserId, NotificationTitle = "Admin replied to your feedback", NotificationMessage = $"A new reply was added to your {feedback.FeedbackType} feedback. Open Review & Feedback to continue the conversation.", NotificationType = "Feedback", RelatedEntityType = "Feedback", RelatedEntityId = feedbackId, DateCreated = now });
+            db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = "FeedbackReplySent", EntityName = "Feedback", RecordId = feedbackId, ActionDescription = "An admin replied to feedback; waiting for the submitter." });
             await db.SaveChangesAsync(ct);
-            return Results.Ok(new { feedback.FeedbackId, feedback.FeedbackStatus, feedback.AdminResponse, feedback.RespondedAt });
+            return Results.Ok(new { feedback.FeedbackId, feedback.FeedbackStatus, feedback.AdminResponse, feedback.RespondedAt, message = new { senderRole = "Admin", message = response, sentAt = now } });
+        });
+        admin.MapPut("/feedback/{feedbackId:int}/complete", async (int feedbackId, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
+        {
+            if (!TryUserId(principal, out var adminId)) return Results.Unauthorized();
+            var feedback = await db.Feedback.SingleOrDefaultAsync(x => x.FeedbackId == feedbackId, ct);
+            if (feedback is null) return Results.NotFound(new { message = "Feedback not found." });
+            var latestSender = await db.FeedbackMessages.Where(message => message.FeedbackId == feedbackId)
+                .OrderByDescending(message => message.SentAt).ThenByDescending(message => message.FeedbackMessageId)
+                .Select(message => message.SenderRole).FirstOrDefaultAsync(ct);
+            if (latestSender != "Admin") return Results.Conflict(new { message = "Reply to the user's latest message before marking this conversation complete." });
+            feedback.FeedbackStatus = "Completed";
+            db.Notifications.Add(new NotificationRecord { UserId = feedback.UserId, NotificationTitle = "Feedback conversation completed", NotificationMessage = $"Your {feedback.FeedbackType} feedback conversation was marked completed. You can reply from Review & Feedback if you need to reopen it.", NotificationType = "Feedback", RelatedEntityType = "Feedback", RelatedEntityId = feedbackId, DateCreated = DateTime.UtcNow });
+            db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = "FeedbackCompleted", EntityName = "Feedback", RecordId = feedbackId, ActionDescription = "Feedback conversation marked completed by an admin." });
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { feedback.FeedbackId, feedback.FeedbackStatus });
         });
 
         admin.MapGet("/announcements", async (ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
@@ -286,6 +351,17 @@ public static class AdminEndpoints
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { announcementId, announcement.AnnouncementStatus });
         });
+        admin.MapPut("/announcements/{announcementId:int}/restore", async (int announcementId, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
+        {
+            if (!TryUserId(principal, out var adminId)) return Results.Unauthorized();
+            var announcement = await db.Announcements.SingleOrDefaultAsync(x => x.AnnouncementId == announcementId, ct);
+            if (announcement is null) return Results.NotFound(new { message = "Announcement not found." });
+            if (announcement.AnnouncementStatus != "Archived") return Results.Conflict(new { message = "Only archived announcements can be restored." });
+            announcement.AnnouncementStatus = "Published";
+            db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = "AnnouncementRestored", EntityName = "Announcement", RecordId = announcementId, ActionDescription = $"Restored announcement '{announcement.AnnouncementTitle}' to Published." });
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { announcementId, announcement.AnnouncementStatus });
+        });
 
         admin.MapGet("/audit-logs", async (KalampusanDbContext db, CancellationToken ct) => Results.Ok(await db.AuditLogs.AsNoTracking().OrderByDescending(x => x.ActionDate).Take(500).Select(x => new { x.LogId, x.UserId, userName = x.UserId == null ? null : db.Users.Where(u => u.UserId == x.UserId).Select(u => u.FullName).FirstOrDefault(), x.ActionType, x.EntityName, x.RecordId, x.ActionDescription, x.ActionDate }).ToListAsync(ct)));
 
@@ -317,6 +393,10 @@ public static class AdminEndpoints
             var announcements = await db.Announcements.AsNoTracking()
                 .Where(x => x.AnnouncementStatus == "Published"
                     && (x.ExpirationDate.HasValue ? x.ExpirationDate.Value > now : x.DatePublished >= cutoff)
+                    && !db.Notifications.Any(notification => notification.UserId == userId
+                        && notification.RelatedEntityType == "Announcement"
+                        && notification.RelatedEntityId == x.AnnouncementId
+                        && notification.IsArchived)
                     && (x.TargetAudience == "All"
                         || (x.TargetAudience == "Operator" && user.Role.Name == "Operator")
                         || (x.TargetAudience == "FacultyStaff" && user.AccountType == "FacultyStaff" && user.Role.Name != "Operator")
@@ -326,24 +406,66 @@ public static class AdminEndpoints
                 .ToListAsync(ct);
             return Results.Ok(announcements);
         });
+        notifications.MapPut("/announcements/{announcementId:int}/archive", async (int announcementId, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
+        {
+            if (!TryUserId(principal, out var userId)) return Results.Unauthorized();
+            var user = await db.Users.AsNoTracking().Include(x => x.Role)
+                .SingleOrDefaultAsync(x => x.UserId == userId && x.AccountStatus == AccountStates.Active, ct);
+            if (user is null) return Results.Unauthorized();
+            var now = DateTime.UtcNow;
+            var announcement = await db.Announcements.SingleOrDefaultAsync(x => x.AnnouncementId == announcementId
+                && x.AnnouncementStatus == "Published"
+                && (x.ExpirationDate.HasValue ? x.ExpirationDate.Value > now : x.DatePublished >= now.AddDays(-7))
+                && (x.TargetAudience == "All"
+                    || (x.TargetAudience == "Operator" && user.Role.Name == "Operator")
+                    || (x.TargetAudience == "FacultyStaff" && user.AccountType == "FacultyStaff" && user.Role.Name != "Operator")
+                    || (x.TargetAudience != "Operator" && x.TargetAudience != "FacultyStaff" && x.TargetAudience == user.AccountType)), ct);
+            if (announcement is null) return Results.NotFound(new { message = "Current announcement not found." });
+            var item = await db.Notifications.SingleOrDefaultAsync(x => x.UserId == userId
+                && x.RelatedEntityType == "Announcement" && x.RelatedEntityId == announcementId, ct);
+            if (item is null)
+            {
+                item = new NotificationRecord
+                {
+                    UserId = userId,
+                    NotificationTitle = announcement.AnnouncementTitle,
+                    NotificationMessage = announcement.AnnouncementMessage,
+                    NotificationType = "Announcement",
+                    RelatedEntityType = "Announcement",
+                    RelatedEntityId = announcementId,
+                    DateCreated = announcement.DatePublished
+                };
+                db.Notifications.Add(item);
+            }
+            if (!item.IsArchived)
+            {
+                item.IsArchived = true;
+                item.ArchivedAt = now;
+                db.AuditLogs.Add(new AuditLogRecord { UserId = userId, ActionType = "NotificationArchived", EntityName = "Announcement", RecordId = announcementId, ActionDescription = $"Archived announcement '{announcement.AnnouncementTitle}' from the personal notification list." });
+                await db.SaveChangesAsync(ct);
+            }
+            return Results.Ok(new { announcementId, item.IsArchived });
+        });
         notifications.MapGet("/mine", async (ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
         {
             if (!TryUserId(principal, out var userId)) return Results.Unauthorized();
             return Results.Ok(await db.Notifications.AsNoTracking().Where(x => x.UserId == userId && !x.IsArchived).OrderByDescending(x => x.DateCreated).Take(200)
-                .Select(x => new { id = x.NotificationId, x.NotificationTitle, x.NotificationMessage, x.NotificationType, x.DateCreated, x.IsRead }).ToListAsync(ct));
+                .Select(x => new { id = x.NotificationId, x.NotificationTitle, x.NotificationMessage, x.NotificationType, x.RelatedEntityType, x.RelatedEntityId, x.DateCreated, x.IsRead }).ToListAsync(ct));
         });
         notifications.MapGet("/archived", async (ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
         {
             if (!TryUserId(principal, out var userId)) return Results.Unauthorized();
             return Results.Ok(await db.Notifications.AsNoTracking().Where(x => x.UserId == userId && x.IsArchived).OrderByDescending(x => x.ArchivedAt)
-                .Select(x => new { id = x.NotificationId, x.NotificationTitle, x.NotificationMessage, x.NotificationType, x.DateCreated, x.IsRead, x.ArchivedAt }).ToListAsync(ct));
+                .Select(x => new { id = x.NotificationId, x.NotificationTitle, x.NotificationMessage, x.NotificationType, x.RelatedEntityType, x.RelatedEntityId, x.DateCreated, x.IsRead, x.ArchivedAt }).ToListAsync(ct));
         });
         notifications.MapPut("/{notificationId:int}/read", async (int notificationId, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
         {
             if (!TryUserId(principal, out var userId)) return Results.Unauthorized();
             var item = await db.Notifications.SingleOrDefaultAsync(x => x.NotificationId == notificationId && x.UserId == userId, ct);
             if (item is null) return Results.NotFound(new { message = "Notification not found." });
+            var wasRead = item.IsRead;
             item.IsRead = true; item.DateRead = DateTime.UtcNow;
+            if (!wasRead) db.AuditLogs.Add(new AuditLogRecord { UserId = userId, ActionType = "NotificationRead", EntityName = "Notification", RecordId = notificationId, ActionDescription = "Marked a notification as read." });
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { item.NotificationId, item.IsRead, item.DateRead });
         });
@@ -352,6 +474,7 @@ public static class AdminEndpoints
             if (!TryUserId(principal, out var userId)) return Results.Unauthorized();
             var unread = await db.Notifications.Where(x => x.UserId == userId && !x.IsRead && !x.IsArchived).ToListAsync(ct);
             foreach (var item in unread) { item.IsRead = true; item.DateRead = DateTime.UtcNow; }
+            if (unread.Count > 0) db.AuditLogs.Add(new AuditLogRecord { UserId = userId, ActionType = "NotificationsMarkedRead", EntityName = "Notification", ActionDescription = $"Marked {unread.Count} notification(s) as read." });
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { updated = unread.Count });
         });
@@ -361,6 +484,7 @@ public static class AdminEndpoints
             var item = await db.Notifications.SingleOrDefaultAsync(x => x.NotificationId == notificationId && x.UserId == userId, ct);
             if (item is null) return Results.NotFound(new { message = "Notification not found." });
             item.IsArchived = true; item.ArchivedAt = DateTime.UtcNow;
+            db.AuditLogs.Add(new AuditLogRecord { UserId = userId, ActionType = "NotificationArchived", EntityName = "Notification", RecordId = notificationId, ActionDescription = "Archived a notification." });
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { item.NotificationId, item.IsArchived });
         });
@@ -370,6 +494,7 @@ public static class AdminEndpoints
             var item = await db.Notifications.SingleOrDefaultAsync(x => x.NotificationId == notificationId && x.UserId == userId && x.IsArchived, ct);
             if (item is null) return Results.NotFound(new { message = "Archived notification not found." });
             item.IsArchived = false; item.ArchivedAt = null;
+            db.AuditLogs.Add(new AuditLogRecord { UserId = userId, ActionType = "NotificationRestored", EntityName = "Notification", RecordId = notificationId, ActionDescription = "Restored a notification to the inbox." });
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { item.NotificationId, item.IsArchived });
         });
@@ -386,4 +511,5 @@ public sealed record AssignMaintenanceRequest(int AssignedToUserId, string? Note
 public sealed record UpdateMaintenanceStatusRequest(string Status);
 public sealed record CreateAnnouncementRequest(string? Title, string? Message, string? Type, string? TargetAudience, DateTime? ExpirationDate);
 public sealed record UpdateAnnouncementRequest(string? Title, string? Message, string? Type, DateTime? ExpirationDate);
-public sealed record AdminFeedbackResponseRequest(string? Response, string Status);
+public sealed record AdminFeedbackResponseRequest(string? Response);
+public sealed record RejectPaymentRequest(string? Reason);

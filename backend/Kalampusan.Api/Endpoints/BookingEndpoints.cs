@@ -11,7 +11,7 @@ namespace Kalampusan.Api.Endpoints;
 
 public static class BookingEndpoints
 {
-    private const string DisclosureVersion = "booking-disclosure-nda-v1";
+    private const string DisclosureVersion = "booking-disclosure-terms-v2";
     private static readonly string[] BlockingBookingStatuses = ["Submitted", "UnderReview", "NeedsCorrection", "Approved", "AwaitingDeposit", "Confirmed", "Ready"];
 
     public static IEndpointRouteBuilder MapBookingEndpoints(this IEndpointRouteBuilder endpoints)
@@ -107,7 +107,7 @@ public static class BookingEndpoints
 
             var calendarBookings = bookingsForCalendar.Select(item => new CalendarEventResponse(
                 $"booking-{item.ScheduleId}", item.ScheduleDate.ToString("yyyy-MM-dd"), item.BookingTitle,
-                item.BookingStatus is "Confirmed" or "Ready" or "Completed" ? "approved" : "pending",
+                item.BookingStatus == "Completed" ? "completed" : item.BookingStatus is "Confirmed" or "Ready" ? "approved" : "pending",
                 $"{item.FacilityName} · {item.StartTime.ToString("hh\\:mm tt", CultureInfo.InvariantCulture)}–{item.EndTime.ToString("hh\\:mm tt", CultureInfo.InvariantCulture)}", item.BookingStatus,
                 item.Remarks == "RangePurpose:Setup"));
 
@@ -169,11 +169,21 @@ public static class BookingEndpoints
             var paymentRows = await db.Payments.AsNoTracking()
                 .Where(payment => bookingIds.Contains(payment.BookingId) && (payment.PaymentType == "Deposit" || payment.PaymentType == "Balance" || payment.PaymentType == "Refund"))
                 .OrderByDescending(payment => payment.PaymentId)
-                .Select(payment => new { payment.BookingId, payment.PaymentId, payment.PaymentType, payment.AmountDue, payment.AmountPaid, payment.PaymentStatus, payment.ReceiptNumber })
+                .Select(payment => new { payment.BookingId, payment.PaymentId, payment.PaymentType, payment.AmountDue, payment.AmountPaid, payment.PaymentStatus, payment.PaymentMethod, payment.ReceiptNumber, payment.SubmittedAt, payment.VerifiedAt, payment.Remarks, receiptProofAvailable = payment.ReceiptProofPath != null })
+                .ToListAsync(ct);
+            var equipmentRows = await (from detail in db.EquipmentRequestDetails.AsNoTracking()
+                join request in db.EquipmentRequests.AsNoTracking() on detail.RequestId equals request.RequestId
+                join item in db.Equipment.AsNoTracking() on detail.EquipmentId equals item.EquipmentId
+                where bookingIds.Contains(request.BookingId)
+                select new { request.BookingId, request.Remarks, item.EquipmentName, detail.QuantityRequested, detail.DamageChargeAmount })
                 .ToListAsync(ct);
             var afterHoursBookingIds = await db.BookingStatusHistory.AsNoTracking()
                 .Where(history => bookingIds.Contains(history.BookingId) && history.Note != null && history.Note.Contains("After-hours schedule requested"))
                 .Select(history => history.BookingId).Distinct().ToListAsync(ct);
+            var completionReportedIds = (await db.AuditLogs.AsNoTracking()
+                .Where(log => log.EntityName == "Booking" && log.ActionType == "BookingCompletionReported"
+                    && log.RecordId.HasValue && bookingIds.Contains(log.RecordId.Value))
+                .Select(log => log.RecordId!.Value).Distinct().ToListAsync(ct)).ToHashSet();
             var organizationIds = bookingRows.Where(booking => booking.OrganizationId.HasValue)
                 .Select(booking => booking.OrganizationId!.Value).Distinct().ToArray();
             var organizationNames = await db.Organizations.AsNoTracking().Where(organization => organizationIds.Contains(organization.OrganizationId))
@@ -188,12 +198,15 @@ public static class BookingEndpoints
                 }).ToArray());
             var paymentsByBooking = paymentRows.GroupBy(payment => payment.BookingId)
                 .ToDictionary(group => group.Key, group => group.ToArray());
+            var equipmentByBooking = equipmentRows.GroupBy(item => item.BookingId)
+                .ToDictionary(group => group.Key, group => group.ToArray());
             var afterHoursIds = afterHoursBookingIds.ToHashSet();
 
             var rows = bookingRows.Select(booking =>
             {
                 schedulesByBooking.TryGetValue(booking.BookingId, out var schedules);
                 paymentsByBooking.TryGetValue(booking.BookingId, out var payments);
+                equipmentByBooking.TryGetValue(booking.BookingId, out var equipment);
                 var organizationName = booking.OrganizationId is int organizationId && organizationNames.TryGetValue(organizationId, out var name)
                     ? name
                     : null;
@@ -205,11 +218,20 @@ public static class BookingEndpoints
                     depositPayment = payments?.FirstOrDefault(payment => payment.PaymentType == "Deposit"),
                     balancePayment = payments?.FirstOrDefault(payment => payment.PaymentType == "Balance"),
                     refundPayment = payments?.FirstOrDefault(payment => payment.PaymentType == "Refund"),
+                    equipmentAndSetupNotes = equipment?.FirstOrDefault()?.Remarks,
+                    requestedEquipment = equipment?.Select(item => new { item.EquipmentName, item.QuantityRequested }).ToArray() ?? [],
+                    damageChargeTotal = equipment?.Sum(item => item.DamageChargeAmount) ?? 0m,
                     organizationName,
                     organizationDepartment = booking.OrganizationDepartment ?? organizationName,
                     booking.Purpose, booking.NumberOfAttendees, booking.BookingStatus, booking.DateSubmitted,
                     booking.DecisionDate, booking.RejectionReason,
                     booking.CorrectionDeadlineAt, booking.DepositDeadlineAt, booking.ConfirmedAt, booking.CancelledAt, booking.CancellationReason,
+                    completionReported = completionReportedIds.Contains(booking.BookingId),
+                    completionReportAvailable = !completionReportedIds.Contains(booking.BookingId)
+                        && booking.BookingStatus is "Confirmed" or "Ready"
+                        && schedules?.Any(schedule => schedule.rangePurpose != "Setup") == true
+                        && schedules.Where(schedule => schedule.rangePurpose != "Setup")
+                            .All(schedule => CampusLocalToUtc(schedule.ScheduleDate, schedule.EndTime) <= DateTime.UtcNow),
                     requiresAfterHoursApproval = afterHoursIds.Contains(booking.BookingId),
                     schedules = schedules ?? [],
                     schedule = schedules?.FirstOrDefault()
@@ -219,8 +241,96 @@ public static class BookingEndpoints
         });
 
         bookings.MapPost("", CreateBookingAsync);
+        bookings.MapPost("/{bookingId:int}/deposit-submission", async (int bookingId, DepositSubmissionRequest request, ClaimsPrincipal principal, KalampusanDbContext db, IWebHostEnvironment environment, CancellationToken ct) =>
+        {
+            if (!TryGetUserId(principal, out var userId)) return Results.Unauthorized();
+            var paymentMethod = request.PaymentMethod?.Trim();
+            if (paymentMethod is not ("InPerson" or "GCash"))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["paymentMethod"] = ["Choose in-person cashier payment or GCash."] });
+            var receiptNumber = string.IsNullOrWhiteSpace(request.ReceiptNumber) ? null : request.ReceiptNumber.Trim();
+            if (paymentMethod == "InPerson" && receiptNumber is null)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["receiptNumber"] = ["Enter the cashier receipt number."] });
+            if (receiptNumber is { Length: > 100 })
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["receiptNumber"] = ["The receipt or transaction reference cannot exceed 100 characters."] });
+            if (request.ContentType is not ("image/jpeg" or "image/png") || string.IsNullOrWhiteSpace(request.DataBase64))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["proof"] = ["Upload a JPG or PNG image of the cashier receipt or GCash confirmation."] });
+            byte[] bytes;
+            try { bytes = Convert.FromBase64String(request.DataBase64); }
+            catch (FormatException) { return Results.ValidationProblem(new Dictionary<string, string[]> { ["proof"] = ["The receipt photo could not be read. Choose it again."] }); }
+            var validPng = request.ContentType == "image/png" && bytes.Length >= 8 && bytes.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 });
+            var validJpeg = request.ContentType == "image/jpeg" && bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF;
+            if (bytes.Length == 0 || bytes.Length > 5 * 1024 * 1024 || (!validPng && !validJpeg))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["proof"] = ["The payment proof must be a valid JPG or PNG no larger than 5 MB."] });
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            var booking = await db.Bookings.SingleOrDefaultAsync(item => item.BookingId == bookingId && item.UserId == userId, ct);
+            if (booking is null) return Results.NotFound(new { message = "Booking not found on your account." });
+            if (booking.BookingStatus != "AwaitingDeposit" || booking.DepositDeadlineAt <= DateTime.UtcNow)
+                return Results.Conflict(new { message = "This booking is no longer accepting an in-time deposit submission." });
+            var payment = await db.Payments.Where(item => item.BookingId == bookingId && item.PaymentType == "Deposit").OrderByDescending(item => item.PaymentId).FirstOrDefaultAsync(ct);
+            if (payment is null || payment.PaymentStatus is not ("PendingVerification" or "Rejected")) return Results.Conflict(new { message = "The deposit is no longer waiting for verification." });
+            if (receiptNumber is not null && await db.Payments.AnyAsync(item => item.PaymentId != payment.PaymentId && item.ReceiptNumber == receiptNumber, ct))
+                return Results.Conflict(new { message = "That payment reference is already recorded. Check the receipt or confirmation and try again." });
+            var extension = request.ContentType == "image/png" ? ".png" : ".jpg";
+            var name = $"{Guid.NewGuid():N}{extension}";
+            // Receipt images contain payment and personal information. Keep them outside
+            // wwwroot so static file hosting cannot expose them without authorization.
+            var directory = Path.Combine(environment.ContentRootPath, "uploads", "payment-proofs");
+            Directory.CreateDirectory(directory);
+            var diskPath = Path.Combine(directory, name);
+            try
+            {
+                await File.WriteAllBytesAsync(diskPath, bytes, ct);
+                payment.ReceiptNumber = receiptNumber;
+                payment.PaymentMethod = paymentMethod;
+                payment.ReceiptProofPath = $"/uploads/payment-proofs/{name}";
+                payment.ReceiptProofContentType = request.ContentType;
+                payment.SubmittedAt = DateTime.UtcNow;
+                payment.PaymentStatus = "PendingVerification";
+                payment.VerifiedByUserId = null;
+                payment.VerifiedAt = null;
+                payment.Remarks = null;
+                var admins = await db.Users.AsNoTracking().Where(user => user.AccountStatus == AccountStates.Active && user.Role.Name == "Admin").Select(user => user.UserId).ToListAsync(ct);
+                foreach (var adminId in admins)
+                    db.Notifications.Add(new NotificationRecord { UserId = adminId, NotificationTitle = "Deposit proof submitted", NotificationMessage = $"Booking #{bookingId} submitted {paymentMethod} payment proof{(receiptNumber is null ? " without a reference number" : $" with reference {receiptNumber}")} for review before its deadline.", NotificationType = "Payment", RelatedEntityType = "Booking", RelatedEntityId = bookingId, DateCreated = DateTime.UtcNow });
+                db.AuditLogs.Add(new AuditLogRecord { UserId = userId, ActionType = "DepositReceiptSubmitted", EntityName = "Payment", RecordId = payment.PaymentId, ActionDescription = $"User submitted a deposit receipt for booking #{bookingId}; awaiting administrator verification." });
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+                return Results.Ok(new { bookingId, paymentId = payment.PaymentId, payment.PaymentStatus, payment.PaymentMethod, payment.ReceiptNumber, payment.SubmittedAt, receiptProofAvailable = true });
+            }
+            catch
+            {
+                if (File.Exists(diskPath)) File.Delete(diskPath);
+                throw;
+            }
+        }).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(8_000_000));
+        bookings.MapGet("/payments/{paymentId:int}/proof", async (int paymentId, ClaimsPrincipal principal, KalampusanDbContext db, IWebHostEnvironment environment, CancellationToken ct) =>
+        {
+            if (!TryGetUserId(principal, out var userId)) return Results.Unauthorized();
+            var proof = await (from payment in db.Payments.AsNoTracking()
+                join booking in db.Bookings.AsNoTracking() on payment.BookingId equals booking.BookingId
+                where payment.PaymentId == paymentId && booking.UserId == userId && payment.PaymentType == "Deposit"
+                select new { payment.ReceiptProofPath, payment.ReceiptProofContentType }).SingleOrDefaultAsync(ct);
+            if (proof?.ReceiptProofPath is null) return Results.NotFound();
+            var fileName = Path.GetFileName(proof.ReceiptProofPath);
+            var path = Path.Combine(environment.ContentRootPath, "uploads", "payment-proofs", fileName);
+            if (!File.Exists(path))
+                path = Path.Combine(environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot"), "uploads", "payment-proofs", fileName);
+            return File.Exists(path) ? Results.File(path, proof.ReceiptProofContentType ?? "application/octet-stream") : Results.NotFound();
+        });
         bookings.MapPut("/{bookingId:int}/correction-response", SubmitCorrectionResponseAsync);
+        bookings.MapPost("/{bookingId:int}/cancel", CancelBookingAsync);
+        bookings.MapPost("/{bookingId:int}/completion-report", ReportBookingCompletionAsync);
+        bookings.MapPost("/request-letter-template", CreateDraftRequestLetterAsync);
+        bookings.MapGet("/{bookingId:int}/request-letter-template", async (int bookingId, ClaimsPrincipal principal, RequestLetterTemplateService requestLetters, CancellationToken ct) =>
+        {
+            if (!TryGetUserId(principal, out var userId)) return Results.Unauthorized();
+            var document = await requestLetters.CreateForBookingAsync(bookingId, userId, ct);
+            return document is null
+                ? Results.NotFound(new { message = "Organization / department booking not found." })
+                : Results.File(document, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", $"Organization-Department-Request-Letter-BK-{bookingId:D5}.docx");
+        });
         bookings.MapGet("/{bookingId:int}/pdf", GetApprovedBookingPdfAsync);
+        bookings.MapGet("/{bookingId:int}/receipt.pdf", GetVerifiedDepositReceiptPdfAsync);
 
         var admin = endpoints.MapGroup("/api/operator").WithTags("Admin Booking Operations")
             .RequireAuthorization(policy => policy.RequireRole("Admin"));
@@ -232,7 +342,7 @@ public static class BookingEndpoints
                 booking.TotalFeeAmount, booking.DepositRequiredAmount,
                 depositPayment = db.Payments.Where(payment => payment.BookingId == booking.BookingId && payment.PaymentType == "Deposit")
                     .OrderByDescending(payment => payment.PaymentId)
-                    .Select(payment => new { payment.PaymentId, payment.AmountDue, payment.PaymentStatus, payment.ReceiptNumber }).FirstOrDefault(),
+                    .Select(payment => new { payment.PaymentId, payment.AmountDue, payment.PaymentStatus, payment.PaymentMethod, payment.ReceiptNumber, payment.SubmittedAt, payment.Remarks, receiptProofAvailable = payment.ReceiptProofPath != null }).FirstOrDefault(),
                 balancePayment = db.Payments.Where(payment => payment.BookingId == booking.BookingId && payment.PaymentType == "Balance")
                     .OrderByDescending(payment => payment.PaymentId)
                     .Select(payment => new { payment.PaymentId, payment.AmountDue, payment.PaymentStatus, payment.ReceiptNumber }).FirstOrDefault(),
@@ -357,12 +467,11 @@ public static class BookingEndpoints
             var requestedEnd = request.ScheduleDate.ToDateTime(request.EndTime);
             var bookingConflict = await db.BookingSchedules.AsNoTracking()
                 .Where(schedule => schedule.FacilityId == gymId && schedule.ScheduleDate == request.ScheduleDate
-                    && schedule.StartTime < request.EndTime && schedule.EndTime > request.StartTime
                     && BlockingBookingStatuses.Contains(schedule.Booking.BookingStatus))
                 .Select(schedule => new { schedule.Booking.BookingTitle, schedule.StartTime, schedule.EndTime })
                 .FirstOrDefaultAsync(ct);
             if (bookingConflict is not null)
-                return Results.Conflict(new { message = $"Cannot block this time because '{bookingConflict.BookingTitle}' is already holding the gym from {bookingConflict.StartTime.ToString("hh\\:mm tt", CultureInfo.InvariantCulture)} to {bookingConflict.EndTime.ToString("hh\\:mm tt", CultureInfo.InvariantCulture)}." });
+                return Results.Conflict(new { message = $"Cannot block this date because '{bookingConflict.BookingTitle}' already has an active booking from {bookingConflict.StartTime.ToString("hh\\:mm tt", CultureInfo.InvariantCulture)} to {bookingConflict.EndTime.ToString("hh\\:mm tt", CultureInfo.InvariantCulture)}." });
             var blockConflict = await db.MaintenanceBlocks.AsNoTracking()
                 .Where(existing => existing.FacilityId == gymId && existing.IsCalendarBlock
                     && existing.MaintenanceStatus != "Cancelled" && existing.MaintenanceStatus != "Completed"
@@ -403,10 +512,49 @@ public static class BookingEndpoints
 
         var operations = endpoints.MapGroup("/api/operator/operations").WithTags("Operator Operations")
             .RequireAuthorization(policy => policy.RequireRole("Operator", "Admin"));
-        operations.MapGet("/bookings", async (KalampusanDbContext db, CancellationToken ct) =>
+        operations.MapGet("/calendar", async (DateOnly? startDate, DateOnly? endDate, KalampusanDbContext db, CancellationToken ct) =>
+        {
+            if (startDate is null || endDate is null || endDate < startDate || endDate.Value.DayNumber - startDate.Value.DayNumber > 62)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["dateRange"] = ["Choose a calendar range of up to 63 days."] });
+
+            var visibleStatuses = new[] { "Submitted", "UnderReview", "NeedsCorrection", "Approved", "AwaitingDeposit", "Confirmed", "Ready", "Completed" };
+            var bookingsForCalendar = await (from schedule in db.BookingSchedules.AsNoTracking()
+                join booking in db.Bookings.AsNoTracking() on schedule.BookingId equals booking.BookingId
+                join facility in db.Facilities.AsNoTracking() on schedule.FacilityId equals facility.FacilityId
+                where schedule.ScheduleDate >= startDate.Value && schedule.ScheduleDate <= endDate.Value
+                    && visibleStatuses.Contains(booking.BookingStatus)
+                select new { schedule.ScheduleId, schedule.ScheduleDate, schedule.StartTime, schedule.EndTime, schedule.Remarks, booking.BookingTitle, booking.BookingStatus, facility.FacilityName })
+                .ToListAsync(ct);
+
+            var calendarBookings = bookingsForCalendar.Select(item => new CalendarEventResponse(
+                $"booking-{item.ScheduleId}", item.ScheduleDate.ToString("yyyy-MM-dd"), item.BookingTitle,
+                item.BookingStatus == "Completed" ? "completed" : item.BookingStatus is "Confirmed" or "Ready" ? "approved" : "pending",
+                $"{item.FacilityName} · {item.StartTime.ToString("hh\\:mm tt", CultureInfo.InvariantCulture)}–{item.EndTime.ToString("hh\\:mm tt", CultureInfo.InvariantCulture)}", item.BookingStatus,
+                item.Remarks == "RangePurpose:Setup"));
+
+            var blocks = await (from block in db.MaintenanceBlocks.AsNoTracking()
+                join facility in db.Facilities.AsNoTracking() on block.FacilityId equals (int?)facility.FacilityId
+                where block.IsCalendarBlock && block.FacilityId.HasValue
+                    && block.MaintenanceStatus != "Cancelled" && block.MaintenanceStatus != "Completed"
+                    && block.ScheduledStartAt.HasValue && block.ScheduledEndAt.HasValue
+                    && block.ScheduledStartAt.Value.Date <= endDate.Value.ToDateTime(TimeOnly.MaxValue)
+                    && block.ScheduledEndAt.Value.Date >= startDate.Value.ToDateTime(TimeOnly.MinValue)
+                select new { block.MaintenanceId, block.ScheduledStartAt, block.ScheduledEndAt, block.PublicReason, block.PublicDescription, block.MaintenanceStatus, facility.FacilityName })
+                .ToListAsync(ct);
+            var calendarBlocks = blocks.Select(item => new CalendarEventResponse(
+                $"block-{item.MaintenanceId}", DateOnly.FromDateTime(item.ScheduledStartAt!.Value).ToString("yyyy-MM-dd"),
+                item.PublicReason, "blocked",
+                $"{item.FacilityName} · {TimeOnly.FromDateTime(item.ScheduledStartAt.Value).ToString("hh\\:mm tt", CultureInfo.InvariantCulture)}–{TimeOnly.FromDateTime(item.ScheduledEndAt!.Value).ToString("hh\\:mm tt", CultureInfo.InvariantCulture)}{(string.IsNullOrWhiteSpace(item.PublicDescription) ? "" : $" · {item.PublicDescription}")}",
+                item.MaintenanceStatus, false));
+
+            return Results.Ok(calendarBookings.Concat(calendarBlocks).OrderBy(item => item.Date).ThenBy(item => item.Title).ToArray());
+        });
+        operations.MapGet("/bookings", async (bool? includePending, bool? includeCompleted, KalampusanDbContext db, CancellationToken ct) =>
         {
             var bookings = await db.Bookings.AsNoTracking()
-                .Where(b => b.BookingStatus == "Confirmed" || b.BookingStatus == "Ready")
+                .Where(b => b.BookingStatus == "Confirmed" || b.BookingStatus == "Ready"
+                    || (includePending == true && (b.BookingStatus == "Submitted" || b.BookingStatus == "UnderReview" || b.BookingStatus == "NeedsCorrection"))
+                    || (includeCompleted == true && b.BookingStatus == "Completed"))
                 .OrderByDescending(b => b.DateSubmitted).Select(b => new
                 {
                     b.BookingId, b.BookingTitle, b.BookingFor, b.OrganizationDepartment, b.Purpose, b.NumberOfAttendees, b.BookingStatus, b.DateSubmitted,
@@ -475,12 +623,57 @@ public static class BookingEndpoints
                 join booking in db.Bookings.AsNoTracking() on request.BookingId equals booking.BookingId
                 join equipment in db.Equipment.AsNoTracking() on detail.EquipmentId equals equipment.EquipmentId
                 where request.RequestStatus != "Cancelled"
-                select new { request.RequestId, request.RequestStatus, booking.BookingId, booking.BookingTitle, booking.BookingStatus,
+                select new { request.RequestId, request.RequestStatus, booking.BookingId, booking.BookingTitle, booking.BookingStatus, accountType = booking.User.AccountType,
                     ScheduleDate = db.BookingSchedules.Where(schedule => schedule.BookingId == booking.BookingId).OrderBy(schedule => schedule.ScheduleDate).Select(schedule => schedule.ScheduleDate).FirstOrDefault(),
                     detail.RequestDetailId, equipment.EquipmentName, quantityRequested = detail.QuantityRequested, detail.QuantityApproved,
-                    detail.QuantityIssued, detail.QuantityReturned, detail.ReturnCondition, detail.Remarks })
+                    detail.QuantityIssued, detail.QuantityReturned, detail.ReturnCondition, detail.DamageChargeAmount, detail.Remarks })
                 .OrderBy(x => x.ScheduleDate).ThenBy(x => x.BookingTitle).ToListAsync(ct);
-            return Results.Ok(new { inventory, requests = requests.Select(x => new { x.RequestId, x.RequestStatus, x.BookingId, x.BookingTitle, x.BookingStatus, date = x.ScheduleDate, x.RequestDetailId, x.EquipmentName, x.quantityRequested, x.QuantityApproved, x.QuantityIssued, x.QuantityReturned, x.ReturnCondition, x.Remarks }) });
+            return Results.Ok(new { inventory, requests = requests.Select(x => new { x.RequestId, x.RequestStatus, x.BookingId, x.BookingTitle, x.BookingStatus, x.accountType, date = x.ScheduleDate, x.RequestDetailId, x.EquipmentName, x.quantityRequested, x.QuantityApproved, x.QuantityIssued, x.QuantityReturned, x.ReturnCondition, x.DamageChargeAmount, x.Remarks }) });
+        });
+        operations.MapPost("/equipment", async (CreateEquipmentRequest request, KalampusanDbContext db, CancellationToken ct) =>
+        {
+            var errors = Validate(request);
+            if (errors is not null) return Results.ValidationProblem(errors);
+            var equipmentName = request.EquipmentName.Trim();
+            if (string.IsNullOrWhiteSpace(equipmentName))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["equipmentName"] = ["Enter an equipment name."] });
+            if (request.EquipmentStatus is not ("Active" or "Inactive" or "Unavailable"))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["equipmentStatus"] = ["Choose Active, Inactive, or Unavailable."] });
+            if (await db.Equipment.AnyAsync(item => item.EquipmentName == equipmentName, ct))
+                return Results.Conflict(new { message = "An equipment item with this name already exists." });
+            var equipment = new EquipmentRecord
+            {
+                EquipmentName = equipmentName,
+                Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
+                TotalQuantity = request.TotalQuantity,
+                Condition = string.IsNullOrWhiteSpace(request.Condition) ? null : request.Condition.Trim(),
+                EquipmentStatus = request.EquipmentStatus,
+                DateAdded = DateTime.UtcNow
+            };
+            db.Equipment.Add(equipment);
+            await db.SaveChangesAsync(ct);
+            return Results.Created("/api/operator/operations/equipment", new { equipment.EquipmentId, equipment.EquipmentName, equipment.Description, totalQuantity = equipment.TotalQuantity, equipment.Condition, equipment.EquipmentStatus });
+        });
+        operations.MapPut("/equipment/{equipmentId:int}", async (int equipmentId, UpdateEquipmentRequest request, KalampusanDbContext db, CancellationToken ct) =>
+        {
+            var errors = Validate(request);
+            if (errors is not null) return Results.ValidationProblem(errors);
+            var equipment = await db.Equipment.SingleOrDefaultAsync(item => item.EquipmentId == equipmentId, ct);
+            if (equipment is null) return Results.NotFound(new { message = "Equipment item not found." });
+            var equipmentName = request.EquipmentName.Trim();
+            if (string.IsNullOrWhiteSpace(equipmentName))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["equipmentName"] = ["Enter an equipment name."] });
+            if (request.EquipmentStatus is not ("Active" or "Inactive" or "Unavailable"))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["equipmentStatus"] = ["Choose Active, Inactive, or Unavailable."] });
+            if (await db.Equipment.AnyAsync(item => item.EquipmentId != equipmentId && item.EquipmentName == equipmentName, ct))
+                return Results.Conflict(new { message = "An equipment item with this name already exists." });
+            equipment.EquipmentName = equipmentName;
+            equipment.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
+            equipment.TotalQuantity = request.TotalQuantity;
+            equipment.Condition = string.IsNullOrWhiteSpace(request.Condition) ? null : request.Condition.Trim();
+            equipment.EquipmentStatus = request.EquipmentStatus;
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { equipment.EquipmentId, equipment.EquipmentName, equipment.Description, totalQuantity = equipment.TotalQuantity, equipment.Condition, equipment.EquipmentStatus });
         });
         operations.MapPut("/equipment/requests/{requestId:int}", UpdateEquipmentFulfillmentAsync);
         operations.MapGet("/maintenance", async (ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
@@ -551,6 +744,50 @@ public static class BookingEndpoints
         if (booking.BookingStatus is not ("Confirmed" or "Ready" or "Completed")) return Results.Conflict(new { message = "The approved booking document is available after the booking is confirmed." });
         var content = await documents.CreateApprovedPdfAsync(bookingId, ct);
         return Results.File(content, "application/pdf", $"Kalampusan-Booking-{bookingId}.pdf");
+    }
+
+    private static async Task<IResult> GetVerifiedDepositReceiptPdfAsync(int bookingId, ClaimsPrincipal principal, KalampusanDbContext db, BookingDocumentService documents, CancellationToken ct)
+    {
+        if (!TryGetUserId(principal, out var userId)) return Results.Unauthorized();
+        var ownsBooking = await db.Bookings.AsNoTracking().AnyAsync(item => item.BookingId == bookingId && item.UserId == userId, ct);
+        if (!ownsBooking) return Results.NotFound(new { message = "Booking not found." });
+        var verified = await db.Payments.AsNoTracking().AnyAsync(item => item.BookingId == bookingId && item.PaymentType == "Deposit" && item.PaymentStatus == "Verified", ct);
+        if (!verified) return Results.Conflict(new { message = "The payment receipt is available after the deposit has been verified." });
+        var content = await documents.CreateVerifiedDepositReceiptAsync(bookingId, ct);
+        return Results.File(content, "application/pdf", $"Kalampusan-Receipt-BK-{bookingId:D5}.pdf");
+    }
+
+    private static async Task<IResult> CreateDraftRequestLetterAsync(RequestLetterTemplateDraftRequest request, ClaimsPrincipal principal, KalampusanDbContext db, RequestLetterTemplateService requestLetters, CancellationToken ct)
+    {
+        var errors = Validate(request);
+        if (errors is not null) return Results.ValidationProblem(errors);
+        if (!TryGetUserId(principal, out var userId)) return Results.Unauthorized();
+        var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(item => item.UserId == userId && item.AccountStatus == AccountStates.Active, ct);
+        if (user is null) return Results.Unauthorized();
+        if (user.AccountType is not ("Student" or "FacultyStaff")) return Results.Forbid();
+        if (user.AccountType == "Student")
+        {
+            if (request.OrganizationId is null) return Results.Forbid();
+            var membershipAllowed = await db.OrganizationMemberships.AnyAsync(membership => membership.StudentUserId == userId
+                && membership.OrganizationId == request.OrganizationId && membership.Status == OrganizationMembershipStates.Active
+                && (membership.RequestedRole == "President" || membership.RequestedRole == "Vice President")
+                && membership.Organization.Adviser != null && membership.Organization.Adviser.Role.Name == "Member"
+                && membership.Organization.Adviser.AccountType == "FacultyStaff" && membership.Organization.Adviser.AccountStatus == AccountStates.Active, ct);
+            if (!membershipAllowed) return Results.Forbid();
+        }
+        else if (request.OrganizationId is int organizationId
+            && !await db.Organizations.AnyAsync(organization => organization.OrganizationId == organizationId && organization.OrganizationStatus == "Active", ct))
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["organizationId"] = ["Choose an active organization or leave this blank for a department name."] });
+
+        try
+        {
+            var document = await requestLetters.CreateDraftAsync(request, user.Email, ct);
+            return Results.File(document, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "Organization-Department-Request-Letter.docx");
+        }
+        catch (InvalidDataException exception)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["request"] = [exception.Message] });
+        }
     }
 
     private static async Task<IResult> CreateBookingAsync(CreateBookingRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct)
@@ -644,9 +881,7 @@ public static class BookingEndpoints
                     return Results.Conflict(new { message = $"Requested equipment #{unavailable.EquipmentId} is already reserved for an overlapping schedule on {range.ScheduleDate:yyyy-MM-dd}. Reduce the quantity or choose another time." });
             }
         }
-        var totalFee = bookingFor is "Personal" or "Outsider"
-            ? normalizedRanges.GroupBy(x => x.ScheduleDate).Sum(day => (decimal)Math.Ceiling(day.Sum(range => (range.EndTime.ToTimeSpan() - range.StartTime.ToTimeSpan()).TotalHours) / 4d) * 15000m)
-            : 0m;
+        var totalFee = CalculateBookingFee(bookingFor, normalizedRanges);
         var afterHours = await RequiresAfterHoursReviewAsync(db, requestedSchedules, ct);
         var now = DateTime.UtcNow;
         var booking = new BookingRecord
@@ -662,8 +897,10 @@ public static class BookingEndpoints
         foreach (var range in normalizedRanges)
             db.BookingSchedules.Add(new BookingScheduleRecord { BookingId = booking.BookingId, FacilityId = range.FacilityId, ScheduleDate = range.ScheduleDate, StartTime = range.StartTime, EndTime = range.EndTime, Remarks = range.RangePurpose == "Setup" ? "RangePurpose:Setup" : "RangePurpose:Event" });
         var submittedNote = $"Requester accepted {DisclosureVersion}.";
-        if (afterHours) submittedNote += " After-hours schedule requested; administrator approval is required.";
+        if (afterHours) submittedNote += " After-hours schedule requested; requester was reminded to secure Campus Director approval.";
         db.BookingStatusHistory.Add(new BookingStatusHistoryRecord { BookingId = booking.BookingId, ChangedByUserId = userId, NewStatus = "Submitted", Note = submittedNote, ChangedAt = now });
+        if (afterHours)
+            db.Notifications.Add(new NotificationRecord { UserId = userId, NotificationTitle = "After-hours approval reminder", NotificationMessage = $"Booking #{booking.BookingId} includes use outside normal gym hours. Please secure a letter approved by the Campus Director. You do not need to upload the letter in the app; staff will review the requested schedule.", NotificationType = "Booking", RelatedEntityType = "Booking", RelatedEntityId = booking.BookingId, DateCreated = now });
         var remarks = string.Join("; ", (request.FacilityRequests ?? []).Select(x => x.Trim()).Where(x => x.Length > 0));
         if (!string.IsNullOrWhiteSpace(request.OtherFacilityRequest)) remarks += $"; Other: {request.OtherFacilityRequest.Trim()}";
         if (equipmentRows.Count > 0) remarks += "; Equipment: " + string.Join(", ", selectedEquipment.Select(x => $"{equipmentRows.Single(e => e.EquipmentId == x.EquipmentId).EquipmentName} x{x.QuantityRequested}"));
@@ -672,6 +909,8 @@ public static class BookingEndpoints
         var equipmentRequestId = await db.EquipmentRequests.Where(x => x.BookingId == booking.BookingId).Select(x => x.RequestId).SingleAsync(ct);
         foreach (var selection in selectedEquipment)
             db.EquipmentRequestDetails.Add(new EquipmentRequestDetailRecord { RequestId = equipmentRequestId, EquipmentId = selection.EquipmentId, QuantityRequested = selection.QuantityRequested });
+        await db.SaveChangesAsync(ct);
+        db.AuditLogs.Add(new AuditLogRecord { UserId = userId, ActionType = "BookingSubmitted", EntityName = "Booking", RecordId = booking.BookingId, ActionDescription = $"Submitted booking request '{booking.BookingTitle}' with {normalizedRanges.Count(range => range.RangePurpose == "Event")} event date(s).", ActionDate = now });
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Results.Created("/api/bookings/mine", new { booking.BookingId, booking.BookingTitle, booking.BookingFor, booking.OrganizationId, booking.NumberOfAttendees, booking.BookingStatus, booking.TotalFeeAmount, booking.DepositRequiredAmount, requiresAfterHoursApproval = afterHours, schedules = requestedSchedules });
@@ -735,7 +974,16 @@ public static class BookingEndpoints
             detail.QuantityApproved = update.QuantityApproved;
             detail.QuantityIssued = update.QuantityIssued;
             detail.QuantityReturned = update.QuantityReturned;
+            var damagedOrMissing = update.ReturnCondition?.Contains("damage", StringComparison.OrdinalIgnoreCase) == true
+                || update.ReturnCondition?.Contains("missing", StringComparison.OrdinalIgnoreCase) == true
+                || update.Remarks?.Contains("damage", StringComparison.OrdinalIgnoreCase) == true
+                || update.Remarks?.Contains("missing", StringComparison.OrdinalIgnoreCase) == true;
+            if (booking.BookingStatus == "Completed" && update.DamageChargeAmount != detail.DamageChargeAmount)
+                return Results.Conflict(new { message = "Damage charges must be assessed before the booking is completed." });
+            if (update.DamageChargeAmount > 0 && (!damagedOrMissing || booking.BookingFor != "Outsider"))
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["details"] = ["Only assessed damage or missing-item costs for an outsider booking can be charged."] });
             detail.ReturnCondition = update.ReturnCondition?.Trim();
+            detail.DamageChargeAmount = booking.BookingFor == "Outsider" && damagedOrMissing ? update.DamageChargeAmount : 0m;
             detail.Remarks = update.Remarks?.Trim();
         }
         var approved = details.Sum(item => item.QuantityApproved ?? 0);
@@ -749,15 +997,22 @@ public static class BookingEndpoints
             || (item.Remarks?.Contains("damage", StringComparison.OrdinalIgnoreCase) ?? false)
             || (item.Remarks?.Contains("missing", StringComparison.OrdinalIgnoreCase) ?? false));
         var now = DateTime.UtcNow;
-        db.AuditLogs.Add(new AuditLogRecord { UserId = operatorId, ActionType = damageReported ? "EquipmentDamageReported" : "EquipmentFulfillmentUpdated", EntityName = "EquipmentRequest", RecordId = requestId, ActionDescription = $"Equipment request for booking #{booking.BookingId} was updated to {equipmentRequest.RequestStatus}.{(damageReported ? " Damage or missing equipment was reported for Admin review." : "")}", ActionDate = now });
+        var damageCharge = booking.BookingFor == "Outsider" ? details.Sum(item => item.DamageChargeAmount) : 0m;
+        db.AuditLogs.Add(new AuditLogRecord { UserId = operatorId, ActionType = damageReported ? "EquipmentDamageReported" : "EquipmentFulfillmentUpdated", EntityName = "EquipmentRequest", RecordId = requestId, ActionDescription = $"Equipment request for booking #{booking.BookingId} was updated to {equipmentRequest.RequestStatus}.{(damageReported ? booking.BookingFor == "Outsider" ? $" Damage/missing cost assessed: PHP {damageCharge:N2}." : " CTU-affiliated requester; no damage fee is charged." : "")}", ActionDate = now });
         if (damageReported)
         {
             var admins = await db.Users.Where(user => user.AccountStatus == AccountStates.Active && user.Role.Name == "Admin").Select(user => user.UserId).ToListAsync(ct);
             foreach (var adminId in admins)
-                db.Notifications.Add(new NotificationRecord { UserId = adminId, NotificationTitle = "Equipment damage reported", NotificationMessage = $"An Operator recorded a damage or missing-equipment condition for booking #{booking.BookingId}. Review the equipment return notes.", NotificationType = "Equipment", RelatedEntityType = "Booking", RelatedEntityId = booking.BookingId, DateCreated = now });
+                db.Notifications.Add(new NotificationRecord { UserId = adminId, NotificationTitle = "Equipment damage reported", NotificationMessage = booking.BookingFor == "Outsider"
+                    ? $"An Operator recorded damage or missing equipment for outsider booking #{booking.BookingId}. Assessed charge: PHP {damageCharge:N2}. Review the return notes and charge before completion."
+                    : $"An Operator recorded damage or missing equipment for CTU booking #{booking.BookingId}. No damage fee is charged; review the return notes for repair handling.", NotificationType = "Equipment", RelatedEntityType = "Booking", RelatedEntityId = booking.BookingId, DateCreated = now });
+            if (booking.BookingFor == "Outsider")
+                db.Notifications.Add(new NotificationRecord { UserId = booking.UserId, NotificationTitle = "Equipment damage assessment", NotificationMessage = damageCharge > 0
+                    ? $"The assessed damage/missing-equipment charge for booking #{booking.BookingId} is PHP {damageCharge:N2}. It will be included in the balance due after the event. Contact the campus administrator if you have questions."
+                    : $"Damage or missing equipment was reported for booking #{booking.BookingId}. Campus staff are reviewing the condition and will assess any applicable repair or replacement cost.", NotificationType = "Equipment", RelatedEntityType = "Booking", RelatedEntityId = booking.BookingId, DateCreated = now });
         }
         await db.SaveChangesAsync(ct);
-        return Results.Ok(new { equipmentRequest.RequestId, equipmentRequest.RequestStatus, damageReported });
+        return Results.Ok(new { equipmentRequest.RequestId, equipmentRequest.RequestStatus, damageReported, damageChargeAmount = damageCharge });
     }
 
     private static string NormalizeRangePurpose(string? purpose) => purpose?.Trim().ToLowerInvariant() switch
@@ -776,7 +1031,7 @@ public static class BookingEndpoints
         return TimeZoneInfo.ConvertTimeToUtc(local, zone);
     }
 
-    private static async Task<IResult> DecideBookingAsync(int bookingId, BookingDecisionRequest request, ClaimsPrincipal principal, KalampusanDbContext db, BookingDocumentService documents, IEmailSender mailer, ILoggerFactory loggerFactory, CancellationToken ct)
+    private static async Task<IResult> DecideBookingAsync(int bookingId, BookingDecisionRequest request, ClaimsPrincipal principal, KalampusanDbContext db, BookingDocumentService documents, RequestLetterTemplateService requestLetters, IEmailSender mailer, ILoggerFactory loggerFactory, CancellationToken ct)
     {
         if (!TryGetUserId(principal, out var reviewerId)) return Results.Unauthorized();
         var decision = request.Decision.Trim().ToLowerInvariant();
@@ -820,12 +1075,22 @@ public static class BookingEndpoints
         db.BookingStatusHistory.Add(new BookingStatusHistoryRecord { BookingId = bookingId, ChangedByUserId = reviewerId, PreviousStatus = previous, NewStatus = booking.BookingStatus, Note = request.Note?.Trim(), ChangedAt = now });
         var message = status switch
         {
-            "Approved" when booking.DepositRequiredAmount > 0 => $"Your booking request was approved. Pay the ₱{booking.DepositRequiredAmount:N2} deposit at the campus cashier and provide the receipt number to the administrator. The slot is held while the deposit is verified.",
+            "Approved" when booking.DepositRequiredAmount > 0 => $"Your booking request was approved. Pay the ₱{booking.DepositRequiredAmount:N2} deposit in person at the campus cashier or through the official campus GCash instructions. Submit the receipt or transaction proof in My Bookings for Admin verification. The slot is held while the deposit is reviewed.",
             "Approved" => "Your school-purpose booking is confirmed. The approved booking document is available in My Bookings.",
             "Rejected" => $"Your booking request was rejected. Reason: {request.Note!.Trim()}",
             _ => $"Your booking request needs corrections. Admin note: {request.Note!.Trim()}"
         };
         db.Notifications.Add(new NotificationRecord { UserId = booking.UserId, NotificationTitle = booking.BookingStatus == "AwaitingDeposit" ? "Booking approved · deposit required" : status == "Approved" ? "Booking confirmed" : $"Booking {status}", NotificationMessage = status == "NeedsCorrection" ? $"{message} Reply by {actionDeadline.ToLocalTime():MMM d, yyyy h:mm tt}." : booking.BookingStatus == "AwaitingDeposit" ? $"{message} Pay by {actionDeadline.ToLocalTime():MMM d, yyyy h:mm tt}." : message, NotificationType = "Booking", RelatedEntityType = "Booking", RelatedEntityId = bookingId, DateCreated = now });
+        if (status == "Approved")
+        {
+            var adminIds = await db.Users.Where(user => user.AccountStatus == AccountStates.Active && user.Role.Name == "Admin")
+                .Select(user => user.UserId).ToListAsync(ct);
+            var adminMessage = booking.BookingStatus == "AwaitingDeposit"
+                ? $"{booking.BookingTitle} (booking #{bookingId}) was approved and is awaiting deposit verification. Once confirmed, assign an operator from Maintenance Reports."
+                : $"{booking.BookingTitle} (booking #{bookingId}) was approved and confirmed. Assign an operator from Maintenance Reports.";
+            foreach (var adminId in adminIds)
+                db.Notifications.Add(new NotificationRecord { UserId = adminId, NotificationTitle = "Booking approved · operator assignment", NotificationMessage = adminMessage, NotificationType = "Booking", RelatedEntityType = "Booking", RelatedEntityId = bookingId, DateCreated = now });
+        }
         db.AuditLogs.Add(new AuditLogRecord { UserId = reviewerId, ActionType = $"Booking{status}", EntityName = "Booking", RecordId = bookingId, ActionDescription = $"Booking request #{bookingId} changed from {previous} to {status}.{(string.IsNullOrWhiteSpace(request.Note) ? "" : $" Note: {request.Note.Trim()}")}" });
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -836,7 +1101,8 @@ public static class BookingEndpoints
             {
                 var recipient = await db.Users.AsNoTracking().Where(user => user.UserId == booking.UserId).Select(user => new { user.Email, user.FullName }).SingleAsync(ct);
                 var pdf = await documents.CreateApprovedPdfAsync(bookingId, ct);
-                await mailer.SendBookingConfirmationAsync(recipient.Email, recipient.FullName, bookingId, pdf, ct);
+                var requestLetter = booking.BookingFor == "Organization" ? await requestLetters.CreateForBookingAsync(bookingId, booking.UserId, ct) : null;
+                await mailer.SendBookingConfirmationAsync(recipient.Email, recipient.FullName, bookingId, pdf, requestLetter, ct);
                 confirmationEmailSent = true;
             }
             catch (Exception exception) { loggerFactory.CreateLogger("Kalampusan.Api.Endpoints.BookingEndpoints").LogError(exception, "Could not email the approved PDF for booking {BookingId}; the booking remains confirmed.", bookingId); }
@@ -848,18 +1114,19 @@ public static class BookingEndpoints
     {
         var errors = Validate(request);
         if (errors is not null) return Results.ValidationProblem(errors);
-        if (!TryGetUserId(principal, out var adminId)) return Results.Unauthorized();
+        if (!TryGetUserId(principal, out var actorId)) return Results.Unauthorized();
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var booking = await db.Bookings.SingleOrDefaultAsync(item => item.BookingId == bookingId, ct);
         if (booking is null) return Results.NotFound(new { message = "Booking not found." });
-        if (booking.BookingStatus is not ("Approved" or "AwaitingDeposit" or "Confirmed" or "Ready"))
-            return Results.Conflict(new { message = "Only an approved booking can be cancelled. Reject a pending request instead." });
+        var isAdmin = principal.IsInRole("Admin");
+        if (!isAdmin && booking.UserId != actorId) return Results.Forbid();
+        if (!BlockingBookingStatuses.Contains(booking.BookingStatus))
+            return Results.Conflict(new { message = "This booking is no longer active and cannot be cancelled." });
+        var pendingDeposit = await db.Payments.Where(payment => payment.BookingId == bookingId && payment.PaymentType == "Deposit" && payment.PaymentStatus == "PendingVerification").ToListAsync(ct);
+        if (pendingDeposit.Count > 0)
+            return Results.Conflict(new { message = "Your deposit receipt is still waiting for verification. Please wait for the administrator to verify or reject it before cancelling, so any payment and refund are recorded correctly." });
         var previousStatus = booking.BookingStatus;
         var now = DateTime.UtcNow;
-        var firstUse = await db.BookingSchedules.Where(schedule => schedule.BookingId == bookingId && schedule.Remarks != "RangePurpose:Setup")
-            .OrderBy(schedule => schedule.ScheduleDate).ThenBy(schedule => schedule.StartTime)
-            .Select(schedule => new { schedule.ScheduleDate, schedule.StartTime }).FirstOrDefaultAsync(ct);
-        var refundable = firstUse is not null && CampusLocalToUtc(firstUse.ScheduleDate, firstUse.StartTime) - now >= TimeSpan.FromHours(48);
         var deposit = await db.Payments.Where(payment => payment.BookingId == bookingId && payment.PaymentType == "Deposit" && payment.PaymentStatus == "Verified")
             .OrderByDescending(payment => payment.PaymentId).FirstOrDefaultAsync(ct);
         booking.BookingStatus = "Cancelled";
@@ -867,23 +1134,32 @@ public static class BookingEndpoints
         booking.CancellationReason = request.Reason.Trim();
         booking.CorrectionDeadlineAt = null;
         booking.DepositDeadlineAt = null;
-        var refundAmount = refundable && deposit?.AmountPaid is decimal paid ? Math.Round(paid / 2m, 2, MidpointRounding.AwayFromZero) : 0m;
+        var verifiedDepositAmount = deposit?.AmountPaid ?? 0m;
+        var cancellationFeeAmount = Math.Min(verifiedDepositAmount, Math.Round(booking.DepositRequiredAmount / 2m, 2, MidpointRounding.AwayFromZero));
+        var refundAmount = Math.Max(0m, verifiedDepositAmount - cancellationFeeAmount);
         if (refundAmount > 0)
         {
-            db.Payments.Add(new PaymentRecord { BookingId = bookingId, PaymentType = "Refund", AmountDue = refundAmount, PaymentStatus = "PendingVerification", Remarks = "50% deposit refund due under the 48-hour cancellation rule." });
+            db.Payments.Add(new PaymentRecord { BookingId = bookingId, PaymentType = "Refund", AmountDue = refundAmount, PaymentStatus = "PendingVerification", Remarks = "50% deposit refund due by cheque under the cancellation policy." });
         }
-        else
+        var note = verifiedDepositAmount > 0
+            ? $"Cancellation: {request.Reason.Trim()} PHP {cancellationFeeAmount:N2} (50% of the required downpayment, capped at the verified amount paid) is retained; PHP {refundAmount:N2} is due by cheque."
+            : $"Cancellation: {request.Reason.Trim()} No verified deposit was paid, so no cancellation fee or refund is due.";
+        db.BookingStatusHistory.Add(new BookingStatusHistoryRecord { BookingId = bookingId, ChangedByUserId = actorId, PreviousStatus = previousStatus, NewStatus = "Cancelled", Note = note, ChangedAt = now });
+        db.Notifications.Add(new NotificationRecord { UserId = booking.UserId, NotificationTitle = "Booking cancelled", NotificationMessage = verifiedDepositAmount > 0 ? $"Your booking was cancelled. PHP {cancellationFeeAmount:N2} was retained as the cancellation fee, and PHP {refundAmount:N2} is due by cheque. The refund is pending cashier recording." : "Your booking was cancelled. No verified deposit was paid, so no cancellation fee or refund is due.", NotificationType = "Booking", RelatedEntityType = "Booking", RelatedEntityId = bookingId, DateCreated = now });
+        if (!isAdmin)
         {
-            var pendingDeposit = await db.Payments.Where(payment => payment.BookingId == bookingId && payment.PaymentType == "Deposit" && payment.PaymentStatus == "PendingVerification").ToListAsync(ct);
-            foreach (var payment in pendingDeposit) { payment.PaymentStatus = "Rejected"; payment.Remarks = "Booking cancelled before deposit verification."; }
+            var adminIds = await db.Users.Where(user => user.AccountStatus == AccountStates.Active && user.Role.Name == "Admin")
+                .Select(user => user.UserId).ToListAsync(ct);
+            var adminMessage = verifiedDepositAmount > 0
+                ? $"{booking.BookingTitle} (booking #{bookingId}) was cancelled by the user. Reason: {request.Reason.Trim()} Cancellation fee retained: PHP {cancellationFeeAmount:N2}; cheque refund due: PHP {refundAmount:N2}."
+                : $"{booking.BookingTitle} (booking #{bookingId}) was cancelled by the user. Reason: {request.Reason.Trim()} No verified deposit was paid, so no cancellation fee or refund is due.";
+            foreach (var adminId in adminIds)
+                db.Notifications.Add(new NotificationRecord { UserId = adminId, NotificationTitle = "User cancelled a booking", NotificationMessage = adminMessage, NotificationType = "Booking", RelatedEntityType = "Booking", RelatedEntityId = bookingId, DateCreated = now });
         }
-        var note = refundAmount > 0 ? $"Cancellation: {request.Reason.Trim()} Refund due: PHP {refundAmount:N2}." : $"Cancellation: {request.Reason.Trim()} No deposit refund is due under the 48-hour rule.";
-        db.BookingStatusHistory.Add(new BookingStatusHistoryRecord { BookingId = bookingId, ChangedByUserId = adminId, PreviousStatus = previousStatus, NewStatus = "Cancelled", Note = note, ChangedAt = now });
-        db.Notifications.Add(new NotificationRecord { UserId = booking.UserId, NotificationTitle = "Booking cancelled", NotificationMessage = refundAmount > 0 ? $"Your booking was cancelled. Reason: {request.Reason.Trim()} A refund of PHP {refundAmount:N2} is pending cashier recording." : $"Your booking was cancelled. Reason: {request.Reason.Trim()} No deposit refund is due under the 48-hour rule.", NotificationType = "Booking", RelatedEntityType = "Booking", RelatedEntityId = bookingId, DateCreated = now });
-        db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = "BookingCancelled", EntityName = "Booking", RecordId = bookingId, ActionDescription = note });
+        db.AuditLogs.Add(new AuditLogRecord { UserId = actorId, ActionType = "BookingCancelled", EntityName = "Booking", RecordId = bookingId, ActionDescription = note });
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return Results.Ok(new { booking.BookingId, booking.BookingStatus, booking.CancelledAt, booking.CancellationReason, refundAmount });
+        return Results.Ok(new { booking.BookingId, booking.BookingStatus, booking.CancelledAt, booking.CancellationReason, cancellationFeeAmount, refundAmount, refundMethod = refundAmount > 0 ? "Cheque" : null });
     }
 
     private static async Task<IResult> CompleteBookingAsync(int bookingId, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct)
@@ -906,17 +1182,77 @@ public static class BookingEndpoints
         var now = DateTime.UtcNow;
         var paidDeposit = await db.Payments.Where(payment => payment.BookingId == bookingId && payment.PaymentType == "Deposit" && payment.PaymentStatus == "Verified")
             .SumAsync(payment => payment.AmountPaid ?? 0m, ct);
-        var balance = Math.Max(0, booking.TotalFeeAmount - paidDeposit);
+        var damageCharges = booking.BookingFor == "Outsider"
+            ? await (from detail in db.EquipmentRequestDetails
+                     join request in db.EquipmentRequests on detail.RequestId equals request.RequestId
+                     where request.BookingId == bookingId
+                     select detail.DamageChargeAmount).SumAsync(ct)
+            : 0m;
+        var balance = Math.Max(0, booking.TotalFeeAmount - paidDeposit) + damageCharges;
         if (balance > 0 && !await db.Payments.AnyAsync(payment => payment.BookingId == bookingId && payment.PaymentType == "Balance", ct))
-            db.Payments.Add(new PaymentRecord { BookingId = bookingId, PaymentType = "Balance", AmountDue = balance, PaymentStatus = "PendingVerification", Remarks = "Remaining balance due after event completion." });
+            db.Payments.Add(new PaymentRecord { BookingId = bookingId, PaymentType = "Balance", AmountDue = balance, PaymentStatus = "PendingVerification", Remarks = damageCharges > 0 ? $"Remaining booking balance plus assessed equipment damage/missing-item costs (PHP {damageCharges:N2}) due after event completion." : "Remaining balance due after event completion." });
         var previousStatus = booking.BookingStatus;
         booking.BookingStatus = "Completed";
         db.BookingStatusHistory.Add(new BookingStatusHistoryRecord { BookingId = bookingId, ChangedByUserId = adminId, PreviousStatus = previousStatus, NewStatus = "Completed", Note = "Admin completed the booking closeout." , ChangedAt = now });
-        db.Notifications.Add(new NotificationRecord { UserId = booking.UserId, NotificationTitle = "Booking completed", NotificationMessage = balance > 0 ? $"Your event is marked complete. Remaining balance: PHP {balance:N2}; pay at the campus cashier." : "Your event is marked complete. You can now leave feedback.", NotificationType = "Booking", RelatedEntityType = "Booking", RelatedEntityId = bookingId, DateCreated = now });
+        db.Notifications.Add(new NotificationRecord { UserId = booking.UserId, NotificationTitle = "Booking completed", NotificationMessage = balance > 0 ? $"Your event is marked complete. Remaining balance{(damageCharges > 0 ? " including assessed damage costs" : "")}: PHP {balance:N2}; pay at the campus cashier." : "Your event is marked complete. You can now leave feedback.", NotificationType = "Booking", RelatedEntityType = "Booking", RelatedEntityId = bookingId, DateCreated = now });
         db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = "BookingCompleted", EntityName = "Booking", RecordId = bookingId, ActionDescription = $"Booking completed. Remaining balance due: PHP {balance:N2}." });
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Results.Ok(new { booking.BookingId, booking.BookingStatus, balanceDue = balance });
+    }
+
+    private static async Task<IResult> ReportBookingCompletionAsync(int bookingId, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct)
+    {
+        if (!TryGetUserId(principal, out var userId)) return Results.Unauthorized();
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        var booking = await db.Bookings.SingleOrDefaultAsync(item => item.BookingId == bookingId && item.UserId == userId, ct);
+        if (booking is null) return Results.NotFound(new { message = "Booking not found on your account." });
+        if (booking.BookingStatus is not ("Confirmed" or "Ready"))
+            return Results.Conflict(new { message = "Only a confirmed booking can be reported as finished." });
+        if (await db.AuditLogs.AnyAsync(log => log.EntityName == "Booking" && log.RecordId == bookingId && log.ActionType == "BookingCompletionReported", ct))
+            return Results.Conflict(new { message = "You have already reported this event as completed. The administrator has been notified." });
+
+        var eventRanges = await db.BookingSchedules.Where(schedule => schedule.BookingId == bookingId && schedule.Remarks != "RangePurpose:Setup")
+            .Select(schedule => new { schedule.ScheduleDate, schedule.EndTime }).ToListAsync(ct);
+        if (eventRanges.Count == 0 || eventRanges.Any(range => CampusLocalToUtc(range.ScheduleDate, range.EndTime) > DateTime.UtcNow))
+            return Results.Conflict(new { message = "You can report the event as completed after all scheduled event times have ended." });
+
+        var now = DateTime.UtcNow;
+        var adminIds = await db.Users.Where(user => user.AccountStatus == AccountStates.Active && user.Role.Name == "Admin")
+            .Select(user => user.UserId).ToListAsync(ct);
+        foreach (var adminId in adminIds)
+            db.Notifications.Add(new NotificationRecord
+            {
+                UserId = adminId,
+                NotificationTitle = "User reported event completed",
+                NotificationMessage = $"{booking.RequesterName} reported '{booking.BookingTitle}' (booking #{bookingId}) as completed. Review the event and finish the booking closeout.",
+                NotificationType = "Booking",
+                RelatedEntityType = "Booking",
+                RelatedEntityId = bookingId,
+                DateCreated = now
+            });
+        db.Notifications.Add(new NotificationRecord
+        {
+            UserId = userId,
+            NotificationTitle = "Completion report sent",
+            NotificationMessage = $"Your completion report for '{booking.BookingTitle}' was sent to the administrator. The booking remains confirmed until staff finish the closeout.",
+            NotificationType = "Booking",
+            RelatedEntityType = "Booking",
+            RelatedEntityId = bookingId,
+            DateCreated = now
+        });
+        db.AuditLogs.Add(new AuditLogRecord
+        {
+            UserId = userId,
+            ActionType = "BookingCompletionReported",
+            EntityName = "Booking",
+            RecordId = bookingId,
+            ActionDescription = $"The booking requester reported '{booking.BookingTitle}' as completed; administrator closeout is still required.",
+            ActionDate = now
+        });
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return Results.Ok(new { bookingId, completionReported = true, completionReportAvailable = false });
     }
 
     private static async Task<IResult> SubmitCorrectionResponseAsync(int bookingId, UpdateBookingCorrectionRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct)
@@ -993,9 +1329,9 @@ public static class BookingEndpoints
         db.BookingSchedules.RemoveRange(currentSchedules);
         foreach (var range in normalizedRanges)
             db.BookingSchedules.Add(new BookingScheduleRecord { BookingId = bookingId, FacilityId = range.FacilityId, ScheduleDate = range.ScheduleDate, StartTime = range.StartTime, EndTime = range.EndTime, Remarks = range.RangePurpose == "Setup" ? "RangePurpose:Setup" : "RangePurpose:Event" });
-        var totalFee = booking.BookingFor is "Personal" or "Outsider"
-            ? normalizedRanges.GroupBy(item => item.ScheduleDate).Sum(day => (decimal)Math.Ceiling(day.Sum(range => (range.EndTime.ToTimeSpan() - range.StartTime.ToTimeSpan()).TotalHours) / 4d) * 15000m)
-            : 0m;
+        var facilityRequestRemarks = await db.EquipmentRequests.Where(item => item.BookingId == bookingId)
+            .OrderBy(item => item.RequestId).Select(item => item.Remarks).FirstOrDefaultAsync(ct);
+        var totalFee = CalculateBookingFee(booking.BookingFor, normalizedRanges);
         booking.BookingTitle = request.BookingTitle.Trim();
         booking.Purpose = request.Purpose.Trim();
         booking.NumberOfAttendees = request.NumberOfAttendees;
@@ -1023,6 +1359,15 @@ public static class BookingEndpoints
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Results.Ok(new { booking.BookingId, booking.BookingTitle, booking.Purpose, booking.NumberOfAttendees, booking.BookingStatus, booking.TotalFeeAmount, booking.DepositRequiredAmount, schedules = normalizedRanges });
+    }
+
+    private static decimal CalculateBookingFee(string bookingFor, IReadOnlyCollection<BookingScheduleSelectionRequest> ranges)
+    {
+        var eventRanges = ranges.Where(item => item.RangePurpose == "Event").ToArray();
+        var total = bookingFor is "Personal" or "Outsider"
+            ? eventRanges.GroupBy(item => item.ScheduleDate).Sum(day => (decimal)Math.Ceiling(day.Sum(range => (range.EndTime.ToTimeSpan() - range.StartTime.ToTimeSpan()).TotalHours) / 4d) * 15000m)
+            : 0m;
+        return Math.Round(total, 2, MidpointRounding.AwayFromZero);
     }
 
     private static string NormalizeBookingFor(string value, out string? error)

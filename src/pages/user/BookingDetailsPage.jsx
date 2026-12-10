@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import TimeInput12Hour from '../../components/TimeInput12Hour'
-import { apiRequest } from '../../services/authApi'
+import { apiRequest, downloadApiFile } from '../../services/authApi'
 import { formatTime12Hour } from '../../utils/timeFormat'
 
 const gymRequestOptions = [
@@ -50,6 +50,7 @@ const equipmentPresentation = [
   { pattern: /wireless microphone/i, order: 1, icon: 'fa-microphone', unit: 'units' },
   { pattern: /industrial floor fan/i, order: 2, icon: 'fa-fan', unit: 'units' },
   { pattern: /air conditioner/i, order: 3, icon: 'fa-snowflake', unit: 'units' },
+  { pattern: /led wall|led screen/i, order: 4, icon: 'fa-tv', unit: 'units' },
 ]
 
 export default function BookingDetailsPage({ user, preview, onBack, onSubmitted, bookingDraft }) {
@@ -100,6 +101,7 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
   const [equipmentCatalog, setEquipmentCatalog] = useState([])
   const [submittedBooking, setSubmittedBooking] = useState(null)
   const [submitting, setSubmitting] = useState(false)
+  const [requestLetterDownloading, setRequestLetterDownloading] = useState(false)
   const [requester, setRequester] = useState(() => ({
     classification: accountType === 'Outsider' ? 'Campus outsider / external organization' : 'Internal / campus requester',
     organization: form.bookingFor === 'Organization / Department' ? organizationChoices[0]?.name || '' : 'Regular',
@@ -196,16 +198,46 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
   const selectedSlot = availableSlots.find(item => item.facilityId === Number(form.facilityId))
   const eventScheduleRows = [{ date: form.date, facilityId: form.facilityId, startTime: form.startTime, endTime: form.endTime }, ...extraSchedules]
   const allScheduleRows = [...eventScheduleRows, ...setupSchedules]
-  const estimatedPersonalUseFee = outsiderRateApplies
-    ? Object.values(allScheduleRows.reduce((groups, row) => {
+  const basePersonalUseFee = outsiderRateApplies
+    ? Object.values(eventScheduleRows.reduce((groups, row) => {
       if (!row.date || !row.startTime || !row.endTime || row.endTime <= row.startTime) return groups
       const hours = (new Date(`1970-01-01T${row.endTime}`).getTime() - new Date(`1970-01-01T${row.startTime}`).getTime()) / 3600000
       groups[row.date] = (groups[row.date] || 0) + hours
       return groups
     }, {})).reduce((total, hours) => total + Math.ceil(hours / 4) * 15000, 0)
     : 0
+  const estimatedPersonalUseFee = basePersonalUseFee
   const dateLabel = form.date ? new Date(`${form.date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) : ''
   const formatTime = value => formatTime12Hour(value)
+  const downloadDraftRequestLetter = async () => {
+    if (requestLetterDownloading || preview) return
+    const organizationChoice = organizationChoices.find(option => option.name === requester.organization)
+    const equipmentRequests = Object.entries(equipment)
+      .filter(([key, quantity]) => /^\d+$/.test(key) && Number(quantity) > 0)
+      .map(([equipmentId, quantityRequested]) => ({ equipmentId: Number(equipmentId), quantityRequested: Number(quantityRequested) }))
+    setRequestLetterDownloading(true)
+    setNotice('')
+    try {
+      await downloadApiFile('/bookings/request-letter-template', 'Organization-Department-Request-Letter.docx', {
+        method: 'POST',
+        body: {
+          bookingTitle: form.title.trim(),
+          organizationDepartment: requester.organization === 'Other' ? organizationOther.trim() : requester.organization,
+          organizationId: form.bookingFor === 'Organization / Department' && requester.organization !== 'Other' ? organizationChoice?.organizationId ?? null : null,
+          purpose: form.purpose.trim(),
+          numberOfAttendees: Number(form.attendees),
+          schedules: allScheduleRows.map((range, index) => ({ facilityId: Number(range.facilityId), scheduleDate: range.date, startTime: `${range.startTime}:00`, endTime: `${range.endTime}:00`, rangePurpose: index < eventScheduleRows.length ? 'Event' : 'Setup' })),
+          equipment: equipmentRequests,
+          facilityRequests: requestTypes,
+          otherFacilityRequest: requestTypes.includes('Others') ? otherRequest.trim() : null,
+          requesterName: requester.name.trim(),
+          requesterContactNumber: requester.contactNumber.trim(),
+        },
+      })
+    } catch (problem) {
+      setNotice(problem.message || 'Could not create the prefilled request letter.')
+    } finally { setRequestLetterDownloading(false) }
+  }
   const isRangeAvailable = (facility, startTime, endTime) => {
     if (!facility || !startTime || !endTime || endTime <= startTime) return false
     const windows = facility.windows || []
@@ -339,7 +371,7 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
           <section><strong>EVENT</strong><p>{form.title}</p>{requester.organization && <p>{requester.organization}</p>}</section>
           <section><strong>SCHEDULE{scheduleRows.length > 1 ? 'S' : ''}</strong>{scheduleRows.map((row, index) => { const day = row.scheduleDate || row.date; const start = String(row.startTime).slice(0, 5); const end = String(row.endTime).slice(0, 5); return <p key={`${day}-${index}`}>{day ? new Date(`${day}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Date not set'} · {formatTime(start)}–{formatTime(end)}</p> })}</section>
           <section><strong>GYM & OPTIONS</strong><p>{selectedSlot?.facilityName || 'KALAMPUSAN Gym · CTU Argao'}</p><p>{facilityOptions.length ? `${facilityOptions.join(' + ')} requested` : 'Gym reservation only'}</p>{equipmentSummary.length > 0 && <p>{equipmentSummary.join(', ')}</p>}</section>
-          <section><strong>BOOKING STATUS</strong><p>Facility disclosure and confidentiality acknowledgement accepted</p><span className={`user-booking-status user-status-${preview ? 'neutral' : 'warning'}`}>{preview ? 'Preview only · not submitted' : submittedBooking?.bookingStatus || 'Submitted'}</span></section>
+          <section><strong>BOOKING STATUS</strong><p>Facility rules and damage responsibility accepted</p><span className={`user-booking-status user-status-${preview ? 'neutral' : 'warning'}`}>{preview ? 'Preview only · not submitted' : submittedBooking?.bookingStatus || 'Submitted'}</span></section>
         </article>
         <article className="user-booking-submitted-card user-booking-next-card">
           <h3>What happens next</h3>
@@ -347,6 +379,7 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
           <section><strong>2. Check your status</strong><p>Open My Bookings to see updates after staff reviews the request.</p></section>
           <section><strong>3. Payment follows approval</strong><p>Any applicable fee should be paid only after staff approval and verified through the campus cashier.</p></section>
           <p className="user-booking-payment-reminder">{preview ? 'This preview has not created a booking record.' : 'A booking is confirmed only after staff approval.'}</p>
+          {!preview && submittedBooking?.requiresAfterHoursApproval && <p className="user-booking-payment-reminder">This request includes after-hours use. Please secure a letter approved by the Campus Director. You do not need to upload it here; staff will review the schedule.</p>}
         </article>
       </div>
       <div className="user-booking-submitted-actions"><button type="button" className="user-back-button" onClick={onBack}>Back to Dashboard</button>{preview && <span className="user-booking-local-note">Local preview only · not saved as a booking</span>}</div>
@@ -390,7 +423,7 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
               const choices = extraAvailability[range.date] || []
               const setRange = (key, value) => setExtraSchedules(current => current.map((item, i) => i === index ? { ...item, [key]: value, ...(key === 'date' ? { facilityId: '', startTime: '', endTime: '' } : {}) } : item))
               return <div className="user-schedule-extra-row" key={`extra-${index}`}><label className="user-form-field"><span>Additional event date</span><input type="date" min={earliestBookingDate} value={range.date} onChange={event => { setRange('date', event.target.value); loadDateAvailability(event.target.value) }} required /></label><div className="user-form-field user-availability-field"><span>Available times</span><AvailabilityWindows date={range.date} facilities={choices} /></div><div className="user-form-two-col"><label className="user-form-field"><span>Start time</span><TimeInput12Hour value={range.startTime} onChange={value => setRange('startTime', value)} required /></label><label className="user-form-field"><span>End time</span><TimeInput12Hour value={range.endTime} onChange={value => setRange('endTime', value)} required /></label></div>{(choices[0]?.blocks || []).length > 0 && <aside className="user-field-help"><strong>Blocked times on this date</strong>{choices[0].blocks.map((block, blockIndex) => <p key={`${block.startTime}-${blockIndex}`}>{formatTime(block.startTime)}–{formatTime(block.endTime)}: {block.publicReason}{block.publicDescription ? ` — ${block.publicDescription}` : ''}</p>)}</aside>}<button type="button" className="admin-link-button" onClick={() => setExtraSchedules(current => current.filter((_, i) => i !== index))}>Remove date</button></div>
-            })}<button type="button" className="admin-link-button user-booking-add-button" disabled={extraSchedules.length >= 29} onClick={() => setExtraSchedules(current => [...current, { date: '', facilityId: '', startTime: '', endTime: '' }])}>Add another event date{extraSchedules.length >= 29 ? ' · 30 date limit reached' : ''}</button></div>}
+            })}<button type="button" className="admin-link-button user-booking-add-button" disabled={extraSchedules.length >= 29} onClick={() => setExtraSchedules(current => [...current, { date: '', facilityId: '', startTime: '', endTime: '' }])}><Icon name="fa-plus" /> Add another event date{extraSchedules.length >= 29 ? ' · 30 date limit reached' : ''}</button></div>}
             {!preview && <section className="user-booking-fields" aria-label="Optional setup access">
               <strong>Optional setup access</strong>
               {setupSchedules.map((range, index) => {
@@ -406,7 +439,7 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
                   <button type="button" className="admin-link-button" onClick={() => setSetupSchedules(current => current.filter((_, i) => i !== index))}>Remove setup time</button>
                 </div>
               })}
-              <button type="button" className="admin-link-button user-booking-add-button" onClick={() => setSetupSchedules(current => [...current, { date: '', facilityId: '', startTime: '', endTime: '' }])}>Add setup access</button>
+              <button type="button" className="admin-link-button user-booking-add-button" onClick={() => setSetupSchedules(current => [...current, { date: '', facilityId: '', startTime: '', endTime: '' }])}><Icon name="fa-plus" /> Add setup access</button>
             </section>}
           </div>
         </section>
@@ -436,7 +469,7 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
                   ? [...current.filter(item => !gymRequestOptions.includes(item)), type]
                   : [...current, type]
               })} /><span>{type === 'Others' ? 'Others (Please specify):' : type}</span>{type === 'Others' && requestTypes.includes('Others') && <input className="user-request-other-input" value={otherRequest} onChange={event => setOtherRequest(event.target.value)} aria-label="Specify other facility request" />}</label>)}</div>
-              <aside className="user-booking-facility-note"><strong>Facility selection note</strong><span>Air-conditioning is subject to campus assessment and will be confirmed separately after admin approval.</span></aside>
+              <aside className="user-booking-facility-note"><strong>Facility selection note</strong><span>Air-conditioning is subject to campus approval. Its use has no additional fee; for outsider bookings, the ₱400 per hour rate applies only if air-conditioning damage is reported and assessed.</span></aside>
             </section>
             <section className="user-booking-schedule-summary"><strong>{form.date ? `${new Date(`${form.date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · ${formatTime(form.startTime)}–${formatTime(form.endTime)} · ${durationLabel}` : 'Date and time not selected'}</strong><span>{availableSlots[0]?.facilityName || 'KALAMPUSAN Gym · CTU Argao'} · {[requestTypes.some(type => type.toLowerCase().includes('air-conditioning')) && 'Air-conditioning', requestTypes.some(type => type.toLowerCase().includes('sound system')) && 'Sound system', requestTypes.includes('Others') && otherRequest].filter(Boolean).join(' + ') || 'Gymnasium only'}</span>{['Organization / Department', 'Academic / School Activity'].includes(form.bookingFor) && accountType !== 'Outsider' && <b>School organization and academic bookings are free.</b>}{outsiderRateApplies && <b>₱15,000 per 4-hour block for each event date. Pay at the campus cashier only after staff approval.</b>}<small>Requests are reviewed by staff. Add each event date under this same booking request.</small></section>
           </div>
@@ -444,7 +477,7 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
       </section>}
 
       {step === 3 && <section className="user-booking-step-panel user-equipment-requisition-panel">
-        <header><h2>Gymnasium Equipment Requisition</h2><p>Specify requests needed. Damage or loss triggers accountability against the requesting organization.</p></header>
+        <header><h2>Gymnasium Equipment Requisition</h2><p>Specify requests needed. Report damage or loss; CTU-affiliated users are not charged, while outsider repair or replacement costs are assessed by campus staff.</p></header>
         <div className="user-equipment-table-wrap"><table className="user-equipment-table"><thead><tr><th>Equipment Item</th><th>Available Inventory</th><th>Quantity Requested</th></tr></thead><tbody>
           {equipmentRequisitionItems.map(item => <tr key={item.key}>
             <td><span className="user-equipment-table-item"><span className="user-equipment-table-icon"><Icon name={item.icon} /></span><strong>{item.label}</strong></span></td>
@@ -467,24 +500,28 @@ export default function BookingDetailsPage({ user, preview, onBack, onSubmitted,
           <article className="user-final-review-section"><h3>REQUESTER <button type="button" onClick={() => editBookingStep(2)}>Edit</button></h3><p>{requester.name} · {requester.classification}</p><p>Dept./Organization: {requester.organization === 'Other' ? organizationOther : requester.organization}</p><p>{requester.contactNumber} · {requester.address}</p></article>
           <article className="user-final-review-section"><h3>EQUIPMENT <button type="button" onClick={() => editBookingStep(3)}>Edit</button></h3><p>{equipmentRequisitionItems.filter(item => Number(equipment[item.key] || 0) > 0).map(item => `${equipment[item.key]} ${item.key === 'chairs' ? 'plastic chairs' : item.label.toLowerCase()}`).join(' · ') || 'No equipment requested'}</p>{equipment.soundSystem && <p>1 sound system · full sound system</p>}</article>
         </div>
-        <aside className="user-fee-review"><strong>{['Organization / Department', 'Academic / School Activity'].includes(form.bookingFor) && accountType !== 'Outsider' ? 'Academic booking' : outsiderRateApplies ? facultyPersonalUse ? 'Faculty / staff personal-use fee' : 'Outsider fee' : 'Personal-use fee review'}</strong><p>{['Organization / Department', 'Academic / School Activity'].includes(form.bookingFor) && accountType !== 'Outsider' ? 'School organization and academic activities are free.' : outsiderRateApplies ? `Estimated total: ₱${estimatedPersonalUseFee.toLocaleString()} for ${eventScheduleRows.length} event date${eventScheduleRows.length === 1 ? '' : 's'}. The deposit is 50% (₱${(estimatedPersonalUseFee / 2).toLocaleString()}); pay at the campus cashier only after staff approval.` : 'Personal-use fee, if any, is confirmed by staff during review.'}</p><small>For outsider and faculty personal-use bookings, each event date is billed in 4-hour blocks at ₱15,000 per block. The schedule itself can span multiple days. Each date is checked separately for availability.</small></aside>
+        {form.bookingFor === 'Organization / Department' && accountType !== 'Outsider' && !preview && <aside className="user-request-letter-download">
+          <div><strong>Organization / department request letter</strong><p>Download an editable letter prefilled with this event’s details. It does not submit or change your booking.</p></div>
+          <button type="button" disabled={requestLetterDownloading} onClick={downloadDraftRequestLetter}>{requestLetterDownloading ? 'Preparing letter…' : 'Download prefilled letter'}</button>
+        </aside>}
+        <aside className="user-fee-review"><strong>{['Organization / Department', 'Academic / School Activity'].includes(form.bookingFor) && accountType !== 'Outsider' ? 'Academic booking' : outsiderRateApplies ? facultyPersonalUse ? 'Faculty / staff personal-use fee' : 'Outsider fee' : 'Personal-use fee review'}</strong><p>{['Organization / Department', 'Academic / School Activity'].includes(form.bookingFor) && accountType !== 'Outsider' ? 'School organization and academic activities are free.' : outsiderRateApplies ? `Estimated total: ₱${estimatedPersonalUseFee.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} for ${eventScheduleRows.length} event date${eventScheduleRows.length === 1 ? '' : 's'}. The deposit is 50% (₱${(estimatedPersonalUseFee / 2).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}); pay at the campus cashier only after staff approval.` : 'Personal-use fee, if any, is confirmed by staff during review.'}</p><small>Outsider and faculty personal-use bookings are billed in 4-hour blocks at ₱15,000 per event date. Air-conditioning use has no additional fee. For outsider bookings, any air-conditioning damage charge is assessed only if damage is reported and is based on the ₱400 per hour damage rate. Any approved balance is due after the event. Each date is checked separately for availability.</small></aside>
       </section>}
 
       {step === 4 && showDisclosure && <section className="user-booking-step-panel user-booking-disclosure-panel">
         <header><h2>Facility disclosure & confidentiality acknowledgement</h2><p>Read and accept before submitting this request.</p></header>
         <div className="user-booking-disclosure-rules">
           <section><h3>Facility rules</h3><p>Use the approved schedule and facilities. Food and beverages are allowed inside the gymnasium. Keep the area clean, dispose of waste properly, and follow campus safety rules.</p></section>
-          <section><h3>Requester responsibilities</h3><p>Supervise attendees, care for facilities and equipment, report damage or incidents, and return equipment as arranged.</p></section>
-          <section><h3>Cancellation terms</h3><p>Contact the admin to request cancellation. Cancellation and refund terms follow confirmed campus policy; no refund is guaranteed by this form.</p></section>
-          <section><h3>School and personal booking fees</h3><p>Recognized school organization and academic program bookings are free and receive scheduling priority. The ₱15,000 per 4-hour block rate applies to outsider requests and faculty / staff personal-use requests. Pay at the campus cashier only after staff approval. Booking confirmation is not a receipt; staff issue a receipt after verifying payment.</p></section>
-          <section><h3>Confidentiality acknowledgement (draft)</h3><p>Keep non-public booking information, access or security details, and personal information received through this request private. Use that information only to coordinate the approved activity, share it only with people who need it for that purpose, and report any accidental disclosure to campus staff. The campus’s official NDA and privacy policies take precedence; this draft acknowledgement should be replaced with the approved campus wording before formal deployment.</p></section>
+          <section><h3>Requester responsibilities and damage costs</h3><p>Supervise attendees, care for the gym and its equipment, report damage or incidents immediately, and return equipment as arranged. CTU students, faculty, staff, and recognized organizations are not charged for damage. For outsider bookings, campus staff assess repair or replacement costs based on the damaged or missing item; any assessed charge is payable at the campus cashier.</p></section>
+          <section><h3>Cancellation terms</h3><p>You may cancel an approved booking from My Bookings. If a deposit has been verified, 50% of that deposit is retained and the remaining 50% is refunded by cheque. The cheque refund is recorded by campus staff after cancellation.</p></section>
+          <section><h3>School and personal booking fees</h3><p>Recognized school organization and academic program bookings are free and receive scheduling priority. The ₱15,000 per 4-hour block rate applies to outsider requests and faculty / staff personal-use requests. Air-conditioning use has no additional fee. For outsider bookings, the ₱400 per hour rate applies only if air-conditioning damage is reported and assessed. Pay at the campus cashier only after staff approval. Booking confirmation is not a receipt; staff issue a receipt after verifying payment.</p></section>
+          <section><h3>Privacy and information handling</h3><p>Use requester and event information only to coordinate this booking. Share booking details only with attendees or campus staff who need them for the activity. Keep access and security details private, and notify campus staff if information is shared accidentally. Official campus privacy policies take precedence.</p></section>
         </div>
-        <label className="user-booking-accept"><input type="checkbox" checked={acceptedRules} onChange={event => setAcceptedRules(event.target.checked)} /><span>I have read and accept the facility rules, responsibilities, confidentiality acknowledgement, and applicable cancellation and payment terms.</span></label>
-        <p className={`user-booking-disclosure-hint ${acceptedRules ? 'accepted' : ''}`}>{acceptedRules ? 'Disclosure and confidentiality acknowledgement accepted. You can submit this request.' : 'Accept the disclosure and confidentiality acknowledgement to enable submission.'}</p>
+        <label className="user-booking-accept"><input type="checkbox" checked={acceptedRules} onChange={event => setAcceptedRules(event.target.checked)} /><span>I have read and accept the facility rules, damage responsibility, privacy, cancellation, and payment terms.</span></label>
+        <p className={`user-booking-disclosure-hint ${acceptedRules ? 'accepted' : ''}`}>{acceptedRules ? 'Booking terms accepted. You can submit this request.' : 'Accept the booking terms to enable submission.'}</p>
       </section>}
 
       {notice && <p className="user-booking-notice" role="status">{notice}</p>}
-      <div className="user-booking-actions"><button type="button" className="user-back-button" onClick={goBack}>Back</button><button type="submit" className="user-next-button" disabled={submitting || (step === 4 && showDisclosure && !acceptedRules)}>{step === 4 && showDisclosure ? submitting ? 'Submitting…' : preview ? 'Finish Preview' : 'Submit Booking Request' : 'Next'} <Icon name={step === 4 && showDisclosure ? 'fa-check' : 'fa-arrow-right'} /></button></div>
+      <div className="user-booking-actions"><button type="button" className="user-back-button" onClick={goBack}>Back</button><button type="submit" className="user-next-button" disabled={submitting || (step === 4 && showDisclosure && !acceptedRules)}>{step === 4 && showDisclosure ? submitting ? 'Submitting…' : preview ? 'Finish Preview' : 'Submit Booking Request' : 'Next'}</button></div>
     </form>
   </div>
 }

@@ -44,12 +44,15 @@ if (!string.Equals(sqlConnection.InitialCatalog, "KalampusanDB", StringCompariso
 
 builder.Services.AddDbContext<KalampusanDbContext>(options => options.UseSqlServer(connectionString));
 builder.Services.AddSingleton<DevelopmentMailbox>();
+builder.Services.AddSingleton<AuthCodeRequestLimiter>();
 builder.Services.AddScoped<BookingDocumentService>();
+builder.Services.AddScoped<RequestLetterTemplateService>();
 builder.Services.AddScoped<IEmailSender, EmailSender>();
 builder.Services.AddHostedService<BookingDeadlineService>();
 builder.Services.AddHttpClient<GeminiAssistantService>(client => client.Timeout = TimeSpan.FromSeconds(25));
 builder.Services.AddCors(options => options.AddPolicy("frontend", policy => policy
     .WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:5173"])
+    .WithExposedHeaders("Retry-After")
     .AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 builder.Services.AddRateLimiter(options =>
 {
@@ -99,7 +102,11 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
                 return;
             }
             var db = context.HttpContext.RequestServices.GetRequiredService<KalampusanDbContext>();
-            if (!await db.Users.AnyAsync(user => user.UserId == id && user.AccountStatus == AccountStates.Active, context.HttpContext.RequestAborted))
+            var currentRole = await db.Users.AsNoTracking()
+                .Where(user => user.UserId == id && user.AccountStatus == AccountStates.Active)
+                .Select(user => user.Role.Name)
+                .SingleOrDefaultAsync(context.HttpContext.RequestAborted);
+            if (currentRole is null || !string.Equals(currentRole, context.Principal?.FindFirstValue(ClaimTypes.Role), StringComparison.Ordinal))
                 context.Fail("Account is not active.");
         }
     };
@@ -142,6 +149,7 @@ app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
 app.MapBookingEndpoints();
 app.MapAdminEndpoints();
 app.MapFeedbackEndpoints();
+app.MapDashboardHighlightEndpoints();
 app.MapSearchEndpoints();
 
 app.MapPost("/api/assistant/chat", async (AssistantChatRequest request, GeminiAssistantService assistant, CancellationToken ct) =>
@@ -224,10 +232,28 @@ app.MapPost("/api/admin/operators", async (CreateOperatorRequest request, Claims
         AccountStatus = AccountStates.Active,
         RoleId = operatorRole.RoleId
     };
+    await using var accountTransaction = await db.Database.BeginTransactionAsync(ct);
     db.Users.Add(account);
-    db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = "OperatorCreated", EntityName = "User", ActionDescription = $"Created operator account for {fullName} ({email})." });
-    try { await db.SaveChangesAsync(ct); }
-    catch (DbUpdateException) { return Results.Conflict(new { message = "An account was created for that email at the same time. Refresh the user list and try another address if needed." }); }
+    try
+    {
+        await db.SaveChangesAsync(ct);
+        db.AuditLogs.Add(new AuditLogRecord
+        {
+            UserId = adminId,
+            ActionType = "OperatorCreated",
+            EntityName = "User",
+            RecordId = account.UserId,
+            ActionDescription = $"Created operator account for {fullName} ({email}).",
+            ActionDate = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync(ct);
+        await accountTransaction.CommitAsync(ct);
+    }
+    catch (DbUpdateException)
+    {
+        await accountTransaction.RollbackAsync(ct);
+        return Results.Conflict(new { message = "An account was created for that email at the same time. Refresh the user list and try another address if needed." });
+    }
 
     return Results.Created($"/api/admin/users/{account.UserId}", new
     {
@@ -246,12 +272,16 @@ app.MapGet("/api/operator/active-member-count", async (KalampusanDbContext db, C
     Results.Ok(new { activeMembers = await db.Users.CountAsync(u => u.Role.Name == "Member" && u.AccountStatus == AccountStates.Active, ct) }))
     .RequireAuthorization(policy => policy.RequireRole("Operator", "Admin"));
 
+app.MapGet("/api/operator/active-user-count", async (KalampusanDbContext db, CancellationToken ct) =>
+    Results.Ok(new { activeUsers = await db.Users.CountAsync(user => user.AccountStatus == AccountStates.Active, ct) }))
+    .RequireAuthorization(policy => policy.RequireRole("Operator", "Admin"));
+
 var organizations = app.MapGroup("/api/organizations").WithTags("Organizations and Memberships")
     .RequireAuthorization(policy => policy.RequireRole("Member"));
 
 organizations.MapGet("", async (KalampusanDbContext db, CancellationToken ct) =>
     Results.Ok(await db.Organizations.AsNoTracking().OrderBy(item => item.OrganizationName)
-        .Select(item => new { organizationId = item.OrganizationId, organizationName = item.OrganizationName, hasAdviser = db.OrganizationAdviserAssignments.Any(assignment => assignment.OrganizationId == item.OrganizationId && assignment.Adviser.Role.Name == "Member" && assignment.Adviser.AccountType == "FacultyStaff" && assignment.Adviser.AccountStatus == AccountStates.Active) || (item.Adviser != null && item.Adviser.Role.Name == "Member" && item.Adviser.AccountType == "FacultyStaff" && item.Adviser.AccountStatus == AccountStates.Active) })
+        .Select(item => new { organizationId = item.OrganizationId, organizationName = item.OrganizationName, organizationScope = item.CollegeId == null ? "CampusWide" : "CollegeBased", collegeName = db.Colleges.Where(college => college.CollegeId == item.CollegeId).Select(college => college.CollegeName).FirstOrDefault(), hasAdviser = db.OrganizationAdviserAssignments.Any(assignment => assignment.OrganizationId == item.OrganizationId && assignment.Adviser.Role.Name == "Member" && assignment.Adviser.AccountType == "FacultyStaff" && assignment.Adviser.AccountStatus == AccountStates.Active) || (item.Adviser != null && item.Adviser.Role.Name == "Member" && item.Adviser.AccountType == "FacultyStaff" && item.Adviser.AccountStatus == AccountStates.Active) })
         .ToListAsync(ct)));
 
 organizations.MapGet("/mine", async (ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
@@ -344,7 +374,13 @@ organizations.MapPost("/{organizationId:int}/membership-requests", async (int or
         RequestedAtUtc = DateTime.UtcNow
     };
     db.OrganizationMemberships.Add(membership);
-    try { await db.SaveChangesAsync(ct); await membershipTransaction.CommitAsync(ct); }
+    try
+    {
+        await db.SaveChangesAsync(ct);
+        db.AuditLogs.Add(new AuditLogRecord { UserId = userId, ActionType = "OrganizationMembershipRequested", EntityName = "OrganizationMembership", RecordId = membership.MembershipRequestId, ActionDescription = $"Requested the {requestedRole} role for '{organization.OrganizationName}'." });
+        await db.SaveChangesAsync(ct);
+        await membershipTransaction.CommitAsync(ct);
+    }
     catch (DbUpdateException) { return Results.Conflict(new { message = "A pending organization request or active membership already exists for this student." }); }
     return Results.Created($"/api/organizations/mine", new { membership.MembershipRequestId, membership.OrganizationId, organizationName = organization.OrganizationName, membership.RequestedRole, membership.Status, membership.RequestedAtUtc });
 });
@@ -382,7 +418,13 @@ organizations.MapPost("/membership-requests", async (OrganizationMembershipByNam
 
     var membership = new OrganizationMembershipRecord { OrganizationId = organization.OrganizationId, StudentUserId = userId, RequestedRole = requestedRole, Status = OrganizationMembershipStates.Pending, RequestedAtUtc = DateTime.UtcNow };
     db.OrganizationMemberships.Add(membership);
-    try { await db.SaveChangesAsync(ct); await membershipTransaction.CommitAsync(ct); }
+    try
+    {
+        await db.SaveChangesAsync(ct);
+        db.AuditLogs.Add(new AuditLogRecord { UserId = userId, ActionType = "OrganizationMembershipRequested", EntityName = "OrganizationMembership", RecordId = membership.MembershipRequestId, ActionDescription = $"Requested the {requestedRole} role for '{organization.OrganizationName}'." });
+        await db.SaveChangesAsync(ct);
+        await membershipTransaction.CommitAsync(ct);
+    }
     catch (DbUpdateException) { return Results.Conflict(new { message = "A pending organization request or active membership already exists for this student." }); }
     return Results.Created("/api/organizations/mine", new { membership.MembershipRequestId, membership.OrganizationId, organizationName = organization.OrganizationName, membership.RequestedRole, membership.Status, membership.RequestedAtUtc });
 });
@@ -434,6 +476,7 @@ organizations.MapPost("/adviser/requests/{requestId:int}/decision", async (int r
     membership.ReviewedByUserId = adviserId;
     membership.ReviewedAtUtc = DateTime.UtcNow;
     membership.AdviserNote = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
+    db.AuditLogs.Add(new AuditLogRecord { UserId = adviserId, ActionType = "OrganizationMembershipReviewed", EntityName = "OrganizationMembership", RecordId = membership.MembershipRequestId, ActionDescription = $"{(decision == "approve" ? "Approved" : "Rejected")} {membership.Student.FullName}'s {membership.RequestedRole} request for '{membership.Organization.OrganizationName}'." });
     try { await db.SaveChangesAsync(ct); await membershipTransaction.CommitAsync(ct); }
     catch (DbUpdateException) { return Results.Conflict(new { message = "The change conflicts with another active membership. Refresh and review the request again." }); }
     return Results.Ok(new { membership.MembershipRequestId, membership.Status, membership.ReviewedAtUtc });
@@ -465,6 +508,7 @@ app.MapGet("/api/admin/organizations", async (KalampusanDbContext db, Cancellati
         return new
         {
             organizationId = item.OrganizationId, organizationName = item.OrganizationName, item.CollegeId, item.collegeName,
+            organizationScope = item.CollegeId.HasValue ? "CollegeBased" : "CampusWide",
             adviserUserIds = assigned.Select(assignment => assignment.userId).ToArray(),
             adviserNames = assigned.Select(assignment => assignment.fullName).ToArray(),
             advisers = assigned,
@@ -535,15 +579,22 @@ app.MapPost("/api/admin/organizations", async (CreateOrganizationRequest request
     var errors = Validate(request);
     if (errors is not null) return Results.ValidationProblem(errors);
     var name = request.OrganizationName.Trim();
+    var scope = request.OrganizationScope?.Trim();
+    if (scope is not ("CollegeBased" or "CampusWide"))
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["organizationScope"] = ["Choose college-based or campus-wide."] });
+    if (scope == "CollegeBased" && request.CollegeId is null)
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["collegeId"] = ["Choose a college for a college-based organization."] });
+    if (scope == "CampusWide" && request.CollegeId is not null)
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["collegeId"] = ["Campus-wide organizations must not be assigned to a college."] });
     if (await db.Organizations.AnyAsync(item => item.OrganizationName.ToUpper() == name.ToUpper(), ct))
         return Results.Conflict(new { message = "An organization with that name is already in the catalog." });
-    if (!await db.Colleges.AnyAsync(item => item.CollegeId == request.CollegeId, ct)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["collegeId"] = ["Select a college in the catalog."] });
+    if (scope == "CollegeBased" && !await db.Colleges.AnyAsync(item => item.CollegeId == request.CollegeId, ct)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["collegeId"] = ["Select a college in the catalog."] });
     var organization = new OrganizationRecord { OrganizationName = name, CollegeId = request.CollegeId };
     db.Organizations.Add(organization);
-    db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = "OrganizationCreated", EntityName = "Organization", ActionDescription = $"Added organization '{name}' to college #{request.CollegeId}." });
+    db.AuditLogs.Add(new AuditLogRecord { UserId = adminId, ActionType = "OrganizationCreated", EntityName = "Organization", ActionDescription = scope == "CampusWide" ? $"Added campus-wide organization '{name}'." : $"Added organization '{name}' to college #{request.CollegeId}." });
     try { await db.SaveChangesAsync(ct); }
     catch (DbUpdateException) { return Results.Conflict(new { message = "An organization with that name was just added. Refresh the list." }); }
-    return Results.Created($"/api/admin/organizations/{organization.OrganizationId}", new { organizationId = organization.OrganizationId, organizationName = organization.OrganizationName, adviserUserId = (int?)null, adviserName = (string?)null });
+    return Results.Created($"/api/admin/organizations/{organization.OrganizationId}", new { organizationId = organization.OrganizationId, organizationName = organization.OrganizationName, organizationScope = scope, collegeId = organization.CollegeId, adviserUserId = (int?)null, adviserName = (string?)null });
 }).RequireAuthorization(policy => policy.RequireRole("Admin"));
 
 app.MapPut("/api/admin/organizations/{organizationId:int}/advisers", async (int organizationId, AssignOrganizationAdvisersRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
@@ -585,7 +636,7 @@ app.MapPut("/api/admin/organizations/{organizationId:int}/advisers", async (int 
 
 var auth = app.MapGroup("/api/auth").WithTags("Authentication").RequireRateLimiting("auth");
 
-auth.MapPost("/register", async (RegisterRequest request, KalampusanDbContext db, IEmailSender mailer, CancellationToken ct) =>
+auth.MapPost("/register", async (RegisterRequest request, KalampusanDbContext db, IEmailSender mailer, AuthCodeRequestLimiter codeLimiter, HttpContext http, CancellationToken ct) =>
 {
     var errors = Validate(request);
     if (errors is not null) return Results.ValidationProblem(errors);
@@ -601,8 +652,12 @@ auth.MapPost("/register", async (RegisterRequest request, KalampusanDbContext db
     var facultyStaffId = string.IsNullOrWhiteSpace(request.FacultyStaffId) ? null : request.FacultyStaffId.Trim();
     if (type == "Student" && studentId is null)
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["studentId"] = ["Student ID is required for student accounts."] });
+    if (studentId is not null && !System.Text.RegularExpressions.Regex.IsMatch(studentId, @"^[0-9]{7}$"))
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["studentId"] = ["Enter a 7-digit student ID using numbers only."] });
     if (type != "Student" && studentId is not null)
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["studentId"] = ["Only student accounts can use a student ID."] });
+    if (facultyStaffId is not null && !System.Text.RegularExpressions.Regex.IsMatch(facultyStaffId, @"^[0-9]+$"))
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["facultyStaffId"] = ["Use numbers only for the faculty/staff ID."] });
     if (studentId is not null && await db.Users.AnyAsync(u => u.StudentId == studentId, ct))
         return Results.Conflict(new { message = "That student ID is already registered." });
     if (facultyStaffId is not null && await db.Users.AnyAsync(u => u.FacultyStaffId == facultyStaffId, ct))
@@ -617,6 +672,9 @@ auth.MapPost("/register", async (RegisterRequest request, KalampusanDbContext db
     var memberRole = await db.Roles.SingleOrDefaultAsync(role => role.Name == "Member", ct);
     if (memberRole is null)
         return Results.Problem("The Member role is not configured in the database yet.", statusCode: 503);
+
+    if (!codeLimiter.TryRecordRequest(email, TokenKinds.EmailVerification, out var retryAfter))
+        return CodeRequestRateLimited(http, retryAfter);
 
     var user = new User
     {
@@ -633,19 +691,25 @@ auth.MapPost("/register", async (RegisterRequest request, KalampusanDbContext db
         RoleId = memberRole.RoleId,
         TermsAcceptedAtUtc = DateTime.UtcNow
     };
+    await using var registrationTransaction = await db.Database.BeginTransactionAsync(ct);
     db.Users.Add(user);
     await db.SaveChangesAsync(ct);
+    db.AuditLogs.Add(new AuditLogRecord { UserId = user.UserId, ActionType = "AccountRegistered", EntityName = "User", RecordId = user.UserId, ActionDescription = "Created an account pending email verification.", ActionDate = DateTime.UtcNow });
+    await db.SaveChangesAsync(ct);
+    await registrationTransaction.CommitAsync(ct);
     var code = await CreateCodeAsync(db, user, TokenKinds.EmailVerification, ct);
     try { await mailer.SendCodeAsync(user.Email, user.FullName, "verify", code, ct); }
     catch (Exception) { return Results.Problem("We could not send the verification email right now. Please request another code shortly.", statusCode: 503); }
     return Results.Ok(new { message = "If this email can be registered, a verification code will be sent shortly." });
 });
 
-auth.MapPost("/resend-verification", async (EmailRequest request, KalampusanDbContext db, IEmailSender mailer, CancellationToken ct) =>
+auth.MapPost("/resend-verification", async (EmailRequest request, KalampusanDbContext db, IEmailSender mailer, AuthCodeRequestLimiter codeLimiter, HttpContext http, CancellationToken ct) =>
 {
     var errors = Validate(request);
     if (errors is not null) return Results.ValidationProblem(errors);
     var normalized = request.Email.Trim().ToUpperInvariant();
+    if (!codeLimiter.TryRecordRequest(normalized, TokenKinds.EmailVerification, out var retryAfter))
+        return CodeRequestRateLimited(http, retryAfter);
     var user = await db.Users.SingleOrDefaultAsync(u => u.Email.ToUpper() == normalized && u.AccountStatus == AccountStates.PendingVerification, ct);
     if (user is not null)
     {
@@ -670,6 +734,7 @@ auth.MapPost("/verify-email", async (VerifyEmailRequest request, KalampusanDbCon
     user.AccountStatus = AccountStates.Active;
     user.EmailVerifiedAtUtc = DateTime.UtcNow;
     user.UpdatedAtUtc = DateTime.UtcNow;
+    db.AuditLogs.Add(new AuditLogRecord { UserId = user.UserId, ActionType = "EmailVerified", EntityName = "User", RecordId = user.UserId, ActionDescription = "Verified the account email address.", ActionDate = DateTime.UtcNow });
     await db.SaveChangesAsync(ct);
     return Results.Ok(new { message = "Your email is verified. You can now sign in." });
 });
@@ -737,8 +802,7 @@ auth.MapPost("/logout", async (HttpContext http, KalampusanDbContext db, Cancell
         if (session is not null)
         {
             session.RevokedAtUtc = DateTime.UtcNow;
-            if (session.User.Role.Name == "Admin")
-                db.AuditLogs.Add(new AuditLogRecord { UserId = session.UserId, ActionType = "LogoutSucceeded", EntityName = "User", RecordId = session.UserId, ActionDescription = "Administrator signed out.", IPAddress = http.Connection.RemoteIpAddress?.ToString(), ActionDate = DateTime.UtcNow });
+            db.AuditLogs.Add(new AuditLogRecord { UserId = session.UserId, ActionType = "LogoutSucceeded", EntityName = "User", RecordId = session.UserId, ActionDescription = $"{session.User.Role.Name} account signed out.", IPAddress = http.Connection.RemoteIpAddress?.ToString(), ActionDate = DateTime.UtcNow });
             await db.SaveChangesAsync(ct);
         }
     }
@@ -768,6 +832,7 @@ auth.MapPost("/change-password", async (ChangePasswordRequest request, ClaimsPri
     if (request.CurrentPassword == request.NewPassword) return Results.ValidationProblem(new Dictionary<string, string[]> { ["newPassword"] = ["Choose a password different from your current one."] });
     user.PasswordHash = HashPassword(request.NewPassword);
     user.UpdatedAtUtc = DateTime.UtcNow;
+    db.AuditLogs.Add(new AuditLogRecord { UserId = id, ActionType = "PasswordChanged", EntityName = "User", RecordId = id, ActionDescription = "Changed the account password.", ActionDate = DateTime.UtcNow });
     await db.SaveChangesAsync(ct);
     return Results.Ok(new { message = "Your password has been changed." });
 }).RequireAuthorization();
@@ -784,11 +849,22 @@ auth.MapPost("/profile", async (UpdateProfileRequest request, ClaimsPrincipal pr
     if (!int.TryParse(userId, out var id)) return Results.Unauthorized();
     var user = await db.Users.SingleOrDefaultAsync(item => item.UserId == id && item.AccountStatus == AccountStates.Active, ct);
     if (user is null) return Results.Unauthorized();
+    var changedFields = new List<string>();
+    if (user.FullName != request.FullName.Trim()) changedFields.Add("full name");
+    var address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim();
+    if (user.Address != address) changedFields.Add("address");
+    var contactNumber = string.IsNullOrWhiteSpace(request.ContactNumber) ? null : request.ContactNumber.Trim();
+    if (user.ContactNumber != contactNumber) changedFields.Add("contact number");
+    var programDepartment = user.ProgramDepartment;
+    if (user.AccountType != "Outsider") programDepartment = string.IsNullOrWhiteSpace(request.ProgramDepartment) ? null : request.ProgramDepartment.Trim();
+    if (user.ProgramDepartment != programDepartment) changedFields.Add("program or department");
     user.FullName = request.FullName.Trim();
-    user.Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim();
-    user.ContactNumber = string.IsNullOrWhiteSpace(request.ContactNumber) ? null : request.ContactNumber.Trim();
-    if (user.AccountType != "Outsider") user.ProgramDepartment = string.IsNullOrWhiteSpace(request.ProgramDepartment) ? null : request.ProgramDepartment.Trim();
+    user.Address = address;
+    user.ContactNumber = contactNumber;
+    if (user.AccountType != "Outsider") user.ProgramDepartment = programDepartment;
     user.UpdatedAtUtc = DateTime.UtcNow;
+    if (changedFields.Count > 0)
+        db.AuditLogs.Add(new AuditLogRecord { UserId = id, ActionType = "ProfileUpdated", EntityName = "User", RecordId = id, ActionDescription = $"Updated profile fields: {string.Join(", ", changedFields)}.", ActionDate = DateTime.UtcNow });
     await db.SaveChangesAsync(ct);
     return Results.Ok(new { fullName = user.FullName, address = user.Address, contactNumber = user.ContactNumber, programDepartment = user.ProgramDepartment, updatedAtUtc = user.UpdatedAtUtc });
 }).RequireAuthorization();
@@ -818,8 +894,12 @@ auth.MapPut("/profile/preferences", async (UpdateNotificationPreferencesRequest 
     if (!TryGetUserId(principal, out var id)) return (IResult)Results.Unauthorized();
     var user = await db.Users.SingleOrDefaultAsync(item => item.UserId == id && item.AccountStatus == AccountStates.Active, ct);
     if (user is null) return Results.Unauthorized();
-    user.NotificationPreferencesJson = System.Text.Json.JsonSerializer.Serialize(request);
+    var preferencesJson = System.Text.Json.JsonSerializer.Serialize(request);
+    var preferencesChanged = user.NotificationPreferencesJson != preferencesJson;
+    user.NotificationPreferencesJson = preferencesJson;
     user.UpdatedAtUtc = DateTime.UtcNow;
+    if (preferencesChanged)
+        db.AuditLogs.Add(new AuditLogRecord { UserId = id, ActionType = "NotificationPreferencesUpdated", EntityName = "User", RecordId = id, ActionDescription = "Updated notification preferences.", ActionDate = DateTime.UtcNow });
     await db.SaveChangesAsync(ct);
     return Results.Ok(new { configured = true, preferences = request });
 }).RequireAuthorization();
@@ -844,6 +924,7 @@ auth.MapPost("/profile/photo", async (UpdateProfilePhotoRequest request, ClaimsP
     var previousPath = user.ProfilePhotoPath;
     user.ProfilePhotoPath = Path.Combine("uploads", "profile-photos", filename).Replace('\\', '/');
     user.UpdatedAtUtc = DateTime.UtcNow;
+    db.AuditLogs.Add(new AuditLogRecord { UserId = id, ActionType = "ProfilePhotoUpdated", EntityName = "User", RecordId = id, ActionDescription = "Updated the profile photo.", ActionDate = DateTime.UtcNow });
     try { await db.SaveChangesAsync(ct); }
     catch { File.Delete(path); throw; }
     if (!string.IsNullOrWhiteSpace(previousPath))
@@ -865,11 +946,13 @@ auth.MapGet("/profile/photo", async (ClaimsPrincipal principal, KalampusanDbCont
     return File.Exists(path) ? (IResult)Results.File(await File.ReadAllBytesAsync(path, ct), "image/jpeg") : Results.NoContent();
 }).RequireAuthorization();
 
-auth.MapPost("/forgot-password", async (EmailRequest request, KalampusanDbContext db, IEmailSender mailer, CancellationToken ct) =>
+auth.MapPost("/forgot-password", async (EmailRequest request, KalampusanDbContext db, IEmailSender mailer, AuthCodeRequestLimiter codeLimiter, HttpContext http, CancellationToken ct) =>
 {
     var errors = Validate(request);
     if (errors is not null) return Results.ValidationProblem(errors);
     var normalized = request.Email.Trim().ToUpperInvariant();
+    if (!codeLimiter.TryRecordRequest(normalized, TokenKinds.PasswordReset, out var retryAfter))
+        return CodeRequestRateLimited(http, retryAfter);
     var user = await db.Users.SingleOrDefaultAsync(u => u.Email.ToUpper() == normalized && u.AccountStatus == AccountStates.Active, ct);
     if (user is not null)
     {
@@ -904,6 +987,7 @@ auth.MapPost("/reset-password", async (ResetPasswordRequest request, KalampusanD
     token.UsedAtUtc = DateTime.UtcNow;
     token.User.PasswordHash = HashPassword(request.Password);
     token.User.UpdatedAtUtc = DateTime.UtcNow;
+    db.AuditLogs.Add(new AuditLogRecord { UserId = token.UserId, ActionType = "PasswordResetCompleted", EntityName = "User", RecordId = token.UserId, ActionDescription = "Reset the account password using the password recovery flow.", ActionDate = DateTime.UtcNow });
     foreach (var session in await db.UserSessions.Where(s => s.UserId == token.UserId && s.RevokedAtUtc == null).ToListAsync(ct)) session.RevokedAtUtc = DateTime.UtcNow;
     await db.SaveChangesAsync(ct);
     return Results.Ok(new { message = "Your password has been changed. You can now sign in." });
@@ -912,12 +996,23 @@ auth.MapPost("/reset-password", async (ResetPasswordRequest request, KalampusanD
 if (app.Environment.IsDevelopment())
 {
     auth.MapGet("/development-mailbox/status", (IConfiguration configuration) =>
-        Results.Ok(new { enabled = configuration.GetValue("Email:UseDevelopmentMailbox", true) }));
-    auth.MapGet("/development-mailbox", (string email, DevelopmentMailbox mailbox) => Results.Ok(mailbox.For(email)))
+        Results.Ok(new { enabled = IsDevelopmentMailboxEnabled(configuration) }));
+    auth.MapGet("/development-mailbox", (string email, DevelopmentMailbox mailbox, IConfiguration configuration) =>
+    {
+        if (!IsDevelopmentMailboxEnabled(configuration)) return Results.NotFound();
+        return Results.Ok(mailbox.For(email));
+    })
         .WithDescription("Development only. Shows recent verification/reset codes for local testing.");
 }
 
 app.Run();
+
+static bool IsDevelopmentMailboxEnabled(IConfiguration configuration) =>
+    configuration.GetValue("Email:UseDevelopmentMailbox", true)
+    && string.IsNullOrWhiteSpace(configuration["Email:SmtpHost"])
+    && string.IsNullOrWhiteSpace(configuration["Email:From"])
+    && string.IsNullOrWhiteSpace(configuration["Email:Username"])
+    && string.IsNullOrWhiteSpace(configuration["Email:Password"]);
 
 static Dictionary<string, string[]>? Validate<T>(T value)
 {
@@ -952,11 +1047,19 @@ static bool VerifyPassword(string password, string hash)
 
 static string HashToken(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 
+static IResult CodeRequestRateLimited(HttpContext http, TimeSpan retryAfter)
+{
+    var seconds = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+    http.Response.Headers.RetryAfter = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    var minutes = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalMinutes));
+    return Results.Json(new { message = $"Too many code requests. Please wait {minutes} minute{(minutes == 1 ? "" : "s")} before requesting another code." }, statusCode: StatusCodes.Status429TooManyRequests);
+}
+
 static async Task<string> CreateCodeAsync(KalampusanDbContext db, User user, string kind, CancellationToken ct)
 {
     foreach (var previous in await db.UserTokens.Where(t => t.UserId == user.UserId && t.TokenType == kind && t.UsedAtUtc == null).ToListAsync(ct)) previous.UsedAtUtc = DateTime.UtcNow;
     var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
-    db.UserTokens.Add(new UserToken { UserId = user.UserId, TokenType = kind, TokenHash = HashToken(code), ExpiresAtUtc = DateTime.UtcNow.AddMinutes(10) });
+    db.UserTokens.Add(new UserToken { UserId = user.UserId, TokenType = kind, TokenHash = HashToken(code), ExpiresAtUtc = DateTime.UtcNow.AddMinutes(5) });
     await db.SaveChangesAsync(ct);
     return code;
 }

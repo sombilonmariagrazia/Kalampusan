@@ -6,22 +6,16 @@ export default function LoadingPage() {
     <main className="kal-loading-screen">
       <div className="loading-content">
         <img
-          src="/images/kalampusan-logo.png"
+          src="/images/kalampusan-logo-optimized.webp"
           alt="KALAMPUSAN Logo"
           className="loading-logo"
+          width="280"
+          height="250"
           fetchPriority="high"
           decoding="async"
         />
 
-        <div
-          className="loading-meter"
-          role="progressbar"
-          aria-label="Loading KALAMPUSAN"
-        >
-          <div className="loading-meter-fill" />
-        </div>
-
-        <p className="loading-label">Loading...</p>
+        <p className="loading-label" role="status">Loading...</p>
       </div>
     </main>
   );

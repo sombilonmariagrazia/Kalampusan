@@ -1,0 +1,25 @@
+{"id":"sh/1cj2d8b6","text":"ASP.NET Core API connects the system","position":{"left":57.6,"top":43.2,"width":1164.48,"height":91.2},"style":{"fontSize":48,"typeface":"Cambria","color":"#17261E","bold":true,"alignment":"left"}}
+{"id":"sh/0ba143al","position":{"left":57.6,"top":182.4,"width":288,"height":211.2}}
+{"id":"sh/rm1k7yt4","text":"Web frontend","position":{"left":81.6,"top":201.6,"width":240,"height":48},"style":{"fontSize":26.67,"typeface":"Calibri","color":"#17261E","bold":true,"alignment":"left"}}
+{"id":"sh/ql8jytsj","text":"Member, Admin and Operator portals built with Vite","position":{"left":81.6,"top":254.4,"width":240,"height":124.8},"style":{"fontSize":21.33,"typeface":"Calibri","color":"#5F7168","alignment":"left"}}
+{"id":"sh/doj29oba","position":{"left":441.6,"top":182.4,"width":393.6,"height":211.2}}
+{"id":"sh/sna103ap","text":"ASP.NET Core REST API","position":{"left":465.6,"top":201.6,"width":345.6,"height":48},"style":{"fontSize":26.67,"typeface":"Calibri","color":"#FFFFFF","bold":true,"alignment":"left"}}
+{"id":"sh/3ihk3et8","text":"Built on .NET 8\nRole-checked routes handle sign-in, booking rules, conflict checks, deposits and notices.","position":{"left":465.6,"top":254.4,"width":345.6,"height":124.8},"style":{"fontSize":21.33,"typeface":"Calibri","color":"#FFFFFF","alignment":"left"}}
+{"id":"sh/ih8ju9sn","position":{"left":931.2,"top":182.4,"width":290.88,"height":211.2}}
+{"id":"sh/kbm987y5","text":"SQL Server","position":{"left":955.2,"top":201.6,"width":242.88,"height":48},"style":{"fontSize":26.67,"typeface":"Calibri","color":"#17261E","bold":true,"alignment":"left"}}
+{"id":"sh/5cva1cfq","text":"Bookings, users, schedules, audit logs","position":{"left":955.2,"top":254.4,"width":242.88,"height":124.8},"style":{"fontSize":21.33,"typeface":"Calibri","color":"#5F7168","alignment":"left"}}
+{"id":"sh/i94r6xgz","position":{"left":350.4,"top":288,"width":86.4,"height":0}}
+{"id":"sh/jadsz2xk","position":{"left":840,"top":288,"width":86.4,"height":0}}
+{"id":"sh/w72947yt","text":"HTTP /api","position":{"left":340.8,"top":240,"width":105.6,"height":33.6},"style":{"fontSize":16,"typeface":"Calibri","color":"#5F7168","alignment":"center"}}
+{"id":"sh/x8vaxsfe","text":"Queries","position":{"left":830.4,"top":240,"width":105.6,"height":33.6},"style":{"fontSize":16,"typeface":"Calibri","color":"#5F7168","alignment":"center"}}
+{"id":"sh/a5kr2xg3","position":{"left":484.8,"top":398.4,"width":0,"height":67.2}}
+{"id":"sh/v6tsv2xo","position":{"left":792,"top":398.4,"width":0,"height":67.2}}
+{"id":"sh/g36tgryd","position":{"left":345.6,"top":470.4,"width":278.4,"height":163.2}}
+{"id":"sh/h4fa9wfy","text":"Google Gemini","position":{"left":369.6,"top":489.6,"width":230.4,"height":48},"style":{"fontSize":26.67,"typeface":"Calibri","color":"#17261E","bold":true,"alignment":"left"}}
+{"id":"sh/p0batw72","text":"Powers the booking assistant","position":{"left":369.6,"top":542.4,"width":230.4,"height":76.8},"style":{"fontSize":21.33,"typeface":"Calibri","color":"#5F7168","alignment":"left"}}
+{"id":"sh/oz29krqh","position":{"left":652.8,"top":470.4,"width":278.4,"height":163.2}}
+{"id":"sh/3ytsrmpw","text":"SMTP email","position":{"left":676.8,"top":489.6,"width":230.4,"height":48},"style":{"fontSize":26.67,"typeface":"Calibri","color":"#17261E","bold":true,"alignment":"left"}}
+{"id":"sh/2xkrih8b","text":"Codes, confirmations, reminders","position":{"left":676.8,"top":542.4,"width":230.4,"height":76.8},"style":{"fontSize":21.33,"typeface":"Calibri","color":"#5F7168","alignment":"left"}}
+{"id":"sh/1wbapc7q","text":"No payment gateway\nDeposits are paid at the cashier and verified in the app.","position":{"left":57.6,"top":470.4,"width":268.8,"height":163.2},"style":{"fontSize":21.33,"typeface":"Calibri","color":"#17261E","bold":true,"alignment":"left"}}
+{"id":"sh/gv29g7q5","text":"Swagger UI\nInteractive API docs while the server runs in development.","position":{"left":955.2,"top":470.4,"width":266.88,"height":163.2},"style":{"fontSize":21.33,"typeface":"Calibri","color":"#17261E","bold":true,"alignment":"left"}}
+{"id":"sh/fu9sn2p0","text":"4","position":{"left":1171.2,"top":672,"width":50.88,"height":28.8},"style":{"fontSize":13.33,"typeface":"Calibri","color":"#5F7168","alignment":"right"}}

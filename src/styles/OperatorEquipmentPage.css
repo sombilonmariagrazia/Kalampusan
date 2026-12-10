@@ -1,35 +1,911 @@
-.workspace-role-operator .operator-equipment-panel { min-width: 0; margin-bottom: 20px; overflow: hidden; }
-.workspace-role-operator .operator-equipment-table-scroll { width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
-.workspace-role-operator .operator-equipment-inventory-table { min-width: 650px; table-layout: fixed; }
-.workspace-role-operator .operator-equipment-inventory-table th:nth-child(1), .workspace-role-operator .operator-equipment-inventory-table td:nth-child(1) { width: 42%; }
-.workspace-role-operator .operator-equipment-inventory-table th:nth-child(2), .workspace-role-operator .operator-equipment-inventory-table td:nth-child(2) { width: 16%; }
-.workspace-role-operator .operator-equipment-inventory-table th:nth-child(3), .workspace-role-operator .operator-equipment-inventory-table td:nth-child(3) { width: 21%; }
-.workspace-role-operator .operator-equipment-inventory-table th:nth-child(4), .workspace-role-operator .operator-equipment-inventory-table td:nth-child(4) { width: 21%; }
-.workspace-role-operator .operator-equipment-requests-table { min-width: 980px; table-layout: fixed; }
-.workspace-role-operator .operator-equipment-requests-table th:nth-child(1), .workspace-role-operator .operator-equipment-requests-table td:nth-child(1) { width: 22%; }
-.workspace-role-operator .operator-equipment-requests-table th:nth-child(2), .workspace-role-operator .operator-equipment-requests-table td:nth-child(2) { width: 13%; }
-.workspace-role-operator .operator-equipment-requests-table th:nth-child(3), .workspace-role-operator .operator-equipment-requests-table td:nth-child(3) { width: 18%; }
-.workspace-role-operator .operator-equipment-requests-table th:nth-child(4), .workspace-role-operator .operator-equipment-requests-table td:nth-child(4) { width: 11%; }
-.workspace-role-operator .operator-equipment-requests-table th:nth-child(5), .workspace-role-operator .operator-equipment-requests-table td:nth-child(5) { width: 22%; }
-.workspace-role-operator .operator-equipment-requests-table th:nth-child(6), .workspace-role-operator .operator-equipment-requests-table td:nth-child(6) { width: 14%; }
-.workspace-role-operator .operator-equipment-table-scroll:focus-visible { outline: 2px solid #176b4d; outline-offset: -2px; }
-.workspace-role-operator .operator-equipment-fulfillment-list { display: grid; padding: 0 20px 8px; }
-.workspace-role-operator .operator-equipment-fulfillment-row { min-width: 0; padding: 18px 0; border-bottom: 1px solid #e6ede8; }
-.workspace-role-operator .operator-equipment-fulfillment-row:last-child { border-bottom: 0; }
-.workspace-role-operator .operator-equipment-fulfillment-row > div { display: grid; min-width: 0; width: 100%; gap: 12px; }
-.workspace-role-operator .operator-equipment-fulfillment-row > div > strong { color: #344239; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
-.workspace-role-operator .operator-equipment-fulfillment-row > div > small { color: #748078; font-size: 12px; line-height: 1.4; }
-.workspace-role-operator .operator-equipment-fulfillment-row .user-form-two-col { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.workspace-role-operator .operator-equipment-fulfillment-row .user-form-two-col > label { display: grid; min-width: 0; gap: 5px; color: #44544a; font-size: 12px; font-weight: 600; }
-.workspace-role-operator .operator-equipment-fulfillment-row input, .workspace-role-operator .operator-equipment-fulfillment-row select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 42px; padding: 8px 10px; border: 1px solid #d8e0da; border-radius: 7px; color: #344239; background: #fff; font: inherit; }
-.workspace-role-operator .operator-equipment-fulfillment-row .workspace-secondary-button { min-height: 42px; align-self: end; }
-@media (max-width: 760px) {
-  .workspace-role-operator .operator-equipment-table-scroll { margin-inline: 0; }
-  .workspace-role-operator .operator-equipment-fulfillment-list { padding-inline: 16px; }
-  .workspace-role-operator .operator-equipment-fulfillment-row .user-form-two-col { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.workspace-role-operator .operator-equipment-page {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
 }
+
+.workspace-role-operator .operator-equipment-page-intro {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0;
+}
+
+.workspace-role-operator .operator-equipment-page-intro p {
+  min-width: 0;
+  margin: 0;
+  line-height: 1.45;
+}
+
+.workspace-role-operator .operator-equipment-page-intro .refresh-icon-button {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+}
+
+.workspace-role-operator .operator-equipment-panel {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+}
+
+.workspace-role-operator .operator-equipment-panel .workspace-panel-heading {
+  min-height: 62px;
+  padding: 12px 16px;
+}
+
+.workspace-role-operator .operator-equipment-panel > .workspace-panel-heading > div:first-child {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.workspace-role-operator .operator-equipment-add-open {
+  min-height: 44px;
+  flex: 0 0 auto;
+}
+
+.workspace-role-operator .operator-equipment-panel .workspace-panel-heading h2 {
+  align-items: center;
+  gap: 8px;
+}
+
+.workspace-role-operator .operator-equipment-panel .workspace-count {
+  flex: 0 0 auto;
+  line-height: 1.2;
+}
+
+.workspace-role-operator .operator-equipment-panel .workspace-panel-heading p {
+  line-height: 1.4;
+}
+
+.workspace-role-operator .operator-equipment-panel .operator-equipment-table-scroll {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0 16px 16px;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+
+.workspace-role-operator .operator-equipment-panel .operator-equipment-table-scroll:focus-visible {
+  outline: 2px solid #176b4d;
+  outline-offset: -2px;
+}
+
+.workspace-role-operator .operator-equipment-panel .operator-equipment-inventory-table,
+.workspace-role-operator .operator-equipment-panel .operator-equipment-requests-table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.workspace-role-operator .operator-equipment-panel .operator-equipment-inventory-table {
+  min-width: 780px;
+}
+
+.workspace-role-operator .operator-equipment-inventory-update {
+  box-sizing: border-box;
+  display: inline-flex;
+  width: auto;
+  min-width: 0;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  border-radius: 7px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.workspace-role-operator .operator-equipment-inventory-table th:last-child,
+.workspace-role-operator .operator-equipment-inventory-table td:last-child {
+  text-align: center;
+}
+
+.workspace-role-operator .operator-equipment-panel .operator-equipment-requests-table {
+  min-width: 930px;
+}
+
+.workspace-role-operator .operator-equipment-panel .operator-equipment-inventory-table th,
+.workspace-role-operator .operator-equipment-panel .operator-equipment-inventory-table td,
+.workspace-role-operator .operator-equipment-panel .operator-equipment-requests-table th,
+.workspace-role-operator .operator-equipment-panel .operator-equipment-requests-table td {
+  height: 72px;
+  padding: 12px 10px;
+  vertical-align: middle;
+}
+
+.workspace-role-operator .operator-equipment-panel .operator-equipment-inventory-table th:nth-child(1),
+.workspace-role-operator .operator-equipment-panel .operator-equipment-inventory-table td:nth-child(1) { width: 36%; }
+.workspace-role-operator .operator-equipment-panel .operator-equipment-inventory-table th:nth-child(2),
+.workspace-role-operator .operator-equipment-panel .operator-equipment-inventory-table td:nth-child(2) { width: 12%; }
+.workspace-role-operator .operator-equipment-panel .operator-equipment-inventory-table th:nth-child(3),
+.workspace-role-operator .operator-equipment-panel .operator-equipment-inventory-table td:nth-child(3) { width: 17%; }
+.workspace-role-operator .operator-equipment-panel .operator-equipment-inventory-table th:nth-child(4),
+.workspace-role-operator .operator-equipment-panel .operator-equipment-inventory-table td:nth-child(4) { width: 16%; }
+.workspace-role-operator .operator-equipment-panel .operator-equipment-inventory-table th:nth-child(5),
+.workspace-role-operator .operator-equipment-panel .operator-equipment-inventory-table td:nth-child(5) { width: 19%; }
+
+.workspace-role-operator .operator-equipment-inventory-table td:first-child > strong,
+.workspace-role-operator .operator-equipment-inventory-table td:first-child > small {
+  display: block;
+}
+
+.workspace-role-operator .operator-equipment-inventory-table td:first-child > small {
+  margin-top: 4px;
+}
+
+.workspace-role-operator .operator-equipment-panel .operator-equipment-requests-table th,
+.workspace-role-operator .operator-equipment-panel .operator-equipment-requests-table td {
+  overflow-wrap: normal;
+}
+
+.workspace-role-operator .operator-equipment-panel .operator-equipment-requests-table th {
+  line-height: 1.3;
+  white-space: normal;
+}
+
+.workspace-role-operator .operator-equipment-panel .operator-equipment-requests-table th:nth-child(1),
+.workspace-role-operator .operator-equipment-panel .operator-equipment-requests-table td:nth-child(1) { width: 15%; }
+.workspace-role-operator .operator-equipment-panel .operator-equipment-requests-table th:nth-child(2),
+.workspace-role-operator .operator-equipment-panel .operator-equipment-requests-table td:nth-child(2) { width: 25%; }
+.workspace-role-operator .operator-equipment-panel .operator-equipment-requests-table th:nth-child(3),
+.workspace-role-operator .operator-equipment-panel .operator-equipment-requests-table td:nth-child(3) { width: 10%; }
+.workspace-role-operator .operator-equipment-panel .operator-equipment-requests-table th:nth-child(4),
+.workspace-role-operator .operator-equipment-panel .operator-equipment-requests-table td:nth-child(4) { width: 26%; }
+.workspace-role-operator .operator-equipment-panel .operator-equipment-requests-table th:nth-child(5),
+.workspace-role-operator .operator-equipment-panel .operator-equipment-requests-table td:nth-child(5) { width: 24%; }
+
+.workspace-role-operator .operator-equipment-panel .operator-equipment-requests-table th:last-child,
+.workspace-role-operator .operator-equipment-panel .operator-equipment-requests-table td:last-child { text-align: center; }
+
+.workspace-role-operator .operator-equipment-panel .operator-equipment-requests-table td:last-child .workspace-status {
+  display: inline-flex;
+  width: 122px;
+  min-width: 122px;
+  min-height: 32px;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  text-align: center;
+  white-space: nowrap;
+  position: relative;
+  left: -8px;
+}
+
+.workspace-role-operator .operator-equipment-page .workspace-status > i {
+  display: none;
+}
+
+.workspace-role-operator .operator-equipment-requests-table td:first-child > strong,
+.workspace-role-operator .operator-equipment-requests-table td:first-child > small {
+  display: block;
+}
+
+.workspace-role-operator .operator-equipment-requests-table td:first-child > small {
+  margin-top: 4px;
+}
+
+.workspace-role-operator .operator-equipment-requests-table td:last-child {
+  white-space: nowrap;
+  word-break: keep-all;
+}
+
+.workspace-role-operator .operator-equipment-requests-table td:last-child .workspace-status {
+  white-space: nowrap;
+  word-break: keep-all;
+}
+
+.workspace-role-operator .operator-equipment-page .operator-booking-filters {
+  gap: 8px;
+  padding: 10px 16px 12px;
+}
+
+.workspace-role-operator .operator-equipment-page .operator-booking-filters button {
+  min-height: 44px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+.workspace-role-operator .operator-equipment-request-groups {
+  display: grid;
+  gap: 12px;
+  padding: 0 16px 16px;
+}
+
+.workspace-role-operator .operator-equipment-request-card {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #d8e0da;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.workspace-role-operator .operator-equipment-request-group { min-width: 0; }
+
+.workspace-role-operator .operator-equipment-request-group-heading {
+  position: relative;
+  display: flex;
+  min-height: 54px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 168px 10px 14px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.workspace-role-operator .operator-equipment-group-update {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  right: 52px;
+  min-width: 88px;
+  min-height: 40px;
+  padding-inline: 12px;
+}
+
+.workspace-role-operator .operator-equipment-request-group-heading::-webkit-details-marker {
+  display: none;
+}
+
+.workspace-role-operator .operator-equipment-request-group-heading > strong {
+  min-width: 0;
+  flex: 0 1 260px;
+  overflow-wrap: anywhere;
+}
+
+.workspace-role-operator .operator-equipment-request-group-heading > .workspace-status {
+  display: inline-flex;
+  width: 128px;
+  min-width: 128px;
+  min-height: 34px;
+  flex: 0 0 128px;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.workspace-role-operator .operator-equipment-request-group-heading > small {
+  color: #748078;
+  white-space: nowrap;
+}
+
+.workspace-role-operator .operator-equipment-request-group-heading > i {
+  position: absolute;
+  right: 15px;
+  transition: transform 160ms ease;
+}
+
+.workspace-role-operator .operator-equipment-request-group:not([open]) .operator-equipment-request-group-heading > i {
+  transform: rotate(-90deg);
+}
+
+.workspace-role-operator .operator-equipment-request-group > .operator-equipment-table-scroll {
+  padding: 0 12px 10px;
+}
+
+.workspace-role-operator .operator-equipment-fulfillment-list {
+  display: grid;
+  gap: 12px;
+  padding: 20px 16px 16px;
+}
+
+.workspace-role-operator .operator-equipment-fulfillment-group {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #d8e0da;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.workspace-role-operator .operator-equipment-fulfillment-group-heading {
+  display: flex;
+  min-height: 54px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.workspace-role-operator .operator-equipment-fulfillment-group-heading::-webkit-details-marker {
+  display: none;
+}
+
+.workspace-role-operator .operator-equipment-fulfillment-group-heading > strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.workspace-role-operator .operator-equipment-fulfillment-group-heading > small {
+  color: #748078;
+  white-space: nowrap;
+}
+
+.workspace-role-operator .operator-equipment-fulfillment-group-heading > i {
+  margin-left: auto;
+  transition: transform 160ms ease;
+}
+
+.workspace-role-operator .operator-equipment-fulfillment-group:not([open]) .operator-equipment-fulfillment-group-heading > i {
+  transform: rotate(-90deg);
+}
+
+.workspace-role-operator .operator-equipment-fulfillment-group-items {
+  padding: 0 14px;
+  border-top: 1px solid #e6ede8;
+}
+
+.workspace-role-operator .operator-equipment-fulfillment-row {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(180px, .8fr) minmax(0, 1.7fr) max-content;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid #e6ede8;
+}
+
+.workspace-role-operator .operator-equipment-fulfillment-row:last-child {
+  border-bottom: 0;
+}
+
+.workspace-role-operator .operator-equipment-fulfillment-item-heading {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.workspace-role-operator .operator-equipment-fulfillment-item-heading > strong {
+  color: #344239;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.workspace-role-operator .operator-equipment-fulfillment-item-heading > small {
+  color: #748078;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.workspace-role-operator .operator-equipment-fulfillment-summary {
+  min-width: 0;
+  margin: 0;
+  color: #44544a;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.workspace-role-operator .operator-equipment-fulfillment-update {
+  width: 100px;
+  min-width: 100px;
+  height: 44px;
+  min-height: 44px;
+  border-radius: 7px;
+}
+
+.operator-equipment-fulfillment-modal-backdrop {
+  position: fixed;
+  z-index: 1600;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(12 24 17 / 64%);
+  backdrop-filter: blur(3px);
+}
+
+.operator-equipment-fulfillment-modal {
+  display: flex;
+  width: min(100%, 720px);
+  max-height: min(90vh, 820px);
+  max-height: min(90dvh, 820px);
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #dce8df;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 24px 72px rgb(0 0 0 / 28%);
+}
+
+.operator-equipment-fulfillment-modal-header {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid #e6ede8;
+  background: linear-gradient(110deg, #f6faf7, #fff 72%);
+}
+
+.operator-equipment-fulfillment-modal-header > div {
+  min-width: 0;
+}
+
+.operator-equipment-fulfillment-modal-header h2 {
+  margin: 0;
+  color: #344239;
+  font-size: 18px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.operator-equipment-fulfillment-modal-header p {
+  margin: 4px 0 0;
+  color: #748078;
+}
+
+.operator-equipment-fulfillment-modal-close {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #d8e0da;
+  border-radius: 50%;
+  color: #344239;
+  background: #fff;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.operator-equipment-fulfillment-modal-fields {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 0 22px 18px;
+  scroll-behavior: smooth;
+}
+
+.operator-equipment-item-nav {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  min-width: 0;
+  min-height: 60px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  margin: 0 -22px 2px;
+  padding: 12px 22px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-bottom: 1px solid #e6ede8;
+  background: rgb(255 255 255 / 97%);
+  scrollbar-width: none;
+  overscroll-behavior-inline: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.operator-equipment-item-nav::-webkit-scrollbar { display: none; }
+
+.operator-equipment-item-nav > span {
+  flex: 0 0 auto;
+  margin-right: 2px;
+  color: #748078;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.operator-equipment-item-nav button {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 190px;
+  min-height: 36px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px;
+  border: 1px solid #dce8df;
+  border-radius: 999px;
+  color: #425349;
+  background: #f8fbf8;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.operator-equipment-item-nav button:hover { border-color: #a9cdb9; color: #176b4d; background: #eff7f1; }
+.operator-equipment-item-nav button:focus-visible { outline: 2px solid #176b4d; outline-offset: 2px; }
+.operator-equipment-item-nav button b { display: grid; width: 20px; height: 20px; flex: 0 0 20px; place-items: center; border-radius: 50%; color: #176b4d; background: #e5f1e9; font-size: 11px; }
+.operator-equipment-item-nav button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.operator-equipment-fulfillment-item-fields {
+  min-width: 0;
+  scroll-margin-top: 64px;
+  padding: 14px;
+  border: 1px solid #e0e9e3;
+  border-radius: 11px;
+  background: #fbfdfb;
+}
+
+.operator-equipment-fulfillment-item-fields:last-child { margin-bottom: 2px; }
+
+.operator-equipment-fulfillment-item-fields > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.operator-equipment-fulfillment-item-fields > header strong {
+  color: #344239;
+}
+
+.operator-equipment-fulfillment-item-fields > header small {
+  flex: 0 0 auto;
+  padding: 5px 9px;
+  border-radius: 999px;
+  color: #56675c;
+  background: #edf4ef;
+  font-size: 12px;
+}
+
+.operator-equipment-fulfillment-item-fields > header small b { color: #176b4d; }
+
+.operator-equipment-fulfillment-item-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+
+.operator-equipment-fulfillment-item-grid > label {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  color: #44544a;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.operator-equipment-fulfillment-item-grid > label:nth-child(4),
+.operator-equipment-fulfillment-item-grid > label:nth-child(5),
+.operator-equipment-fulfillment-item-grid > label:nth-child(6),
+.operator-equipment-no-damage-fee {
+  grid-column: 1 / -1;
+}
+
+.operator-equipment-no-damage-fee {
+  margin: 0;
+  color: #748078;
+  font-size: 13px;
+}
+
+.operator-equipment-fulfillment-modal-fields input,
+.operator-equipment-fulfillment-modal-fields select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid #d8e0da;
+  border-radius: 7px;
+  color: #344239;
+  background: #fff;
+  font: inherit;
+}
+
+.operator-equipment-fulfillment-modal-fields input::placeholder {
+  font-weight: 400;
+}
+
+.operator-equipment-add-form {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.operator-equipment-add-fields {
+  display: grid;
+  min-height: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  overflow-y: auto;
+  padding: 18px 22px;
+}
+
+.operator-equipment-add-fields > label {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+  color: #39483f;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.operator-equipment-add-fields > .operator-equipment-add-description,
+.operator-equipment-add-fields > label:first-child,
+.operator-equipment-add-fields > label:last-child {
+  grid-column: 1 / -1;
+}
+
+.operator-equipment-add-fields input,
+.operator-equipment-add-fields select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 46px;
+  min-height: 46px;
+  padding: 9px 12px;
+  border: 1px solid #d6e1d9;
+  border-radius: 8px;
+  color: #344239;
+  background: #fff;
+  font: inherit;
+}
+
+.operator-equipment-add-fields :is(input, select):focus-visible {
+  outline: 2px solid #176b4d;
+  outline-offset: 2px;
+}
+
+.operator-equipment-add-modal > .operator-booking-notice {
+  margin: 12px 22px 0;
+}
+
+.operator-equipment-fulfillment-modal-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 22px 18px;
+  border-top: 1px solid #e6ede8;
+  background: #fff;
+}
+
+.operator-equipment-fulfillment-modal-actions > button {
+  box-sizing: border-box;
+  width: 132px;
+  min-width: 132px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.operator-equipment-fulfillment-modal-actions > .workspace-secondary-button { order: 1; margin-right: auto; }
+.operator-equipment-fulfillment-modal-actions > .workspace-primary-button { order: 2; margin-left: auto; }
+
+.operator-equipment-fulfillment-modal-actions > .workspace-primary-button:active:not(:disabled) {
+  border-color: #10563d;
+  background: #10563d;
+}
+
+.operator-equipment-fulfillment-modal-actions > .workspace-secondary-button:active:not(:disabled) {
+  background: #f0f7f2;
+}
+
+.operator-equipment-fulfillment-modal-actions > button:disabled,
+.operator-equipment-inventory-update:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+
+.operator-equipment-fulfillment-modal :is(button, input, select):focus-visible {
+  outline: 2px solid #176b4d;
+  outline-offset: 2px;
+}
+
+.operator-equipment-fulfillment-modal-close:hover {
+  border-color: #176b4d;
+  background: #f0f7f2;
+}
+
+.operator-equipment-fulfillment-modal button:disabled {
+  cursor: not-allowed;
+}
+
+.workspace-role-operator .operator-equipment-page > .calendar-role-note {
+  margin: 0;
+  padding: 0 16px 8px;
+}
+
+@media (max-width: 760px) {
+  .workspace-role-operator .operator-equipment-page-intro {
+    align-items: center;
+  }
+
+  .workspace-role-operator .operator-equipment-panel .operator-equipment-table-scroll {
+    padding: 0 12px 12px;
+  }
+
+  .workspace-role-operator .operator-equipment-request-update {
+    min-height: 44px;
+  }
+
+  .workspace-role-operator .operator-equipment-fulfillment-list {
+    padding-inline: 12px;
+  }
+
+  .workspace-role-operator .operator-equipment-request-groups {
+    padding-inline: 12px;
+  }
+
+  .workspace-role-operator .operator-equipment-group-update {
+    right: 52px;
+    min-height: 44px;
+  }
+
+  .workspace-role-operator .operator-equipment-panel > .workspace-panel-heading {
+    flex-wrap: wrap;
+  }
+
+  .workspace-role-operator .operator-equipment-add-open {
+    width: 100%;
+  }
+
+}
+
+@media (max-width: 1050px) {
+  .workspace-role-operator .operator-equipment-fulfillment-row {
+    grid-template-columns: minmax(0, 1fr) max-content;
+    gap: 8px 14px;
+  }
+
+  .workspace-role-operator .operator-equipment-fulfillment-item-heading {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .workspace-role-operator .operator-equipment-fulfillment-summary {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .workspace-role-operator .operator-equipment-fulfillment-update {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
+@media (max-width: 740px) {
+  .workspace-role-operator .operator-equipment-fulfillment-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .workspace-role-operator .operator-equipment-fulfillment-item-heading,
+  .workspace-role-operator .operator-equipment-fulfillment-summary {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .workspace-role-operator .operator-equipment-fulfillment-update {
+    grid-column: 1;
+    grid-row: auto;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .operator-equipment-fulfillment-modal-backdrop {
+    padding: 12px;
+  }
+
+  .operator-equipment-fulfillment-modal {
+    width: 100%;
+    max-height: calc(100dvh - 24px);
+    border-radius: 10px;
+  }
+
+  .operator-equipment-fulfillment-modal-header,
+  .operator-equipment-fulfillment-modal-fields,
+  .operator-equipment-add-fields {
+    padding-inline: 16px;
+  }
+
+  .operator-equipment-fulfillment-modal-fields { padding-top: 0; }
+
+  .operator-equipment-item-nav {
+    min-height: 56px;
+    margin-right: -16px;
+    margin-left: -16px;
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .operator-equipment-item-nav > span { display: none; }
+
+  .operator-equipment-fulfillment-item-fields { padding: 12px; }
+
+  .operator-equipment-fulfillment-item-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  .operator-equipment-fulfillment-item-grid > label:nth-child(3),
+  .operator-equipment-fulfillment-item-grid > label:nth-child(4),
+  .operator-equipment-fulfillment-item-grid > label:nth-child(5),
+  .operator-equipment-fulfillment-item-grid > label:nth-child(6) { grid-column: 1 / -1; }
+
+  .operator-equipment-fulfillment-item-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .operator-equipment-add-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .operator-equipment-fulfillment-item-grid > label:nth-child(4),
+  .operator-equipment-fulfillment-item-grid > label:nth-child(5),
+  .operator-equipment-fulfillment-item-grid > label:nth-child(6),
+  .operator-equipment-no-damage-fee {
+    grid-column: 1;
+  }
+
+  .operator-equipment-add-fields > .operator-equipment-add-description,
+  .operator-equipment-add-fields > label:first-child,
+  .operator-equipment-add-fields > label:last-child {
+    grid-column: 1;
+  }
+
+  .operator-equipment-fulfillment-modal-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px 16px 16px;
+  }
+
+  .operator-equipment-add-modal > .operator-booking-notice {
+    margin-inline: 16px;
+  }
+
+  .operator-equipment-fulfillment-modal-actions > button {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+  }
+
+  .operator-equipment-fulfillment-modal-actions > .workspace-primary-button {
+    grid-row: 1;
+  }
+
+  .operator-equipment-fulfillment-modal-actions > .workspace-secondary-button {
+    grid-row: 2;
+  }
+
+  .workspace-role-operator .operator-equipment-inventory-update {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 420px) {
+}
+
 @media (max-width: 480px) {
-  .workspace-role-operator .operator-equipment-fulfillment-list { padding-inline: 12px; }
-  .workspace-role-operator .operator-equipment-fulfillment-row { padding-block: 14px; }
-  .workspace-role-operator .operator-equipment-fulfillment-row .user-form-two-col { grid-template-columns: minmax(0, 1fr); }
+  .workspace-role-operator .operator-equipment-page-intro {
+    align-items: flex-start;
+  }
+
+  .workspace-role-operator .operator-equipment-page .operator-booking-filters {
+    flex-wrap: wrap;
+  }
+
 }

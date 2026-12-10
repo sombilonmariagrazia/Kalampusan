@@ -18,6 +18,9 @@ dist-ssr
 /build-check/
 /.build-check/
 backend/Kalampusan.Api/wwwroot/uploads/feedback/
+backend/Kalampusan.Api/uploads/payment-proofs/
+backend/Kalampusan.Api/uploads/feedback/
+backend/Kalampusan.Api/App_Data/
 .env
 .env.*
 !.env.example

@@ -17,14 +17,14 @@ const operatorSections = [
 ]
 
 export default function OperatorDashboard({ user, onLogout, preview = false }) {
-  const [activeMembers, setActiveMembers] = useState(() => preview ? 36 : null)
+  const [activeUsers, setActiveUsers] = useState(() => preview ? 12 : null)
 
   useEffect(() => {
     let cancelled = false
     if (preview) return undefined
-    apiRequest('/operator/active-member-count')
-      .then(data => { if (!cancelled) setActiveMembers(data?.activeMembers ?? 0) })
-      .catch(() => { if (!cancelled) setActiveMembers(null) })
+    apiRequest('/operator/active-user-count')
+      .then(data => { if (!cancelled) setActiveUsers(data?.activeUsers ?? 0) })
+      .catch(() => { if (!cancelled) setActiveUsers(null) })
     return () => { cancelled = true }
   }, [preview])
 
@@ -34,6 +34,6 @@ export default function OperatorDashboard({ user, onLogout, preview = false }) {
     onLogout={onLogout}
     preview={preview}
     sectionsOverride={operatorSections}
-    activeMembers={activeMembers}
+    activeUsers={activeUsers}
   />
 }

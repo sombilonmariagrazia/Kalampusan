@@ -1,0 +1,36 @@
+{"id":"sh/cza94vmx","text":"One portal from request to event closeout","position":{"left":57.6,"top":43.2,"width":1164.48,"height":91.2},"style":{"fontSize":48,"typeface":"Cambria","color":"#17261E","bold":true,"alignment":"left"}}
+{"id":"sh/d0jax03i","position":{"left":57.6,"top":163.2,"width":216,"height":244.8}}
+{"id":"sh/298ryl4v","position":{"left":81.6,"top":187.2,"width":52.8,"height":52.8}}
+{"id":"sh/3ah8rqlg","text":"1","position":{"left":81.6,"top":187.2,"width":52.8,"height":52.8},"style":{"fontSize":24,"typeface":"Calibri","color":"#FFFFFF","bold":true,"alignment":"center"}}
+{"id":"sh/obq90bml","text":"Prepare","position":{"left":81.6,"top":254.4,"width":177.6,"height":38.4},"style":{"fontSize":24,"typeface":"Calibri","color":"#17261E","bold":true,"alignment":"left"}}
+{"id":"sh/pcjqtg36","text":"Admin sets hours, facilities and blocks","position":{"left":81.6,"top":297.6,"width":177.6,"height":96},"style":{"fontSize":18.67,"typeface":"Calibri","color":"#5F7168","alignment":"left"}}
+{"id":"sh/m5cra54z","position":{"left":294.72,"top":163.2,"width":216,"height":244.8}}
+{"id":"sh/n6ls3alk","position":{"left":318.72,"top":187.2,"width":52.8,"height":52.8}}
+{"id":"sh/n2l4fq98","text":"2","position":{"left":318.72,"top":187.2,"width":52.8,"height":52.8},"style":{"fontSize":24,"typeface":"Calibri","color":"#FFFFFF","bold":true,"alignment":"center"}}
+{"id":"sh/m1c3mlsn","text":"Request","position":{"left":318.72,"top":254.4,"width":177.6,"height":38.4},"style":{"fontSize":24,"typeface":"Calibri","color":"#17261E","bold":true,"alignment":"left"}}
+{"id":"sh/943mhgre","text":"Member picks dates, purpose and equipment","position":{"left":318.72,"top":297.6,"width":177.6,"height":96},"style":{"fontSize":18.67,"typeface":"Calibri","color":"#5F7168","alignment":"left"}}
+{"id":"sh/83ulovat","position":{"left":531.84,"top":163.2,"width":216,"height":244.8}}
+{"id":"sh/v6l4jq94","position":{"left":555.84,"top":187.2,"width":52.8,"height":52.8}}
+{"id":"sh/a5c3ql8z","text":"3","position":{"left":555.84,"top":187.2,"width":52.8,"height":52.8},"style":{"fontSize":24,"typeface":"Calibri","color":"#FFFFFF","bold":true,"alignment":"center"}}
+{"id":"sh/x8nml0ra","text":"Hold and decide","position":{"left":555.84,"top":254.4,"width":177.6,"height":38.4},"style":{"fontSize":24,"typeface":"Calibri","color":"#17261E","bold":true,"alignment":"left"}}
+{"id":"sh/w7ulsvqp","text":"First valid request holds every range","position":{"left":555.84,"top":297.6,"width":177.6,"height":96},"style":{"fontSize":18.67,"typeface":"Calibri","color":"#5F7168","alignment":"left"}}
+{"id":"sh/ja54na9g","position":{"left":768.96,"top":163.2,"width":216,"height":244.8}}
+{"id":"sh/i9w3u58v","position":{"left":792.96,"top":187.2,"width":52.8,"height":52.8}}
+{"id":"sh/e10f2twf","text":"4","position":{"left":792.96,"top":187.2,"width":52.8,"height":52.8},"style":{"fontSize":24,"typeface":"Calibri","color":"#FFFFFF","bold":true,"alignment":"center"}}
+{"id":"sh/f29gbyx0","text":"Confirm","position":{"left":792.96,"top":254.4,"width":177.6,"height":38.4},"style":{"fontSize":24,"typeface":"Calibri","color":"#17261E","bold":true,"alignment":"left"}}
+{"id":"sh/03ix43e5","text":"Free for school use; 50% deposit if paid","position":{"left":792.96,"top":297.6,"width":177.6,"height":96},"style":{"fontSize":18.67,"typeface":"Calibri","color":"#5F7168","alignment":"left"}}
+{"id":"sh/14ryd8fq","position":{"left":1006.08,"top":163.2,"width":216,"height":244.8}}
+{"id":"sh/6d0fytg3","position":{"left":1030.08,"top":187.2,"width":52.8,"height":52.8}}
+{"id":"sh/re9g7yxo","text":"5","position":{"left":1030.08,"top":187.2,"width":52.8,"height":52.8},"style":{"fontSize":24,"typeface":"Calibri","color":"#FFFFFF","bold":true,"alignment":"center"}}
+{"id":"sh/sfix03y9","text":"Deliver","position":{"left":1030.08,"top":254.4,"width":177.6,"height":38.4},"style":{"fontSize":24,"typeface":"Calibri","color":"#17261E","bold":true,"alignment":"left"}}
+{"id":"sh/tgry9ofu","text":"PDF, reminders, Operator tasks, closeout","position":{"left":1030.08,"top":297.6,"width":177.6,"height":96},"style":{"fontSize":18.67,"typeface":"Calibri","color":"#5F7168","alignment":"left"}}
+{"id":"sh/a9kfadwn","position":{"left":57.6,"top":441.6,"width":372.16,"height":201.6}}
+{"id":"sh/batgjixs","text":"48 hrs","position":{"left":86.4,"top":465.6,"width":314.56,"height":76.8},"style":{"fontSize":50.67,"typeface":"Cambria","color":"#1B6B4A","bold":true,"alignment":"left"}}
+{"id":"sh/l4fi9cza","text":"Minimum advance notice before the first requested use","position":{"left":86.4,"top":547.2,"width":314.56,"height":76.8},"style":{"fontSize":20,"typeface":"Calibri","color":"#17261E","alignment":"left"}}
+{"id":"sh/k3m1g7yp","position":{"left":453.76,"top":441.6,"width":372.16,"height":201.6}}
+{"id":"sh/z2d07mh4","text":"₱15,000","position":{"left":482.56,"top":465.6,"width":314.56,"height":76.8},"style":{"fontSize":50.67,"typeface":"Cambria","color":"#1B6B4A","bold":true,"alignment":"left"}}
+{"id":"sh/y14jehgj","text":"Per 4-hour block for paid personal use; school use is free","position":{"left":482.56,"top":547.2,"width":314.56,"height":76.8},"style":{"fontSize":20,"typeface":"Calibri","color":"#17261E","alignment":"left"}}
+{"id":"sh/x0vi5czy","position":{"left":849.92,"top":441.6,"width":372.16,"height":201.6}}
+{"id":"sh/czmhc7id","text":"All or none","position":{"left":878.72,"top":465.6,"width":314.56,"height":76.8},"style":{"fontSize":50.67,"typeface":"Cambria","color":"#1B6B4A","bold":true,"alignment":"left"}}
+{"id":"sh/byd032h8","text":"Every requested time range is held together, so no double bookings","position":{"left":878.72,"top":547.2,"width":314.56,"height":76.8},"style":{"fontSize":20,"typeface":"Calibri","color":"#17261E","alignment":"left"}}
+{"id":"sh/ax4zax0n","text":"3","position":{"left":1171.2,"top":672,"width":50.88,"height":28.8},"style":{"fontSize":13.33,"typeface":"Calibri","color":"#5F7168","alignment":"right"}}

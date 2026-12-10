@@ -4,6 +4,7 @@
 .operator-booking-summary strong { margin-right: 4px; color: #176b4d; font-size: 15px; }
 .operator-booking-layout { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
 .operator-booking-layout.has-selection { grid-template-columns: minmax(0, 1.3fr) minmax(300px, .7fr); }
+.workspace-role-operator .operator-booking-layout.has-selection { grid-template-columns: minmax(0, 1fr); }
 .operator-booking-list-panel { min-width: 0; overflow: hidden; }
 .operator-booking-list-panel .workspace-panel-heading { min-height: 72px; }
 .operator-booking-list-panel .workspace-panel-heading p { max-width: 360px; line-height: 1.45; }
@@ -16,6 +17,11 @@
 .operator-booking-table { min-width: 640px; }
 .operator-booking-table th { height: 36px; }
 .operator-booking-table td { height: 62px; }
+.operator-bookings-page .workspace-status { display: inline-flex; min-width: 112px; min-height: 30px; box-sizing: border-box; align-items: center; justify-content: center; padding: 5px 9px; white-space: nowrap; }
+.workspace-role-operator .operator-booking-table th:last-child,
+.workspace-role-operator .operator-booking-table td:last-child { text-align: center; }
+.workspace-role-operator .operator-booking-table td:last-child .workspace-status { gap: 0; }
+.workspace-role-operator .operator-booking-table td:last-child .workspace-status > i { display: none; }
 .operator-booking-table tbody tr { cursor: pointer; transition: background .15s ease; }
 .operator-booking-table tbody tr:hover, .operator-booking-table tbody tr.is-selected { background: #f5faf6; }
 .operator-booking-select { display: flex; width: 100%; min-width: 0; flex-direction: column; align-items: flex-start; gap: 4px; padding: 2px 0; border: 0; color: inherit; background: transparent; text-align: left; }
@@ -23,6 +29,19 @@
 .operator-booking-select small, .operator-booking-facility { color: #98a29b; font-size: 8px; }
 .operator-booking-date, .operator-booking-facility { display: block; }
 .operator-booking-detail { position: sticky; top: 76px; min-width: 0; padding: 16px; border-color: #dce8df; }
+.operator-booking-modal-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px; background: rgb(18 34 25 / 52%); backdrop-filter: blur(2px); }
+.workspace-role-operator .operator-booking-modal-backdrop .operator-booking-detail { position: relative; top: auto; display: block; width: min(680px, calc(100vw - 48px)); max-width: 100%; max-height: min(82vh, 760px); overflow: auto; padding: 0; border-color: #dce8df; border-radius: 16px; box-shadow: 0 24px 70px rgb(14 35 23 / 28%); scrollbar-width: thin; scrollbar-color: #aab8ae #f4f7f4; }
+.workspace-role-operator .operator-booking-modal-backdrop .operator-booking-detail::-webkit-scrollbar { width: 8px; }
+.workspace-role-operator .operator-booking-modal-backdrop .operator-booking-detail::-webkit-scrollbar-thumb { border: 2px solid #fff; border-radius: 8px; background: #aab8ae; }
+.workspace-role-operator .operator-booking-modal-backdrop .operator-booking-detail-header { position: sticky; top: 0; z-index: 1; align-items: center; margin: 0; padding: 20px 24px; border-bottom: 1px solid #e7eee9; background: #fff; }
+.operator-booking-modal-backdrop .operator-booking-detail-header .workspace-eyebrow { margin: 0 0 5px; font-size: 10px; }
+.operator-booking-modal-backdrop .operator-booking-detail-header h2 { font-size: 20px; }
+.workspace-role-operator .operator-booking-modal-backdrop .operator-booking-detail-body { padding: 20px 24px 24px; }
+.workspace-role-operator .operator-booking-modal-backdrop .operator-booking-detail-body > .workspace-status { margin: 0 0 12px; }
+.workspace-role-operator .operator-booking-modal-backdrop .operator-booking-facts { margin: 0; }
+.workspace-role-operator .operator-booking-modal-backdrop .operator-booking-facts > div { grid-template-columns: minmax(120px, 0.32fr) minmax(0, 1fr); gap: 20px; padding: 13px 0; }
+.workspace-role-operator .operator-booking-modal-backdrop .operator-booking-facts dt { color: #78867d; font-size: 13px; font-weight: 600; }
+.workspace-role-operator .operator-booking-modal-backdrop .operator-booking-facts dd { color: #344239; font-size: 14px; line-height: 1.55; }
 .operator-booking-detail-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 13px; }
 .operator-booking-detail-header .workspace-eyebrow { margin-bottom: 5px; font-size: 8px; }
 .operator-booking-detail-header h2 { margin: 0; color: #344239; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
@@ -31,5 +50,5 @@
 .operator-booking-facts > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-bottom: 1px solid #eef1ee; }
 .operator-booking-facts dt { color: #8b978f; font-size: 8px; }
 .operator-booking-facts dd { min-width: 0; margin: 0; color: #4d5a51; font-size: 9px; line-height: 1.5; overflow-wrap: anywhere; }
-@media (max-width: 1050px) { .operator-booking-layout.has-selection { grid-template-columns: minmax(0, 1fr); } .operator-booking-detail { position: static; } }
-@media (max-width: 620px) { .operator-booking-summary { align-items: flex-start; flex-direction: column; gap: 5px; } .operator-booking-list-panel .workspace-panel-heading { align-items: flex-start; flex-direction: column; } .operator-booking-list-panel .workspace-search { width: 100%; } .operator-booking-detail { padding: 13px; } .operator-booking-facts > div { grid-template-columns: 82px minmax(0, 1fr); } }
+@media (max-width: 1050px) { .operator-booking-layout.has-selection { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 620px) { .operator-booking-summary { align-items: flex-start; flex-direction: column; gap: 5px; } .operator-booking-list-panel .workspace-panel-heading { align-items: flex-start; flex-direction: column; } .operator-booking-list-panel .workspace-search { width: 100%; } .operator-booking-modal-backdrop { align-items: end; padding: 10px; } .workspace-role-operator .operator-booking-modal-backdrop .operator-booking-detail { width: 100%; max-height: 88vh; border-radius: 14px; } .workspace-role-operator .operator-booking-modal-backdrop .operator-booking-detail-header { padding: 16px; } .workspace-role-operator .operator-booking-modal-backdrop .operator-booking-detail-header h2 { font-size: 17px; } .workspace-role-operator .operator-booking-modal-backdrop .operator-booking-detail-body { padding: 16px 16px 18px; } .workspace-role-operator .operator-booking-modal-backdrop .operator-booking-facts > div { grid-template-columns: 100px minmax(0, 1fr); gap: 10px; padding: 11px 0; } .workspace-role-operator .operator-booking-modal-backdrop .operator-booking-facts dt { font-size: 12px; } .workspace-role-operator .operator-booking-modal-backdrop .operator-booking-facts dd { font-size: 13px; } }

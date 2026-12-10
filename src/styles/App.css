@@ -1,7 +1,6 @@
-.page-stage { min-height: 100vh; animation: stage-arrive 420ms ease both; }
+.page-stage { min-height: 100vh; }
 .page-stage.page-leaving { animation: stage-leave 300ms ease both; pointer-events: none; }
 
-@keyframes stage-arrive { from { opacity: 0; } to { opacity: 1; } }
 @keyframes stage-leave { from { opacity: 1; } to { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {

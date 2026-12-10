@@ -49,7 +49,7 @@
 
 
 .workspace-role-operator .workspace-stat-card {
-  padding: 20px;
+  padding: 16px;
 }
 
 .workspace-role-operator .workspace-stat-label {
@@ -60,15 +60,15 @@
 }
 
 .workspace-role-operator .workspace-stats {
-  gap: 24px;
-  margin-bottom: 24px;
+  gap: 16px;
+  margin-bottom: 16px;
 }
 
-.workspace-role-operator .workspace-preview-notice { margin-bottom: 24px; }
+.workspace-role-operator .workspace-preview-notice { margin-bottom: 16px; }
 
 .workspace-role-operator .operations-overview-grid {
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  gap: 24px;
+  gap: 16px;
   align-items: stretch;
 }
 
@@ -78,7 +78,7 @@
 
 .workspace-role-operator .operations-overview-grid .booking-requests-table-scroll {
   min-width: 0;
-  padding: 0 20px 20px;
+  padding: 0 16px 16px;
   overflow: hidden;
 }
 
@@ -90,11 +90,11 @@
 
 .workspace-role-operator .operations-overview-grid .booking-requests-table th,
 .workspace-role-operator .operations-overview-grid .booking-requests-table td {
-  padding: 16px 8px;
+  padding: 12px 8px;
 }
 
 .workspace-role-operator .operations-overview-grid .booking-requests-table td {
-  height: 64px;
+  height: 56px;
 }
 
 .workspace-role-operator .operations-overview-grid .booking-requests-table th:nth-child(1),
@@ -107,25 +107,26 @@
 .workspace-role-operator .operations-overview-grid .booking-requests-table td:nth-child(4) { width: 18%; }
 
 .workspace-role-operator .operations-overview-grid .booking-requests-table .workspace-status {
+  min-width: 112px;
+  min-height: 30px;
   max-width: 100%;
-  justify-content: flex-start;
-  padding: 4px;
+  box-sizing: border-box;
+  justify-content: center;
+  padding: 5px 9px;
   border-radius: 999px;
   font-size: 8px;
   line-height: 1.35;
-  white-space: normal;
-  overflow-wrap: normal;
-  word-break: normal;
+  white-space: nowrap;
 }
 
 .workspace-role-operator .operations-overview-grid .upcoming-list {
-  padding: 8px 20px 12px;
+  padding: 4px 16px 8px;
 }
 
 .workspace-role-operator .operations-overview-grid .upcoming-event {
   grid-template-columns: 40px minmax(0, 1fr) 8px;
-  gap: 12px;
-  padding: 12px 0;
+  gap: 10px;
+  padding: 10px 0;
 }
 
 .workspace-role-operator .operations-overview-grid .event-dot {
@@ -135,27 +136,27 @@
 }
 
 .workspace-role-operator .operations-overview-grid .schedule-footnote {
-  margin: auto 20px 20px;
+  margin: 12px 16px 16px;
   border-radius: 8px;
 }
 
 .workspace-role-operator .workspace-quick-actions {
-  margin-top: 24px;
+  margin-top: 16px;
 }
 
 .workspace-role-operator .quick-action-grid {
-  gap: 16px;
+  gap: 12px;
   align-items: stretch;
 }
 
 .workspace-role-operator .quick-action-grid button {
   min-width: 0;
-  min-height: 56px;
-  padding: 12px;
+  min-height: 48px;
+  padding: 10px 12px;
   border-color: #e2e9e4;
   border-radius: 12px;
   box-shadow: 0 2px 8px rgb(25 57 38 / 5%);
-  font-size: 10px;
+  font-size: 14px;
 }
 
 .workspace-role-operator .workspace-status,
@@ -276,29 +277,6 @@
   gap: 8px;
 }
 
-.workspace-role-operator .operator-equipment-panel {
-  margin-bottom: 24px;
-}
-
-.workspace-role-operator .operator-equipment-inventory-table th:nth-child(1),
-.workspace-role-operator .operator-equipment-inventory-table td:nth-child(1) { width: 40%; }
-.workspace-role-operator .operator-equipment-inventory-table th:nth-child(2),
-.workspace-role-operator .operator-equipment-inventory-table td:nth-child(2) { width: 15%; }
-.workspace-role-operator .operator-equipment-inventory-table th:nth-child(3),
-.workspace-role-operator .operator-equipment-inventory-table td:nth-child(3) { width: 20%; }
-.workspace-role-operator .operator-equipment-inventory-table th:nth-child(4),
-.workspace-role-operator .operator-equipment-inventory-table td:nth-child(4) { width: 25%; }
-.workspace-role-operator .operator-equipment-requests-table th:nth-child(1),
-.workspace-role-operator .operator-equipment-requests-table td:nth-child(1) { width: 25%; }
-.workspace-role-operator .operator-equipment-requests-table th:nth-child(2),
-.workspace-role-operator .operator-equipment-requests-table td:nth-child(2) { width: 15%; }
-.workspace-role-operator .operator-equipment-requests-table th:nth-child(3),
-.workspace-role-operator .operator-equipment-requests-table td:nth-child(3) { width: 21%; }
-.workspace-role-operator .operator-equipment-requests-table th:nth-child(4),
-.workspace-role-operator .operator-equipment-requests-table td:nth-child(4) { width: 14%; }
-.workspace-role-operator .operator-equipment-requests-table th:nth-child(5),
-.workspace-role-operator .operator-equipment-requests-table td:nth-child(5) { width: 25%; }
-
 .workspace-role-operator .operator-booking-summary,
 .workspace-role-operator .operator-booking-notice,
 .workspace-role-operator .operator-facility-meta,
@@ -414,6 +392,84 @@
   .workspace-role-operator .operator-booking-table th:nth-child(4),
   .workspace-role-operator .operator-booking-table td:nth-child(4) { width: 27%; }
 }
+
+/* Operator overview follows the shared portal card rhythm at every breakpoint. */
+.workspace-role-operator .operator-dashboard-overview > .workspace-stats {
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.workspace-role-operator .operator-dashboard-overview .workspace-stat-card {
+  min-height: 124px;
+  padding: 16px;
+  border-color: #e0e8e2;
+  border-radius: 12px;
+  box-shadow: 0 3px 12px rgb(25 57 38 / 5%);
+}
+
+.workspace-role-operator .operator-dashboard-overview .workspace-stat-label {
+  color: #66736b;
+  font-size: 12px;
+}
+
+.workspace-role-operator .operator-dashboard-overview .workspace-stat-card > small {
+  color: #748078;
+  font-size: 12px;
+}
+
+.workspace-role-operator .operator-dashboard-overview .operations-overview-grid {
+  grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr);
+  gap: 18px;
+  align-items: stretch;
+}
+
+.workspace-role-operator .operator-dashboard-overview .operations-overview-grid > .workspace-panel {
+  border-color: #e0e8e2;
+  border-radius: 12px;
+  box-shadow: 0 3px 12px rgb(25 57 38 / 5%);
+}
+
+.workspace-role-operator .operator-dashboard-overview .operations-overview-grid .workspace-panel-heading {
+  min-height: 72px;
+  padding: 16px 20px;
+}
+
+.workspace-role-operator .operator-dashboard-overview .operations-overview-grid .workspace-panel-heading h2 { font-size: 16px; }
+.workspace-role-operator .operator-dashboard-overview .operations-overview-grid .workspace-panel-heading p { font-size: 12px; }
+
+@media (max-width: 1023px) {
+  .workspace-role-operator .operator-dashboard-overview .operations-overview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 540px) {
+  .workspace-role-operator .operator-dashboard-overview > .workspace-stats {
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .workspace-role-operator .operator-dashboard-overview .workspace-stat-card {
+    min-height: 100px;
+    padding: 12px;
+  }
+
+  .workspace-role-operator .operator-dashboard-overview .workspace-stat-label,
+  .workspace-role-operator .operator-dashboard-overview .workspace-stat-card > small {
+    font-size: 11px;
+  }
+
+  .workspace-role-operator .operator-dashboard-overview .workspace-stat-card > strong { font-size: 19px; }
+
+  .workspace-role-operator .operator-dashboard-overview .operations-overview-grid {
+    gap: 14px;
+  }
+
+  .workspace-role-operator .operator-dashboard-overview .operations-overview-grid .workspace-panel-heading {
+    min-height: 64px;
+    padding: 13px 14px;
+  }
+}
 .operator-reports { display: grid; gap: 16px; }
 .operator-reports .report-preview { margin-top: 0; }
 .operator-reports .workspace-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 0; }
@@ -441,6 +497,8 @@
 .workspace-role-operator .operator-report-maintenance-table th:nth-child(2), .workspace-role-operator .operator-report-maintenance-table td:nth-child(2) { width: 30%; }
 .workspace-role-operator .operator-report-maintenance-table th:nth-child(3), .workspace-role-operator .operator-report-maintenance-table td:nth-child(3) { width: 22%; }
 .operator-report-empty, .operator-report-error { margin: 14px 16px; color: #748077; font-size: 13px; }
+.operator-report-empty.is-empty-state { display: flex; min-height: 135px; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 20px; text-align: center; line-height: 1.5; }
+.operator-report-empty.is-empty-state::before { display: grid; width: 48px; height: 48px; place-items: center; border-radius: 14px; color: #568b70; background: #edf5ef; content: "\f07b"; font-family: "Font Awesome 6 Free"; font-size: 20px; font-weight: 900; }
 .operator-report-error { color: #b42318; }
 .operator-report-lists .workspace-table td { white-space: normal; }
 @media (max-width: 760px) { .operator-report-lists { grid-template-columns: minmax(0, 1fr); } }

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import DashboardSidebar from './DashboardSidebar'
-import ProfilePhotoViewer from './ProfilePhotoViewer'
 import WorkspaceSearch from './WorkspaceSearch'
 import { fetchAuthAsset } from '../services/authApi'
 
@@ -41,13 +40,14 @@ export default function DashboardLayout({ user, role, sections, activeSection, o
       <header className="workspace-topbar">
         <button className="workspace-menu-button" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={onToggleMenu}><Icon name="fa-bars" /></button>
         {role === 'User' || role === 'Operator' ? <>
-          {role === 'User'
-            ? <h1 className="workspace-user-header-title">{userPageTitle}</h1>
-            : <div className="workspace-breadcrumb"><span>Workspace</span><Icon name="fa-chevron-right" /><strong>{current?.label || 'Overview'}</strong></div>}
+          <h1 className="workspace-user-header-title">{userPageTitle}</h1>
           <div className="workspace-user-header-actions">
             <WorkspaceSearch role={role} sections={sections} onNavigate={onNavigate} value={searchQuery} onChange={onSearchChange} preview={preview} />
             <button className="workspace-notification-button" aria-label={`Open notifications${notificationCount ? `, ${notificationCount} unread` : ''}`} onClick={() => onNavigate('notifications')}><Icon name="fa-bell" />{notificationCount > 0 && <span>{notificationCount > 99 ? '99+' : notificationCount}</span>}</button>
-            <div className="workspace-user">{photo ? <ProfilePhotoViewer src={photo} alt={`${user.fullName}'s profile photo`} className="workspace-avatar" /> : <span className="workspace-avatar">{initials(user.fullName)}</span>}<div><strong>{user.fullName}</strong><small>{preview ? 'Frontend preview' : role === 'User' ? profileLine : 'Operations staff'}</small></div></div>
+            <button type="button" className="workspace-user workspace-profile-link" onClick={() => onNavigate('profile')} aria-label={`Open ${user.fullName}'s profile`}>
+              {photo ? <span className="workspace-avatar"><img src={photo} alt="" /></span> : <span className="workspace-avatar">{initials(user.fullName)}</span>}
+              <span className="workspace-profile-copy"><strong>{user.fullName}</strong><small>{preview ? 'Frontend preview' : role === 'User' ? profileLine : 'Operations staff'}</small></span>
+            </button>
           </div>
         </> : <>
           <div className="workspace-breadcrumb"><span>Workspace</span><Icon name="fa-chevron-right" /><strong>{current?.label || 'Overview'}</strong></div>

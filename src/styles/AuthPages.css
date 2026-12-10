@@ -149,6 +149,7 @@
   .brand-copy h2 { margin: 0; font-size: 18px; }
   .brand-copy p, .brand-campus { display: none; }
   .auth-main { padding: 14px 12px; }
+  .auth-main-flow { align-items: flex-start; }
   .form-card { width: min(100%, 700px); padding: 26px 24px 22px; }
   .login-card { min-height: 0; }
   .register-form { gap: 10px; }

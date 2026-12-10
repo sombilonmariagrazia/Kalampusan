@@ -325,6 +325,89 @@ namespace Kalampusan.Api.Migrations
                     b.ToTable("College", (string)null);
                 });
 
+            modelBuilder.Entity("Kalampusan.Api.Models.DashboardHighlightRecord", b =>
+                {
+                    b.Property<int>("DashboardHighlightId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("DashboardHighlightId"));
+
+                    b.Property<string>("AltText")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.Property<int>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ImagePath")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("SeedKey")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime?>("StartsAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("TargetAudience")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.HasKey("DashboardHighlightId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("SeedKey")
+                        .IsUnique()
+                        .HasFilter("[SeedKey] IS NOT NULL");
+
+                    b.HasIndex("IsActive", "TargetAudience", "DisplayOrder");
+
+                    b.ToTable("DashboardHighlight", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DashboardHighlight_TargetAudience", "[TargetAudience] IN (N'All', N'Student', N'FacultyStaff', N'Outsider')");
+                        });
+                });
+
             modelBuilder.Entity("Kalampusan.Api.Models.EquipmentRecord", b =>
                 {
                     b.Property<int>("EquipmentId")
@@ -370,6 +453,12 @@ namespace Kalampusan.Api.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("RequestDetailId"));
 
+                    b.Property<decimal>("DamageChargeAmount")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)")
+                        .HasDefaultValue(0m);
+
                     b.Property<int>("EquipmentId")
                         .HasColumnType("int");
 
@@ -402,7 +491,10 @@ namespace Kalampusan.Api.Migrations
 
                     b.HasIndex("RequestId");
 
-                    b.ToTable("EquipmentRequestDetail", (string)null);
+                    b.ToTable("EquipmentRequestDetail", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_EquipmentRequestDetail_DamageChargeAmount", "[DamageChargeAmount] >= 0");
+                        });
                 });
 
             modelBuilder.Entity("Kalampusan.Api.Models.EquipmentRequestRecord", b =>
@@ -521,6 +613,42 @@ namespace Kalampusan.Api.Migrations
                     b.HasKey("FacilityId");
 
                     b.ToTable("Facility", (string)null);
+                });
+
+            modelBuilder.Entity("Kalampusan.Api.Models.FeedbackMessageRecord", b =>
+                {
+                    b.Property<int>("FeedbackMessageId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("FeedbackMessageId"));
+
+                    b.Property<int>("FeedbackId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("SenderRole")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int?>("SenderUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("SentAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("FeedbackMessageId");
+
+                    b.HasIndex("SenderUserId");
+
+                    b.HasIndex("FeedbackId", "SentAt");
+
+                    b.ToTable("FeedbackMessage", (string)null);
                 });
 
             modelBuilder.Entity("Kalampusan.Api.Models.FeedbackPhotoRecord", b =>
@@ -903,7 +1031,7 @@ namespace Kalampusan.Api.Migrations
                     b.Property<int?>("AdviserUserId")
                         .HasColumnType("int");
 
-                    b.Property<int>("CollegeId")
+                    b.Property<int?>("CollegeId")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("CreatedAt")
@@ -926,7 +1054,8 @@ namespace Kalampusan.Api.Migrations
                     b.HasIndex("AdviserUserId");
 
                     b.HasIndex("CollegeId", "OrganizationName")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[CollegeId] IS NOT NULL");
 
                     b.ToTable("Organization", (string)null);
                 });
@@ -955,6 +1084,10 @@ namespace Kalampusan.Api.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
+                    b.Property<string>("PaymentMethod")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<string>("PaymentType")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -963,6 +1096,14 @@ namespace Kalampusan.Api.Migrations
                     b.Property<string>("ReceiptNumber")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ReceiptProofContentType")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ReceiptProofPath")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<string>("Remarks")
                         .HasColumnType("nvarchar(max)");
@@ -1260,6 +1401,15 @@ namespace Kalampusan.Api.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("Kalampusan.Api.Models.DashboardHighlightRecord", b =>
+                {
+                    b.HasOne("Kalampusan.Api.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Kalampusan.Api.Models.EquipmentRequestDetailRecord", b =>
                 {
                     b.HasOne("Kalampusan.Api.Models.EquipmentRecord", null)
@@ -1298,6 +1448,20 @@ namespace Kalampusan.Api.Migrations
                         .IsRequired();
 
                     b.Navigation("Facility");
+                });
+
+            modelBuilder.Entity("Kalampusan.Api.Models.FeedbackMessageRecord", b =>
+                {
+                    b.HasOne("Kalampusan.Api.Models.FeedbackRecord", null)
+                        .WithMany()
+                        .HasForeignKey("FeedbackId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Kalampusan.Api.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("SenderUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("Kalampusan.Api.Models.FeedbackPhotoRecord", b =>
@@ -1413,8 +1577,7 @@ namespace Kalampusan.Api.Migrations
                     b.HasOne("Kalampusan.Api.Models.CollegeRecord", null)
                         .WithMany()
                         .HasForeignKey("CollegeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Adviser");
                 });

@@ -4,18 +4,9 @@
   display: grid;
   place-items: center;
   overflow: hidden;
-  background: url('/images/welcome-bg-optimized.jpg') center / cover no-repeat;
+  background: #0b5038 url('/images/welcome-bg-optimized.jpg') center / cover no-repeat;
 }
 
 .loading-content { display: flex; flex-direction: column; align-items: center; gap: 16px; transform: translateY(-2vh); }
-.loading-logo { width: clamp(190px, 19vw, 280px); height: auto; object-fit: contain; animation: logo-appear 850ms cubic-bezier(.16, 1, .3, 1) both; }
-.loading-meter { width: 250px; max-width: 70vw; height: 5px; margin-top: 16px; overflow: hidden; border-radius: 99px; background: rgba(10, 78, 53, .18); }
-.loading-meter-fill { display: block; width: 100%; height: 100%; transform: scaleX(0); transform-origin: left center; border-radius: inherit; background: #176b4d; animation: loading-progress 2.2s ease-in-out both; }
-.loading-label { margin: 0; color: #617069; font-size: 14px; }
-
-@keyframes loading-progress { to { transform: scaleX(1); } }
-@keyframes logo-appear { from { opacity: 0; transform: translateY(18px) scale(.94); } to { opacity: 1; transform: translateY(0) scale(1); } }
-
-@media (prefers-reduced-motion: reduce) {
-  .loading-logo, .loading-meter-fill { animation-duration: 0.01ms !important; }
-}
+.loading-logo { width: clamp(190px, 19vw, 280px); height: auto; object-fit: contain; }
+.loading-label { margin: 0; padding: 5px 10px; border-radius: 6px; color: #fff; background: rgb(11 50 36 / 88%); font-size: 14px; }

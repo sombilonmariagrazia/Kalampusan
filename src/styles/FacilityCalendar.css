@@ -23,36 +23,33 @@
 .facility-calendar-month-controls { display: flex; min-width: 0; align-items: center; gap: 8px; }
 .facility-calendar-month-controls button { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; border: 1px solid #dce8df; border-radius: 8px; color: #176b4d; background: #fff; font: inherit; cursor: pointer; }
 .facility-calendar-month-controls button:hover { background: #f1f7f3; }
-.facility-calendar-month-controls h2 { min-width: 180px; margin: 0; color: #293930; font-size: 18px; font-weight: 750; text-align: center; }
-.facility-calendar-month-controls .facility-calendar-today { width: auto; min-width: 58px; padding: 0 11px; color: #176b4d; font-size: 12px; font-weight: 700; }
+.facility-calendar-month-controls h2 { min-width: 180px; margin: 0; color: #293930; font-size: 21px; font-weight: 750; text-align: center; }
+.facility-calendar-month-controls .facility-calendar-today { width: auto; min-width: 58px; padding: 0 11px; color: #176b4d; font-size: 16px; font-weight: 700; }
 .facility-calendar-actions { display: flex; min-width: 0; align-items: center; justify-content: flex-end; gap: 10px; }
 .facility-calendar-month-controls button:focus-visible,.facility-calendar-today:focus-visible { outline: 3px solid #78ad91; outline-offset: 2px; }
 
 .facility-calendar-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 13px 18px; border-top: 1px solid #edf2ee; }
-.facility-calendar-legend > span { display: inline-flex; align-items: center; gap: 7px; color: #67766c; font-size: 12px; }
+.facility-calendar-legend > span { display: inline-flex; align-items: center; gap: 7px; color: #67766c; font-size: 14px; }
 .facility-calendar-legend > span > i { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; background: #176b4d; }
 .facility-calendar-legend > span > i.legend-pending { background: #ad7a17; }
 .facility-calendar-legend > span > i.legend-blocked { background: #b3483e; }
 .facility-calendar-legend > span > i.legend-ongoing { background: #387ea3; }
-.facility-calendar-footer { padding: 0 18px 14px; }
+.facility-calendar-footer { display: grid; gap: 8px; padding: 0 18px 14px; }
 .facility-calendar-footer > :first-child { margin-top: 0; }
 .facility-calendar-footer > :last-child { margin-bottom: 0; }
 
 @media (max-width: 760px) {
   .facility-calendar-toolbar { align-items: flex-start; flex-direction: column; gap: 12px; padding: 14px; }
   .facility-calendar-month-controls { width: 100%; gap: 6px; }
-  .facility-calendar-month-controls h2 { min-width: 0; flex: 1; font-size: 16px; }
+  .facility-calendar-month-controls h2 { min-width: 0; flex: 1; }
   .facility-calendar-actions { width: 100%; justify-content: flex-start; }
   .facility-calendar-legend { gap: 10px 14px; padding: 11px 14px; }
-  .facility-calendar-legend > span { font-size: 11px; }
   .facility-calendar-footer { padding: 0 14px 12px; }
 }
 
 @media (max-width: 480px) {
   .facility-calendar-toolbar { padding: 12px; }
   .facility-calendar-month-controls button { width: 34px; height: 34px; }
-  .facility-calendar-month-controls h2 { font-size: 14px; }
-  .facility-calendar-month-controls .facility-calendar-today { min-width: 48px; padding-inline: 8px; font-size: 11px; }
+  .facility-calendar-month-controls .facility-calendar-today { min-width: 48px; padding-inline: 8px; }
   .facility-calendar-legend { gap: 8px 11px; padding: 10px 12px; }
-  .facility-calendar-legend > span { font-size: 10px; }
 }

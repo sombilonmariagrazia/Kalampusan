@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { apiRequest } from '../../services/authApi'
+import RefreshIconButton from '../../components/RefreshIconButton'
 import { formatTime12Hour } from '../../utils/timeFormat'
 import '../../styles/OperatorBookingsPage.css'
 
@@ -56,6 +57,15 @@ export default function OperatorBookingsPage({ preview = false, searchQuery = ''
   useEffect(() => { loadBookings() }, [loadBookings])
 
   const selectedBooking = bookings.find(booking => booking.bookingId === selectedId) || null
+
+  useEffect(() => {
+    if (!selectedBooking) return undefined
+    const closeOnEscape = event => {
+      if (event.key === 'Escape') setSelectedId(null)
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [selectedBooking])
   const upcomingCount = bookings.length
   const today = localDateKey()
   const visibleBookings = useMemo(() => bookings.filter(booking => {
@@ -68,7 +78,7 @@ export default function OperatorBookingsPage({ preview = false, searchQuery = ''
   return <div className="operator-bookings-page">
     <header className="workspace-page-heading">
       <div><p className="workspace-eyebrow">OPERATIONS</p><h1>Approved bookings</h1><p>Review confirmed schedules. Admin assigns setup and operations work after approval.</p></div>
-      <button className="workspace-secondary-button" type="button" onClick={loadBookings} disabled={preview || loading}><Icon name="fa-arrows-rotate" /> Refresh</button>
+      <RefreshIconButton label="Refresh bookings" onClick={loadBookings} disabled={preview || loading} />
     </header>
     <div className="operator-booking-summary"><span><strong>{preview ? '3' : loading ? '…' : upcomingCount}</strong> approved bookings</span><span>Assigned tasks appear in Maintenance after Admin assigns them.</span></div>
 
@@ -90,8 +100,10 @@ export default function OperatorBookingsPage({ preview = false, searchQuery = ''
         </tr>)}</tbody></table></div> : <div className="workspace-empty"><span className="empty-state-icon"><Icon name="fa-calendar-check" /></span><strong>{bookings.length ? 'No matching bookings' : 'No approved bookings yet'}</strong><span>{bookings.length ? 'Change the filter or search terms.' : 'Confirmed bookings will appear here. Check Maintenance for assigned work.'}</span></div>}
       </section>
 
-      {selectedBooking && <aside className="workspace-panel operator-booking-detail" aria-label="Approved booking details">
-        <header className="operator-booking-detail-header"><div><p className="workspace-eyebrow">BOOKING #{selectedBooking.bookingId}</p><h2>{selectedBooking.bookingTitle}</h2></div><button className="workspace-icon-button" type="button" aria-label="Close booking details" onClick={() => setSelectedId(null)}><Icon name="fa-xmark" /></button></header>
+      {selectedBooking && <div className="operator-booking-modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedId(null) }}>
+        <aside className="workspace-panel operator-booking-detail" role="dialog" aria-modal="true" aria-labelledby="operator-booking-modal-title">
+        <header className="operator-booking-detail-header"><div><p className="workspace-eyebrow">BOOKING #{selectedBooking.bookingId}</p><h2 id="operator-booking-modal-title">{selectedBooking.bookingTitle}</h2></div><button className="workspace-icon-button" type="button" aria-label="Close booking details" onClick={() => setSelectedId(null)}><Icon name="fa-xmark" /></button></header>
+        <div className="operator-booking-detail-body">
         <span className={`workspace-status status-${statusTone(selectedBooking.bookingStatus)}`}><i />{selectedBooking.bookingStatus}</span>
         <dl className="operator-booking-facts">
           <div><dt>Booking type</dt><dd>{selectedBooking.bookingFor}{selectedBooking.organizationDepartment ? ` · ${selectedBooking.organizationDepartment}` : ''}</dd></div>
@@ -102,8 +114,9 @@ export default function OperatorBookingsPage({ preview = false, searchQuery = ''
           <div><dt>Facility request notes</dt><dd>{selectedBooking.facilityAndEquipmentNotes || 'No additional facility notes.'}</dd></div>
           <div><dt>Equipment requested</dt><dd>{selectedBooking.requestedEquipment?.length ? selectedBooking.requestedEquipment.map(item => `${item.equipmentName} × ${item.quantityRequested}`).join(', ') : 'None listed'}</dd></div>
         </dl>
-
-      </aside>}
+        </div>
+        </aside>
+      </div>}
     </div>
   </div>
 }

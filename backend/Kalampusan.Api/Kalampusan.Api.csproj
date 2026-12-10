@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <Content Include="Assets\kalampusan-logo.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="..\..\public\templates\Organization-Department-Request-Letter-Template.docx" LogicalName="Kalampusan.Api.EmailTemplates.OrganizationDepartmentRequestLetterTemplate.docx" />
   </ItemGroup>
 
   <ItemGroup>

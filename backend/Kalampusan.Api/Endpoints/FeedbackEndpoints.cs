@@ -25,12 +25,39 @@ public static class FeedbackEndpoints
             var ids = rows.Select(item => item.FeedbackId).ToArray();
             var photos = await db.FeedbackPhotos.AsNoTracking().Where(photo => ids.Contains(photo.FeedbackId))
                 .Select(photo => new { photo.FeedbackId, photo.FeedbackPhotoId }).ToListAsync(ct);
+            var messages = await db.FeedbackMessages.AsNoTracking().Where(message => ids.Contains(message.FeedbackId))
+                .OrderBy(message => message.SentAt).ThenBy(message => message.FeedbackMessageId)
+                .Select(message => new { message.FeedbackMessageId, message.FeedbackId, message.SenderRole, SenderName = message.SenderUserId == null ? null : db.Users.Where(user => user.UserId == message.SenderUserId).Select(user => user.FullName).FirstOrDefault(), message.Message, message.SentAt })
+                .ToListAsync(ct);
             return Results.Ok(rows.Select(item => new
             {
                 item.FeedbackId, item.BookingId, item.FeedbackType, item.Rating, item.Message, item.DateSubmitted,
                 item.FeedbackStatus, item.AdminResponse,
-                photoIds = photos.Where(photo => photo.FeedbackId == item.FeedbackId).Select(photo => photo.FeedbackPhotoId).ToArray()
+                photoIds = photos.Where(photo => photo.FeedbackId == item.FeedbackId).Select(photo => photo.FeedbackPhotoId).ToArray(),
+                messages = messages.Where(message => message.FeedbackId == item.FeedbackId)
             }));
+        });
+
+        feedback.MapPost("/{feedbackId:int}/messages", async (int feedbackId, FeedbackMessageRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
+        {
+            if (!TryGetUserId(principal, out var userId)) return Results.Unauthorized();
+            var messageText = request.Message?.Trim();
+            if (string.IsNullOrWhiteSpace(messageText) || messageText.Length > 4000)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["message"] = ["Enter a reply of up to 4,000 characters."] });
+            if (!await db.Users.AnyAsync(user => user.UserId == userId && user.AccountStatus == AccountStates.Active, ct)) return Results.Unauthorized();
+            var record = await db.Feedback.SingleOrDefaultAsync(item => item.FeedbackId == feedbackId && item.UserId == userId, ct);
+            if (record is null) return Results.NotFound(new { message = "Feedback was not found on your account." });
+            var now = DateTime.UtcNow;
+            var reply = new FeedbackMessageRecord { FeedbackId = feedbackId, SenderUserId = userId, SenderRole = "Member", Message = messageText, SentAt = now };
+            db.FeedbackMessages.Add(reply);
+            record.FeedbackStatus = "AwaitingAdmin";
+            var adminIds = await db.Users.AsNoTracking().Where(user => user.AccountStatus == AccountStates.Active && user.Role.Name == "Admin")
+                .Select(user => user.UserId).ToListAsync(ct);
+            foreach (var adminId in adminIds)
+                db.Notifications.Add(new NotificationRecord { UserId = adminId, NotificationTitle = "User replied to feedback", NotificationMessage = $"A user replied to feedback #{feedbackId} ({record.FeedbackType}). Open Feedback Reports to respond.", NotificationType = "Feedback", RelatedEntityType = "Feedback", RelatedEntityId = feedbackId, DateCreated = now });
+            db.AuditLogs.Add(new AuditLogRecord { UserId = userId, ActionType = "FeedbackReplySubmitted", EntityName = "Feedback", RecordId = feedbackId, ActionDescription = "The feedback submitter replied; waiting for an admin." });
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { feedbackId, feedbackStatus = record.FeedbackStatus, message = new { feedbackMessageId = reply.FeedbackMessageId, senderRole = "Member", senderName = await db.Users.Where(user => user.UserId == userId).Select(user => user.FullName).FirstOrDefaultAsync(ct), message = reply.Message, sentAt = reply.SentAt } });
         });
 
         feedback.MapGet("/photos/{photoId:int}", async (int photoId, ClaimsPrincipal principal, KalampusanDbContext db, IWebHostEnvironment environment, CancellationToken ct) =>
@@ -41,7 +68,10 @@ public static class FeedbackEndpoints
                 where item.FeedbackPhotoId == photoId && feedbackItem.UserId == userId
                 select new { item.PhotoPath, item.ContentType }).SingleOrDefaultAsync(ct);
             if (photo is null) return Results.NotFound();
-            var diskPath = Path.Combine(environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot"), "uploads", "feedback", Path.GetFileName(photo.PhotoPath));
+            var fileName = Path.GetFileName(photo.PhotoPath);
+            var diskPath = Path.Combine(environment.ContentRootPath, "uploads", "feedback", fileName);
+            if (!File.Exists(diskPath))
+                diskPath = Path.Combine(environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot"), "uploads", "feedback", fileName);
             return File.Exists(diskPath) ? Results.File(diskPath, photo.ContentType ?? "application/octet-stream") : Results.NotFound();
         });
 
@@ -49,6 +79,8 @@ public static class FeedbackEndpoints
         {
             if (!TryGetUserId(principal, out var userId)) return Results.Unauthorized();
             if (!await db.Users.AnyAsync(user => user.UserId == userId && user.AccountStatus == AccountStates.Active, ct)) return Results.Unauthorized();
+            if (!await db.Bookings.AnyAsync(booking => booking.UserId == userId, ct))
+                return Results.Conflict(new { message = "Submit at least one booking request before sending feedback." });
             if (string.IsNullOrWhiteSpace(request.FeedbackType) || request.FeedbackType.Trim().Length > 50)
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["feedbackType"] = ["Enter a feedback type of up to 50 characters."] });
             if (string.IsNullOrWhiteSpace(request.Details) || request.Details.Trim().Length > 4000)
@@ -96,7 +128,7 @@ public static class FeedbackEndpoints
             {
                 db.Feedback.Add(record);
                 await db.SaveChangesAsync(ct);
-                var uploadDirectory = Path.Combine(environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot"), "uploads", "feedback");
+                var uploadDirectory = Path.Combine(environment.ContentRootPath, "uploads", "feedback");
                 Directory.CreateDirectory(uploadDirectory);
                 foreach (var photo in decodedPhotos)
                 {
@@ -116,6 +148,9 @@ public static class FeedbackEndpoints
                 }
                 await db.SaveChangesAsync(ct);
                 savedPhotoIds.AddRange(await db.FeedbackPhotos.AsNoTracking().Where(photo => photo.FeedbackId == record.FeedbackId).Select(photo => photo.FeedbackPhotoId).ToArrayAsync(ct));
+                var feedbackTarget = record.BookingId is int bookingId ? $"booking #{bookingId}" : "the facility";
+                db.AuditLogs.Add(new AuditLogRecord { UserId = userId, ActionType = "FeedbackSubmitted", EntityName = "Feedback", RecordId = record.FeedbackId, ActionDescription = $"Submitted {record.FeedbackType} feedback about {feedbackTarget}.", ActionDate = now });
+                await db.SaveChangesAsync(ct);
                 await transaction.CommitAsync(ct);
                 return Results.Created("/api/feedback/mine", new
                 {
@@ -140,3 +175,4 @@ public static class FeedbackEndpoints
 
 public sealed record CreateFeedbackRequest(string FeedbackType, string Experience, string Cleanliness, string Details, int? BookingId, IReadOnlyList<FeedbackPhotoUpload>? Photos);
 public sealed record FeedbackPhotoUpload(string? FileName, string ContentType, string DataBase64);
+public sealed record FeedbackMessageRequest(string? Message);

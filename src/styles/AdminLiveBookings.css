@@ -109,10 +109,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  border: 1px solid #dce8e1;
-  border-radius: 12px;
-  background: #fff;
-  padding: 18px;
+  padding: 4px 2px 0;
 }
 
 .admin-live-booking-title p,
@@ -126,17 +123,97 @@
 
 .admin-live-booking-detail-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(300px, .85fr);
-  gap: 16px;
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .admin-live-booking-actions {
-  display: grid;
-  gap: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
   min-width: 0;
-  align-content: start;
+  align-items: center;
+  padding: 0 2px;
 }
+
+.admin-live-booking-actions > button {
+  min-height: 42px;
+  border-radius: 8px;
+  padding: 9px 16px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.admin-live-booking-actions > button:disabled { opacity: .6; cursor: wait; }
+.admin-live-booking-actions > .admin-approve-button { border: 1px solid #0d704c; background: #0d704c; color: #fff; }
+.admin-live-booking-actions > .admin-reject-button { border: 1px solid #b42318; background: #fff; color: #a3261d; }
+.admin-live-booking-actions > .admin-reject-button { order: -1; margin-right: auto; }
+.admin-live-booking-actions > .admin-approve-button { margin-left: auto; }
+.admin-live-booking-recorded { margin: 0; color: #718078; font-size: 14px; }
+
+.admin-live-booking-modal-backdrop {
+  position: fixed;
+  z-index: 1500;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: 24px;
+  background: rgb(16 32 24 / 52%);
+}
+.admin-live-booking-modal {
+  display: flex;
+  width: min(720px, 100%);
+  max-height: min(88vh, 900px);
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #dce8e1;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgb(12 38 26 / 24%);
+}
+.admin-live-booking-modal > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid #e7eeea;
+  padding: 20px 24px 16px;
+}
+.admin-live-booking-modal > header span { display: block; color: #718078; font-size: 13px; }
+.admin-live-booking-modal > header h2 { margin: 5px 0 0; color: #25362d; font-size: 21px; }
+.admin-live-booking-modal > header > button {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #dce8e1;
+  border-radius: 50%;
+  background: #fff;
+  color: #43554c;
+  font: inherit;
+  font-size: 22px;
+  cursor: pointer;
+}
+.admin-live-booking-modal-body { display: grid; gap: 14px; overflow: auto; padding: 20px 24px; }
+.admin-live-booking-modal-body > p { margin: 0; color: #63736b; font-size: 14px; line-height: 1.55; }
+.admin-live-booking-modal .admin-field { gap: 7px; font-size: 13px; }
+.admin-live-booking-modal .admin-field input,
+.admin-live-booking-modal .admin-field textarea { width: 100%; min-height: 42px; padding: 10px 12px; border: 1px solid #dce5de; border-radius: 8px; outline: none; color: #334139; background: #fbfcfb; font: inherit; font-size: 14px; }
+.admin-live-booking-modal .admin-field textarea { min-height: 100px; resize: vertical; line-height: 1.5; }
+.admin-live-booking-modal .admin-field input:focus,
+.admin-live-booking-modal .admin-field textarea:focus { border-color: #176b4d; box-shadow: 0 0 0 3px rgb(23 107 77 / 10%); }
+.admin-live-booking-payment-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.admin-live-booking-payment-summary > span { display: grid; gap: 5px; border: 1px solid #e0e9e3; border-radius: 8px; padding: 12px; color: #718078; font-size: 12px; }
+.admin-live-booking-payment-summary strong { color: #26382f; font-size: 14px; }
+.admin-live-booking-modal > footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; border-top: 1px solid #e7eeea; padding: 14px 24px 18px; }
+.admin-live-booking-modal > footer.is-deposit { justify-content: space-between; }
+.admin-live-booking-modal > footer button { min-height: 40px; border-radius: 8px; padding: 8px 14px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.admin-live-booking-modal > footer button:disabled { opacity: .55; cursor: wait; }
+.admin-live-booking-modal > footer .admin-cancel-button { border: 1px solid #dce5de; background: #fff; color: #43554c; }
+.admin-live-booking-modal > footer .admin-approve-button { border: 1px solid #0d704c; background: #0d704c; color: #fff; }
+.admin-live-booking-modal > footer .admin-reject-button { border: 1px solid #b42318; background: #fff; color: #a3261d; }
 
 .admin-live-booking-info h3,
 .admin-live-booking-decision h3 { margin: 0 0 14px; color: #2c3d34; font-size: 17px; }
@@ -146,14 +223,15 @@
 
 .admin-live-booking-info dl {
   display: grid;
-  grid-template-columns: minmax(115px, .45fr) minmax(0, 1fr);
-  gap: 10px 14px;
+  grid-template-columns: minmax(160px, 220px) minmax(0, 1fr);
+  gap: 8px 14px;
   margin: 0;
   font-size: 14px;
 }
 
-.admin-live-booking-info dt { color: #718078; }
-.admin-live-booking-info dd { margin: 0; color: #2c3d34; font-weight: 600; overflow-wrap: anywhere; }
+.admin-live-booking-info dt { display: flex; min-height: 38px; align-items: center; color: #202522; font-weight: 600; line-height: 1.4; }
+.admin-live-booking-info dd { min-height: 38px; margin: 0; padding: 8px 12px; border-left: 3px solid #176b4d; border-radius: 0 6px 6px 0; color: #202522; background: #f5f8f6; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.admin-live-booking-info dd:has(> div + div) { display: grid; gap: 6px; }
 .admin-live-booking-decision > p { margin: 0 0 12px; color: #718078; font-size: 14px; line-height: 1.5; }
 .admin-live-booking-decision > p + p { margin-top: -2px; }
 .admin-live-booking-detail .admin-field { gap: 7px; font-size: 12px; }
@@ -164,16 +242,36 @@
 .admin-live-booking-detail .admin-field textarea { min-height: 92px; resize: vertical; line-height: 1.5; }
 .admin-live-booking-detail .admin-field input:focus,
 .admin-live-booking-detail .admin-field textarea:focus { border-color: #176b4d; box-shadow: 0 0 0 3px rgb(23 107 77 / 10%); }
-.admin-live-booking-decision > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.admin-live-booking-decision button { min-height: 40px; border-radius: 8px; padding: 8px 14px; font: inherit; font-weight: 700; cursor: pointer; }
+.admin-live-booking-decision > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px; }
+.admin-live-booking-decision button { display: inline-flex; min-width: 0; min-height: 40px; align-items: center; justify-content: center; border-radius: 7px; padding: 8px 14px; font: inherit; font-size: 14px; font-weight: 700; line-height: 1.2; text-align: center; cursor: pointer; }
+.admin-live-booking-decision > div button { flex: 0 1 190px; }
 .admin-live-booking-decision button:disabled { opacity: .6; cursor: wait; }
-.admin-live-booking-decision .admin-reject-button { border: 1px solid #c94a43; background: #fff; color: #a93630; }
+.admin-dashboard .admin-live-booking-decision > button { display: flex; width: min(100%, 300px); min-width: 0; min-height: 44px; margin: 12px auto 0; }
+.admin-live-booking-decision .admin-reject-button { border: 1px solid #b42318; background: #b42318; color: #fff; }
+.admin-live-booking-decision .admin-reject-button:hover:not(:disabled) { border-color: #8f1d14; background: #8f1d14; }
 .admin-live-booking-decision .admin-approve-button { border: 1px solid #0d704c; background: #0d704c; color: #fff; }
 .admin-live-booking-cancel { border-color: #ead9ca; }
 .admin-live-booking-cancel h3 { color: #855322; }
 
+.admin-payment-proof { display: grid; justify-items: stretch; gap: 10px; }
+.admin-payment-proof .admin-receipt-photo-viewer { justify-self: center; width: min(100%, 360px); height: 200px; border: 1px solid #dce5de; border-radius: 8px; background: #f5f8f6; }
+.admin-payment-proof .admin-receipt-photo-viewer > img { object-fit: contain; }
+.admin-payment-ocr-note { margin: 0; color: #805b1d; font-size: 13px; }
+.admin-payment-ocr-result { width: 100%; overflow: hidden; border: 1px solid #dce8e1; border-radius: 10px; background: #fff; }
+.admin-payment-ocr-result > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid #e7eeea; padding: 12px 14px; background: #f7faf8; }
+.admin-payment-ocr-result > header > div { display: grid; gap: 3px; }
+.admin-payment-ocr-result > header strong { color: #26382f; font-size: 14px; }
+.admin-payment-ocr-result > header span { color: #718078; font-size: 11px; }
+.admin-payment-ocr-result > header .admin-payment-ocr-badge { border: 1px solid #f0dfbd; border-radius: 999px; padding: 4px 8px; background: #fff8e9; color: #8a5b13; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.admin-payment-ocr-result dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin: 0; padding: 12px; }
+.admin-payment-ocr-result dl > div { min-width: 0; border: 1px solid #e7eeea; border-radius: 8px; padding: 9px 10px; background: #fff; }
+.admin-payment-ocr-result dt { margin-bottom: 4px; color: #718078; font-size: 11px; font-weight: 600; }
+.admin-payment-ocr-result dd { margin: 0; color: #26382f; font-size: 13px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
+.admin-payment-ocr-result .is-not-detected { color: #9a6b2d; font-weight: 500; }
+.admin-payment-ocr-result > small { display: block; border-top: 1px solid #edf1ee; padding: 10px 14px; color: #718078; font-size: 11px; line-height: 1.45; }
+
 @media (max-width: 900px) {
-  .admin-live-booking-detail-grid { grid-template-columns: 1fr; }
+  .admin-live-booking-detail-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 680px) {
@@ -181,4 +279,22 @@
   .admin-live-booking-title { flex-direction: column; }
   .admin-live-booking-info dl { grid-template-columns: 1fr; gap: 4px; }
   .admin-live-booking-info dd { margin-bottom: 8px; }
+  .admin-live-booking-detail-grid { gap: 12px; }
+  .admin-live-booking-detail-grid { align-items: start; }
+  .admin-live-booking-info { padding: 15px; }
+  .admin-live-booking-modal-backdrop { padding: 12px; }
+  .admin-live-booking-modal { max-height: 94dvh; }
+  .admin-live-booking-modal > header,
+  .admin-live-booking-modal-body { padding-right: 16px; padding-left: 16px; }
+  .admin-live-booking-modal > footer { padding-right: 16px; padding-left: 16px; }
+  .admin-live-booking-modal > footer button { flex: 1 1 100%; }
+  .admin-live-booking-payment-summary { grid-template-columns: 1fr; }
+  .admin-payment-ocr-result dl { grid-template-columns: 1fr; }
+  .admin-payment-ocr-result > header { align-items: flex-start; }
+}
+
+@media (max-width: 600px) {
+  .admin-inbox-filters { align-items: stretch; flex-direction: column; padding: 12px 16px; }
+  .admin-inbox-filters select { width: 100%; }
+  .admin-inbox-filters > span { padding: 0; }
 }

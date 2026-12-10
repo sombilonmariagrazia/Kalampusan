@@ -51,16 +51,21 @@
 }
 
 .facility-calendar-modal > header button {
-  display: grid;
-  width: 40px;
+  display: inline-flex;
+  min-width: 56px;
   height: 40px;
   flex: 0 0 auto;
-  place-items: center;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
   border: 1px solid #dce8df;
   border-radius: 9px;
   color: #176b4d;
   background: #fff;
-  font-size: 16px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -73,6 +78,9 @@
   overscroll-behavior: contain;
   padding: 8px 24px;
 }
+
+.facility-calendar-modal-empty { display: flex; min-height: 96px; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px 24px; color: #66756d; text-align: center; line-height: 1.5; }
+.facility-calendar-modal-empty .empty-state-icon { width: 52px; height: 52px; margin: 0; border-radius: 14px; font-size: 20px; }
 
 .facility-calendar-modal-event {
   display: grid;
@@ -87,25 +95,40 @@
 .facility-calendar-modal-mark.is-blocked { background: #b3483e; }
 .facility-calendar-modal-mark.is-pending { background: #ad7a17; }
 .facility-calendar-modal-mark.is-ongoing { background: #387ea3; }
+.facility-calendar-modal-mark.is-completed { background: #526778; }
 .facility-calendar-modal-event-copy { display: grid; min-width: 0; gap: 6px; }
 .facility-calendar-modal-event-copy > div { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
 .facility-calendar-modal-event-copy strong { color: #293930; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
-.facility-calendar-modal-event-copy > div > span { padding: 3px 8px; border-radius: 999px; color: #176b4d; background: #eaf5ef; font-size: 11px; font-weight: 700; }
+.facility-calendar-modal-event-copy > div > span { padding: 3px 8px; border-radius: 999px; color: #fff; background: #176b4d; font-size: 11px; font-weight: 700; }
+.facility-calendar-modal-event-copy > div > span.is-booked,
+.facility-calendar-modal-event-copy > div > span.is-approved { color: #fff; background: #176b4d; }
+.facility-calendar-modal-event-copy > div > span.is-pending { color: #fff; background: #916309; }
+.facility-calendar-modal-event-copy > div > span.is-blocked { color: #fff; background: #a83d35; }
+.facility-calendar-modal-event-copy > div > span.is-ongoing { color: #fff; background: #27688a; }
+.facility-calendar-modal-event-copy > div > span.is-completed { color: #fff; background: #526778; }
 .facility-calendar-modal-event-copy > small { color: #56675c; font-size: 13px; font-weight: 650; }
 .facility-calendar-modal-event-copy p { margin: 0; color: #68776e; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.facility-calendar-modal-block-unavailable { margin: 8px 0 12px; padding: 12px 14px; border: 1px solid #e5eee8; border-radius: 8px; color: #56675c; font-size: 13px; line-height: 1.5; }
 
 .facility-calendar-modal > footer {
   display: flex;
   flex: 0 0 auto;
+  align-items: center;
   justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
   padding: 14px 24px;
   border-top: 1px solid #e5eee8;
   background: #fbfdfb;
 }
 
 .facility-calendar-modal > footer button {
-  min-width: 92px;
-  min-height: 40px;
+  min-width: 112px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   padding: 0 16px;
   border: 1px solid #176b4d;
   border-radius: 8px;
@@ -117,6 +140,8 @@
   cursor: pointer;
 }
 
+.facility-calendar-modal > footer .facility-calendar-modal-block-button { min-width: 184px; }
+
 .facility-calendar-modal > footer button:hover { background: #125a40; }
 
 @media (max-width: 540px) {
@@ -127,5 +152,8 @@
   .facility-calendar-modal-content { padding: 4px 16px; }
   .facility-calendar-modal-event { gap: 10px; padding: 14px 0; }
   .facility-calendar-modal-event-copy strong { font-size: 14px; }
-  .facility-calendar-modal > footer { padding: 12px 16px; }
+  .facility-calendar-modal > footer { padding: 12px 16px; gap: 8px; }
+  .facility-calendar-modal > footer button { min-height: 44px; }
+  .facility-calendar-modal > footer .facility-calendar-modal-block-button { min-width: 0; flex: 1 1 100%; }
+  .facility-calendar-modal > footer button:last-child { flex: 1 1 100%; }
 }

@@ -1,0 +1,53 @@
+{"id":"sh/dgbulwnm","text":"API routes by workflow","position":{"left":57.6,"top":43.2,"width":1164.48,"height":91.2},"style":{"fontSize":48,"typeface":"Cambria","color":"#17261E","bold":true,"alignment":"left"}}
+{"id":"sh/cf2tcr61","position":{"left":57.6,"top":168,"width":217.92,"height":235.2}}
+{"id":"sh/z2tcnm5s","position":{"left":76.8,"top":187.2,"width":43.2,"height":43.2}}
+{"id":"sh/yhkbe1o7","text":"1","position":{"left":76.8,"top":187.2,"width":43.2,"height":43.2},"style":{"fontSize":18.67,"typeface":"Calibri","color":"#FFFFFF","bold":true,"alignment":"center"}}
+{"id":"sh/l4bupwny","text":"System and assistant","position":{"left":76.8,"top":240,"width":184.32,"height":52.8},"style":{"fontSize":20,"typeface":"Calibri","color":"#17261E","bold":true,"alignment":"left"}}
+{"id":"sh/032tgr6d","text":"GET /health\nPOST /assistant/chat","position":{"left":76.8,"top":292.8,"width":184.32,"height":105.6},"style":{"fontSize":14.67,"typeface":"Courier New","color":"#1B6B4A","alignment":"left"}}
+{"id":"sh/n6dcr65o","position":{"left":294.24,"top":168,"width":217.92,"height":235.2}}
+{"id":"sh/m5kbi1oj","position":{"left":313.44,"top":187.2,"width":43.2,"height":43.2}}
+{"id":"sh/w32dkbuh","text":"2","position":{"left":313.44,"top":187.2,"width":43.2,"height":43.2},"style":{"fontSize":18.67,"typeface":"Calibri","color":"#FFFFFF","bold":true,"alignment":"center"}}
+{"id":"sh/x4vedgvm","text":"Account and auth","position":{"left":313.44,"top":240,"width":184.32,"height":52.8},"style":{"fontSize":20,"typeface":"Calibri","color":"#17261E","bold":true,"alignment":"left"}}
+{"id":"sh/ahkvi1cb","text":"POST /auth/login\nPOST /auth/register","position":{"left":313.44,"top":292.8,"width":184.32,"height":105.6},"style":{"fontSize":14.67,"typeface":"Courier New","color":"#1B6B4A","alignment":"left"}}
+{"id":"sh/v2twb6dw","position":{"left":530.88,"top":168,"width":217.92,"height":235.2}}
+{"id":"sh/k7mxovud","position":{"left":550.08,"top":187.2,"width":43.2,"height":43.2}}
+{"id":"sh/58vehgvy","text":"3","position":{"left":550.08,"top":187.2,"width":43.2,"height":43.2},"style":{"fontSize":18.67,"typeface":"Calibri","color":"#FFFFFF","bold":true,"alignment":"center"}}
+{"id":"sh/i54fmlc7","text":"Organizations","position":{"left":550.08,"top":240,"width":184.32,"height":52.8},"style":{"fontSize":20,"typeface":"Calibri","color":"#17261E","bold":true,"alignment":"left"}}
+{"id":"sh/j6dwfqds","text":"GET /organizations\nGET /organizations/mine","position":{"left":550.08,"top":292.8,"width":184.32,"height":105.6},"style":{"fontSize":14.67,"typeface":"Courier New","color":"#1B6B4A","alignment":"left"}}
+{"id":"sh/sb6xsvu9","position":{"left":767.52,"top":168,"width":217.92,"height":235.2}}
+{"id":"sh/tcfel0vu","position":{"left":786.72,"top":187.2,"width":43.2,"height":43.2}}
+{"id":"sh/hgrmpwj2","text":"4","position":{"left":786.72,"top":187.2,"width":43.2,"height":43.2},"style":{"fontSize":18.67,"typeface":"Calibri","color":"#FFFFFF","bold":true,"alignment":"center"}}
+{"id":"sh/gfi5grih","text":"Admin users and setup","position":{"left":786.72,"top":240,"width":184.32,"height":52.8},"style":{"fontSize":20,"typeface":"Calibri","color":"#17261E","bold":true,"alignment":"left"}}
+{"id":"sh/fe94nm1w","text":"GET /admin/users\nPOST /admin/operators","position":{"left":786.72,"top":292.8,"width":184.32,"height":105.6},"style":{"fontSize":14.67,"typeface":"Courier New","color":"#1B6B4A","alignment":"left"}}
+{"id":"sh/ud0ne10b","position":{"left":1004.16,"top":168,"width":217.92,"height":235.2}}
+{"id":"sh/pkr6tgjy","position":{"left":1023.36,"top":187.2,"width":43.2,"height":43.2}}
+{"id":"sh/4ji5kbid","text":"5","position":{"left":1023.36,"top":187.2,"width":43.2,"height":43.2},"style":{"fontSize":18.67,"typeface":"Calibri","color":"#FFFFFF","bold":true,"alignment":"center"}}
+{"id":"sh/3i94r61s","text":"User bookings","position":{"left":1023.36,"top":240,"width":184.32,"height":52.8},"style":{"fontSize":20,"typeface":"Calibri","color":"#17261E","bold":true,"alignment":"left"}}
+{"id":"sh/2h0ni107","text":"POST /bookings\nGET /bookings/mine","position":{"left":1023.36,"top":292.8,"width":184.32,"height":105.6},"style":{"fontSize":14.67,"typeface":"Courier New","color":"#1B6B4A","alignment":"left"}}
+{"id":"sh/5o7mhcju","position":{"left":57.6,"top":417.6,"width":217.92,"height":235.2}}
+{"id":"sh/kny587i9","position":{"left":76.8,"top":436.8,"width":43.2,"height":43.2}}
+{"id":"sh/atcjidg7","text":"6","position":{"left":76.8,"top":436.8,"width":43.2,"height":43.2},"style":{"fontSize":18.67,"typeface":"Calibri","color":"#FFFFFF","bold":true,"alignment":"center"}}
+{"id":"sh/vu5kbihc","text":"Booking management","position":{"left":76.8,"top":489.6,"width":184.32,"height":52.8},"style":{"fontSize":20,"typeface":"Calibri","color":"#17261E","bold":true,"alignment":"left"}}
+{"id":"sh/wve1knyx","text":"GET /operator/bookings\nGET /operator/facilities","position":{"left":76.8,"top":542.4,"width":184.32,"height":105.6},"style":{"fontSize":14.67,"typeface":"Courier New","color":"#1B6B4A","alignment":"left"}}
+{"id":"sh/xwn2dszi","position":{"left":294.24,"top":417.6,"width":217.92,"height":235.2}}
+{"id":"sh/ihw3mxg3","position":{"left":313.44,"top":436.8,"width":43.2,"height":43.2}}
+{"id":"sh/ji5kf2ho","text":"7","position":{"left":313.44,"top":436.8,"width":43.2,"height":43.2},"style":{"fontSize":18.67,"typeface":"Calibri","color":"#FFFFFF","bold":true,"alignment":"center"}}
+{"id":"sh/kjelony9","text":"Operator work","position":{"left":313.44,"top":489.6,"width":184.32,"height":52.8},"style":{"fontSize":20,"typeface":"Calibri","color":"#17261E","bold":true,"alignment":"left"}}
+{"id":"sh/5kn2hszu","text":"GET /operator/operations/equipment","position":{"left":313.44,"top":542.4,"width":184.32,"height":105.6},"style":{"fontSize":14.67,"typeface":"Courier New","color":"#1B6B4A","alignment":"left"}}
+{"id":"sh/e1sjatgz","position":{"left":530.88,"top":417.6,"width":217.92,"height":235.2}}
+{"id":"sh/zmlk3yhk","position":{"left":550.08,"top":436.8,"width":43.2,"height":43.2}}
+{"id":"sh/fid07u98","text":"8","position":{"left":550.08,"top":436.8,"width":43.2,"height":43.2},"style":{"fontSize":18.67,"typeface":"Calibri","color":"#FFFFFF","bold":true,"alignment":"center"}}
+{"id":"sh/ehkzepsn","text":"Payments and oversight","position":{"left":550.08,"top":489.6,"width":184.32,"height":52.8},"style":{"fontSize":20,"typeface":"Calibri","color":"#17261E","bold":true,"alignment":"left"}}
+{"id":"sh/1kvi94re","text":"PUT /admin/payments/{id}/verify\nGET /admin/audit-logs","position":{"left":550.08,"top":542.4,"width":184.32,"height":105.6},"style":{"fontSize":14.67,"typeface":"Courier New","color":"#1B6B4A","alignment":"left"}}
+{"id":"sh/gjmhgzqt","position":{"left":767.52,"top":417.6,"width":217.92,"height":235.2}}
+{"id":"sh/3md0bu94","position":{"left":786.72,"top":436.8,"width":43.2,"height":43.2}}
+{"id":"sh/2l4zip8j","text":"9","position":{"left":786.72,"top":436.8,"width":43.2,"height":43.2},"style":{"fontSize":18.67,"typeface":"Calibri","color":"#FFFFFF","bold":true,"alignment":"center"}}
+{"id":"sh/povid4ra","text":"Notifications","position":{"left":786.72,"top":489.6,"width":184.32,"height":52.8},"style":{"fontSize":20,"typeface":"Calibri","color":"#17261E","bold":true,"alignment":"left"}}
+{"id":"sh/onmhkzqp","text":"PUT /notifications/{id}/read","position":{"left":786.72,"top":542.4,"width":184.32,"height":105.6},"style":{"fontSize":14.67,"typeface":"Courier New","color":"#1B6B4A","alignment":"left"}}
+{"id":"sh/bqx0fe9g","position":{"left":1004.16,"top":417.6,"width":217.92,"height":235.2}}
+{"id":"sh/qp4jm98v","position":{"left":1023.36,"top":436.8,"width":43.2,"height":43.2}}
+{"id":"sh/8f6hcj6t","text":"10","position":{"left":1023.36,"top":436.8,"width":43.2,"height":43.2},"style":{"fontSize":18.67,"typeface":"Calibri","color":"#FFFFFF","bold":true,"alignment":"center"}}
+{"id":"sh/9gfy5o7e","text":"Dashboard and search","position":{"left":1023.36,"top":489.6,"width":184.32,"height":52.8},"style":{"fontSize":20,"typeface":"Calibri","color":"#17261E","bold":true,"alignment":"left"}}
+{"id":"sh/mdoza9o3","text":"GET /search\nPOST /feedback","position":{"left":1023.36,"top":542.4,"width":184.32,"height":105.6},"style":{"fontSize":14.67,"typeface":"Courier New","color":"#1B6B4A","alignment":"left"}}
+{"id":"sh/nexg3epo","text":"All routes start with /api. Each group is limited to the roles that need it.","position":{"left":57.6,"top":129.6,"width":1164.48,"height":33.6},"style":{"fontSize":18.67,"typeface":"Calibri","color":"#5F7168","alignment":"left"}}
+{"id":"sh/0r6h8z6x","text":"5","position":{"left":1171.2,"top":672,"width":50.88,"height":28.8},"style":{"fontSize":13.33,"typeface":"Calibri","color":"#5F7168","alignment":"right"}}

@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { passwordRequirements } from '../utils/passwordRules'
 
-export function TextField({ label, name, type = 'text', placeholder, value, onChange, autoComplete, required = true, maxLength, className = '' }) {
+export function TextField({ label, name, type = 'text', placeholder, value, onChange, autoComplete, required = true, maxLength, inputMode, pattern, title, className = '' }) {
   return <label className={`field ${className}`.trim()}>
     <span className="field-label">{label}</span>
-    <span className="input-wrap"><input name={name} type={type} placeholder={placeholder} value={value} onChange={onChange} required={required} autoComplete={autoComplete} maxLength={maxLength} /></span>
+    <span className="input-wrap"><input name={name} type={type} placeholder={placeholder} value={value} onChange={onChange} required={required} autoComplete={autoComplete} maxLength={maxLength} inputMode={inputMode} pattern={pattern} title={title} /></span>
   </label>
 }
 

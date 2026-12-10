@@ -330,13 +330,15 @@ BEGIN TRY
         QuantityIssued   int NOT NULL CONSTRAINT DF_EquipmentRequestDetail_Issued DEFAULT (0),
         QuantityReturned int NOT NULL CONSTRAINT DF_EquipmentRequestDetail_Returned DEFAULT (0),
         ReturnCondition  nvarchar(100) NULL,
+        DamageChargeAmount decimal(12,2) NOT NULL CONSTRAINT DF_EquipmentRequestDetail_DamageChargeAmount DEFAULT (0),
         Remarks          nvarchar(max) NULL,
         CONSTRAINT FK_EquipmentRequestDetail_Request FOREIGN KEY (RequestId) REFERENCES dbo.EquipmentRequest(RequestId),
         CONSTRAINT FK_EquipmentRequestDetail_Equipment FOREIGN KEY (EquipmentId) REFERENCES dbo.Equipment(EquipmentId),
         CONSTRAINT CK_EquipmentRequestDetail_Quantity CHECK (Quantity > 0),
         CONSTRAINT CK_EquipmentRequestDetail_Approved CHECK (QuantityApproved IS NULL OR QuantityApproved >= 0),
         CONSTRAINT CK_EquipmentRequestDetail_Issued CHECK (QuantityIssued >= 0),
-        CONSTRAINT CK_EquipmentRequestDetail_Returned CHECK (QuantityReturned >= 0 AND QuantityReturned <= QuantityIssued)
+        CONSTRAINT CK_EquipmentRequestDetail_Returned CHECK (QuantityReturned >= 0 AND QuantityReturned <= QuantityIssued),
+        CONSTRAINT CK_EquipmentRequestDetail_DamageChargeAmount CHECK (DamageChargeAmount >= 0)
     );
     CREATE UNIQUE INDEX UX_EquipmentRequestDetail_Request_Equipment ON dbo.EquipmentRequestDetail(RequestId, EquipmentId);
 
@@ -395,7 +397,10 @@ BEGIN TRY
         VerifiedByUserId int NULL,
         AmountDue        decimal(12,2) NOT NULL,
         AmountPaid       decimal(12,2) NULL,
+        PaymentMethod    nvarchar(20) NULL,
         ReceiptNumber    nvarchar(100) NULL,
+        ReceiptProofPath nvarchar(500) NULL,
+        ReceiptProofContentType nvarchar(100) NULL,
         PaymentStatus    nvarchar(30) NOT NULL CONSTRAINT DF_Payment_Status DEFAULT (N'PendingVerification'),
         SubmittedAt      datetime2(0) NULL,
         VerifiedAt       datetime2(0) NULL,
@@ -427,8 +432,22 @@ BEGIN TRY
         CONSTRAINT FK_Feedback_RespondedBy FOREIGN KEY (RespondedByUserId) REFERENCES dbo.[User](UserId),
         CONSTRAINT UQ_Feedback_User_Booking_Type UNIQUE (UserId, BookingId, FeedbackType),
         CONSTRAINT CK_Feedback_Rating CHECK (Rating BETWEEN 1 AND 5),
-        CONSTRAINT CK_Feedback_Status CHECK (FeedbackStatus IN (N'Visible', N'Hidden', N'Reviewed'))
+        CONSTRAINT CK_Feedback_Status CHECK (FeedbackStatus IN (N'Visible', N'Hidden', N'Reviewed', N'AwaitingAdmin', N'AwaitingUser', N'Completed'))
     );
+
+    CREATE TABLE dbo.FeedbackMessage
+    (
+        FeedbackMessageId int IDENTITY(1,1) NOT NULL CONSTRAINT PK_FeedbackMessage PRIMARY KEY,
+        FeedbackId int NOT NULL,
+        SenderUserId int NULL,
+        SenderRole nvarchar(20) NOT NULL,
+        Message nvarchar(4000) NOT NULL,
+        SentAt datetime2(0) NOT NULL,
+        CONSTRAINT FK_FeedbackMessage_Feedback FOREIGN KEY (FeedbackId) REFERENCES dbo.Feedback(FeedbackId) ON DELETE CASCADE,
+        CONSTRAINT FK_FeedbackMessage_User FOREIGN KEY (SenderUserId) REFERENCES dbo.[User](UserId) ON DELETE SET NULL
+    );
+    CREATE INDEX IX_FeedbackMessage_FeedbackId_SentAt ON dbo.FeedbackMessage(FeedbackId, SentAt);
+    CREATE INDEX IX_FeedbackMessage_SenderUserId ON dbo.FeedbackMessage(SenderUserId);
 
     CREATE TABLE dbo.Announcement
     (

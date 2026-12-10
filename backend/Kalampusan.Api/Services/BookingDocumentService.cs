@@ -5,6 +5,29 @@ namespace Kalampusan.Api.Services;
 
 public sealed class BookingDocumentService(KalampusanDbContext db)
 {
+    public async Task<byte[]> CreateVerifiedDepositReceiptAsync(int bookingId, CancellationToken cancellationToken)
+    {
+        var booking = await db.Bookings.AsNoTracking()
+            .Include(item => item.Schedules).ThenInclude(schedule => schedule.Facility)
+            .SingleOrDefaultAsync(item => item.BookingId == bookingId, cancellationToken)
+            ?? throw new InvalidOperationException("Booking was not found while creating its payment receipt.");
+        var payment = await db.Payments.AsNoTracking()
+            .Where(item => item.BookingId == bookingId && item.PaymentType == "Deposit" && item.PaymentStatus == "Verified")
+            .OrderByDescending(item => item.VerifiedAt).FirstOrDefaultAsync(cancellationToken)
+            ?? throw new InvalidOperationException("A payment receipt is available only after the deposit is verified.");
+        var user = await db.Users.AsNoTracking().Where(item => item.UserId == booking.UserId)
+            .Select(item => new { item.Email }).SingleAsync(cancellationToken);
+        var organization = booking.OrganizationId is int organizationId
+            ? await db.Organizations.AsNoTracking().Where(item => item.OrganizationId == organizationId).Select(item => item.OrganizationName).SingleOrDefaultAsync(cancellationToken)
+            : booking.OrganizationDepartment;
+        var schedules = booking.Schedules.OrderBy(item => item.ScheduleDate).ThenBy(item => item.StartTime)
+            .Select(item => (item.ScheduleDate, item.StartTime, item.EndTime, item.Facility.FacilityName,
+                item.Remarks == "RangePurpose:Setup" ? "Setup" : "Event")).ToArray();
+        var logoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "kalampusan-logo.png");
+        var logo = File.Exists(logoPath) ? await File.ReadAllBytesAsync(logoPath, cancellationToken) : null;
+        return BookingPdfDocument.CreatePaymentReceipt(booking, payment, booking.RequesterName, user.Email, organization, schedules, logo);
+    }
+
     public async Task<byte[]> CreateApprovedPdfAsync(int bookingId, CancellationToken cancellationToken)
     {
         var booking = await db.Bookings.AsNoTracking()

@@ -77,12 +77,12 @@ export default function App() {
 
   let content
   if (page === 'loading') content = <LoadingPage />
-  else if (page === 'login') content = <LoginPage navigate={navigate} onSuccess={finishLogin} />
+  else if (page === 'login') content = <LoginPage navigate={navigate} onSuccess={finishLogin} onVerificationNeeded={accountEmail => { setEmail(accountEmail); setResetCode(''); navigate('verify-email') }} />
   else if (page === 'register') content = <RegisterPage navigate={navigate} onRegistered={finishRegister} />
   else if (page === 'account' && user?.role === 'Admin') content = <AdminDashboard user={user} onLogout={logout} />
   else if (page === 'account' && user?.role === 'Operator') content = <OperatorDashboard user={user} onLogout={logout} />
   else if (page === 'account' && user) content = <UserDashboard user={user} onLogout={logout} onUserUpdate={updated => setUser(current => ({ ...current, ...updated }))} />
-  else if (page === 'account') content = <LoginPage navigate={navigate} onSuccess={finishLogin} />
+  else if (page === 'account') content = <LoginPage navigate={navigate} onSuccess={finishLogin} onVerificationNeeded={accountEmail => { setEmail(accountEmail); setResetCode(''); navigate('verify-email') }} />
   else if (page === 'welcome') content = <LandingPage navigate={navigate} />
   else content = <AuthFlowPage page={page} email={email} resetCode={resetCode} setEmail={setEmail} setResetCode={setResetCode} navigate={navigate} />
 

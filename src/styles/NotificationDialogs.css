@@ -32,18 +32,24 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-:is(.user-notification-modal-backdrop .user-notification-modal, .admin-notification-detail-backdrop .admin-notification-detail-modal) > footer { margin-top: 14px; padding-top: 12px; }
+:is(.user-notification-modal-backdrop .user-notification-modal, .admin-notification-detail-backdrop .admin-notification-detail-modal) > footer { gap: 10px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px; }
 
 :is(.user-notification-modal-backdrop .user-notification-archive-modal, .admin-notification-archive-backdrop .admin-notification-archive-modal) {
   width: min(100%, 720px);
-  height: min(82vh, 640px);
-  max-height: calc(100vh - 32px);
-  min-height: min(300px, calc(100vh - 32px));
+  height: auto;
+  max-height: min(82dvh, 640px);
+  min-height: 0;
 }
+
+:is(.user-notification-modal-backdrop .user-notification-archive-list, .admin-notification-archive-backdrop .admin-notification-archive-list) { flex: 0 1 auto; max-height: min(60dvh, 480px); }
+:is(.user-notification-modal-backdrop .user-notification-archive-empty, .admin-notification-archive-backdrop .admin-notification-archive-empty) { flex: 0 0 auto; min-height: 168px; align-content: center; justify-items: center; gap: 12px; }
 
 @media (max-width: 600px) {
   :is(.user-notification-modal-backdrop, .admin-notification-detail-backdrop, .user-notification-modal-backdrop, .admin-notification-archive-backdrop) { padding: 12px; }
   :is(.user-notification-modal-backdrop .user-notification-modal, .admin-notification-detail-backdrop .admin-notification-detail-modal) { width: 100%; max-height: calc(100dvh - 24px); min-height: min(220px, calc(100dvh - 24px)); padding: 18px; }
   :is(.user-notification-modal-backdrop .user-notification-modal, .admin-notification-detail-backdrop .admin-notification-detail-modal) > header > button { width: 44px; height: 44px; }
-  :is(.user-notification-modal-backdrop .user-notification-archive-modal, .admin-notification-archive-backdrop .admin-notification-archive-modal) { width: 100%; height: calc(100dvh - 24px); min-height: 0; }
+  .admin-notification-detail-modal > footer { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .admin-notification-detail-modal > footer > button { width: 100%; min-height: 44px; }
+  :is(.user-notification-modal-backdrop .user-notification-archive-modal, .admin-notification-archive-backdrop .admin-notification-archive-modal) { width: 100%; height: auto; max-height: calc(100dvh - 24px); min-height: 0; }
+  :is(.user-notification-modal-backdrop .user-notification-archive-empty, .admin-notification-archive-backdrop .admin-notification-archive-empty) { min-height: 140px; }
 }

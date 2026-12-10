@@ -10,4 +10,10 @@ export default defineConfig({
       '/uploads': 'http://localhost:5080',
     },
   },
+  preview: {
+    proxy: {
+      '/api': 'http://localhost:5080',
+      '/uploads': 'http://localhost:5080',
+    },
+  },
 })
