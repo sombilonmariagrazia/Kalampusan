@@ -55,6 +55,9 @@ async function apiFetch(path, options = {}) {
     } catch {
       // Keep the original response so callers can show the API's 401 message.
     }
+    if (response.status === 401) {
+      window.dispatchEvent(new Event('kalampusan:session-expired'))
+    }
   }
   return response
 }

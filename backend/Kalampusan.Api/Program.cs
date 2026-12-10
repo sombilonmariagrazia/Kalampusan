@@ -39,8 +39,9 @@ if (string.IsNullOrWhiteSpace(connectionString))
     throw new InvalidOperationException("ConnectionStrings:DefaultConnection must point to the KalampusanDB database. No temporary or fallback database is configured.");
 
 var sqlConnection = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(connectionString);
-if (!string.Equals(sqlConnection.InitialCatalog, "KalampusanDB", StringComparison.OrdinalIgnoreCase))
-    throw new InvalidOperationException($"The API received database target '{sqlConnection.InitialCatalog}', but must connect to 'KalampusanDB'. Update ConnectionStrings:DefaultConnection; temporary databases are not supported.");
+if (builder.Environment.IsDevelopment()
+    && !string.Equals(sqlConnection.InitialCatalog, "KalampusanDB", StringComparison.OrdinalIgnoreCase))
+    throw new InvalidOperationException($"The local API received database target '{sqlConnection.InitialCatalog}', but must connect to 'KalampusanDB'. Update ConnectionStrings:DefaultConnection.");
 
 builder.Services.AddDbContext<KalampusanDbContext>(options => options.UseSqlServer(connectionString));
 builder.Services.AddSingleton<DevelopmentMailbox>();
@@ -139,6 +140,8 @@ app.UseCors("frontend");
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseDefaultFiles();
+app.UseStaticFiles();
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -1005,6 +1008,7 @@ if (app.Environment.IsDevelopment())
         .WithDescription("Development only. Shows recent verification/reset codes for local testing.");
 }
 
+app.MapFallbackToFile("index.html");
 app.Run();
 
 static bool IsDevelopmentMailboxEnabled(IConfiguration configuration) =>

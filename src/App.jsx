@@ -52,6 +52,19 @@ export default function App() {
     }
   }, [])
 
+  useEffect(() => {
+    const handleSessionExpired = () => {
+      window.clearTimeout(transitionTimer.current)
+      clearAccessToken()
+      userRef.current = null
+      setUser(null)
+      setLeaving(false)
+      setPage('login')
+    }
+    window.addEventListener('kalampusan:session-expired', handleSessionExpired)
+    return () => window.removeEventListener('kalampusan:session-expired', handleSessionExpired)
+  }, [])
+
   const finishRegister = accountEmail => {
     setEmail(accountEmail)
     setResetCode('')
