@@ -101,6 +101,7 @@ export async function apiRequest(path, { method = 'GET', body } = {}) {
 
 export async function fetchApiAsset(path) {
   const response = await apiFetch(path)
+  if (response.status === 204) return ''
   if (!response.ok) throw new Error(`Could not load image (${response.status}).`)
   return URL.createObjectURL(await response.blob())
 }

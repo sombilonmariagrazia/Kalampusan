@@ -1,4 +1,4 @@
-.welcome-page { min-height: 100vh; display: grid; place-items: center; padding: 30px; background: url('/images/welcome-bg-optimized.jpg') center / cover no-repeat; }
+.welcome-page { min-height: 100vh; display: grid; place-items: center; padding: 30px; background: url('/images/welcome-bg-optimized.jpg') center / cover no-repeat; background-image: image-set(url('/images/welcome-bg-optimized.webp') type('image/webp'), url('/images/welcome-bg-optimized.jpg') type('image/jpeg')); }
 .welcome-card { width: min(1110px, calc(100% - 80px)); min-height: 65vh; padding: 52px 24px; border-radius: 18px; background: rgba(249, 254, 252, .72); display: flex; align-items: center; justify-content: center; flex-direction: column; text-align: center; box-shadow: 0 8px 35px rgba(24, 66, 47, .05); }
 .welcome-logo { width: clamp(135px, 14vw, 235px); height: auto; object-fit: contain; margin-bottom: 20px; }
 .welcome-card h1 { margin: 13px 0 14px; font-size: clamp(25px, 2.2vw, 34px); font-weight: 700; }

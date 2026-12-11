@@ -5,6 +5,7 @@
   place-items: center;
   overflow: hidden;
   background: #0b5038 url('/images/welcome-bg-optimized.jpg') center / cover no-repeat;
+  background-image: image-set(url('/images/welcome-bg-optimized.webp') type('image/webp'), url('/images/welcome-bg-optimized.jpg') type('image/jpeg'));
 }
 
 .loading-content { display: flex; flex-direction: column; align-items: center; gap: 16px; transform: translateY(-2vh); }

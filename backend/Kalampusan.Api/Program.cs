@@ -198,9 +198,9 @@ app.MapGet("/api/admin/users/{userId:int}/profile-photo", async (int userId, Kal
 {
     var relativePath = await db.Users.AsNoTracking().Where(user => user.UserId == userId)
         .Select(user => user.ProfilePhotoPath).SingleOrDefaultAsync(ct);
-    if (string.IsNullOrWhiteSpace(relativePath)) return (IResult)Results.NotFound();
+    if (string.IsNullOrWhiteSpace(relativePath)) return (IResult)Results.NoContent();
     var path = Path.Combine(environment.ContentRootPath, relativePath.Replace('/', Path.DirectorySeparatorChar));
-    return File.Exists(path) ? (IResult)Results.File(await File.ReadAllBytesAsync(path, ct), "image/jpeg") : Results.NotFound();
+    return File.Exists(path) ? (IResult)Results.File(await File.ReadAllBytesAsync(path, ct), "image/jpeg") : Results.NoContent();
 }).RequireAuthorization(policy => policy.RequireRole("Admin"));
 
 app.MapPost("/api/admin/operators", async (CreateOperatorRequest request, ClaimsPrincipal principal, KalampusanDbContext db, CancellationToken ct) =>
